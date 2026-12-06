@@ -35,7 +35,7 @@ All sources are in `app/src/main/java/com/aanand/edgeaicore/`.
 | `NettyDisconnect` | Tells the chat route when the client's connection closes (a Netty `closeFuture` listener), so the generation can be cancelled, streaming or not. |
 | `LlmEngine` | `LlmEngine` and `LlmConversation` interfaces over the LiteRT-LM `Engine` and `Conversation`, plus the thin adapters and `createLiteRtEngine`. The seam that lets `AiEngineManager` be tested with a fake engine. |
 | `OpenAIServer` | Ktor `embeddedServer(Netty, port = 8080)` with the `/v1` routes and a root `/health`. Authenticates every request through an `isValidToken` function (`TokenManager.isValidToken`); `module()` installs JSON and the routes so route tests can host it. |
-| `OpenAIModels` | Gson data classes for requests, responses and `ErrorResponse`. The streaming chunk and model-list classes live at the bottom of `OpenAIServer.kt`. |
+| `OpenAIModels` | Gson data classes for requests, responses, `ErrorResponse` and the `ErrorDetail` catalogue of every error. The streaming chunk and model-list classes live at the bottom of `OpenAIServer.kt`. |
 | `TokenManager` | Singleton (`getInstance`). Single-active-token store in SharedPreferences `edge_ai_core_tokens_v2`, mirrored to `filesDir/auth_tokens_backup.json`. |
 | `ConversationManager` | In-memory conversations with TTL and a cleanup task, persisted as files under `filesDir/conversations`. |
 

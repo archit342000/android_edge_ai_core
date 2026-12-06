@@ -43,31 +43,50 @@ class OpenAIServerTest {
         }
     }
 
+    /** Asserts [text] is exactly OpenAI's `{"error":{message,type,code,param}}` with a null `param`; [message] null skips the text check. */
+    private fun assertError(text: String, type: String, code: String, message: String?) {
+        val root = com.google.gson.JsonParser.parseString(text).asJsonObject
+        assertEquals(text, setOf("error"), root.keySet())
+        val error = root["error"].asJsonObject
+        assertEquals(text, listOf("message", "type", "code", "param"), error.keySet().toList())
+        assertEquals(text, type, error["type"].asString)
+        assertEquals(text, code, error["code"].asString)
+        assertTrue(text, error["param"].isJsonNull)
+        if (message != null) assertEquals(text, message, error["message"].asString)
+    }
+
+    private fun assertError(text: String, detail: ErrorDetail) = assertError(text, detail.type, detail.code, detail.message)
+
     private val chatBody = """{"messages":[{"role":"user","content":"ping"}]}"""
     private val streamBody = """{"stream":true,"messages":[{"role":"user","content":"ping"}]}"""
 
     @Test
     fun requestsWithoutValidTokenAreRejected() = withServer(newManager(FakeEngineFactory())) {
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/v1/health").status)
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/health").status)
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/v1/load").status)
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/v1/models").status)
+        for (path in listOf("/v1/health", "/health", "/v1/load", "/v1/models")) {
+            val response = client.get(path)
+            assertEquals(path, HttpStatusCode.Unauthorized, response.status)
+            assertError(response.bodyAsText(), ErrorDetail.INVALID_API_KEY)
+        }
         val chat = client.post("/v1/chat/completions") {
             header(HttpHeaders.ContentType, "application/json")
             setBody(chatBody)
         }
         assertEquals(HttpStatusCode.Unauthorized, chat.status)
+        assertError(chat.bodyAsText(), ErrorDetail.INVALID_API_KEY)
         val wrong = client.get("/v1/health") { header(HttpHeaders.Authorization, "Bearer nope") }
         assertEquals(HttpStatusCode.Unauthorized, wrong.status)
+        assertError(wrong.bodyAsText(), ErrorDetail.INVALID_API_KEY)
     }
 
     @Test
     fun healthIs503BeforeLoadAnd200After() {
         withServer(newManager(FakeEngineFactory())) {
             val auth = { b: io.ktor.client.request.HttpRequestBuilder -> b.header(HttpHeaders.Authorization, "Bearer $validToken") }
-            assertEquals(HttpStatusCode.ServiceUnavailable, client.get("/v1/health", auth).status)
-            assertEquals(HttpStatusCode.ServiceUnavailable, client.get("/health", auth).status)
-            assertEquals(HttpStatusCode.ServiceUnavailable, client.get("/v1/load", auth).status)
+            for (path in listOf("/v1/health", "/health", "/v1/load")) {
+                val response = client.get(path, auth)
+                assertEquals(path, HttpStatusCode.ServiceUnavailable, response.status)
+                assertError(response.bodyAsText(), ErrorDetail.MODEL_NOT_LOADED)
+            }
         }
         withServer(loadedManager()) {
             val auth = { b: io.ktor.client.request.HttpRequestBuilder -> b.header(HttpHeaders.Authorization, "Bearer $validToken") }
@@ -170,7 +189,7 @@ class OpenAIServerTest {
                 setBody(streamBody)
             }
             val text = response.bodyAsText()
-            assertTrue(text, text.contains("Model not loaded"))
+            assertError(sseErrorData(text), ErrorDetail.MODEL_NOT_LOADED)
             assertTrue(text, !text.contains("[DONE]"))
         }
     }
@@ -300,7 +319,7 @@ class OpenAIServerTest {
         }
         assertEquals(HttpStatusCode.InternalServerError, response.status)
         val text = response.bodyAsText()
-        assertTrue(text, text.contains("Token usage unavailable"))
+        assertError(text, ErrorDetail.USAGE_UNAVAILABLE)
         assertTrue(text, !text.contains("secret detail"))
     }
 
@@ -311,7 +330,7 @@ class OpenAIServerTest {
             header(HttpHeaders.ContentType, "application/json")
             setBody(streamBody)
         }.bodyAsText()
-        assertTrue(text, text.contains("Token usage unavailable"))
+        assertError(sseErrorData(text), ErrorDetail.USAGE_UNAVAILABLE)
         assertTrue(text, !text.contains("[DONE]") && !text.contains("secret detail"))
     }
 
@@ -354,7 +373,7 @@ class OpenAIServerTest {
             setBody("""{"messages":[{"role":"system","content":"Only a system message."}]}""")
         }
         assertEquals(HttpStatusCode.BadRequest, response.status)
-        assertTrue(response.bodyAsText().contains("messages must include a non-system message"))
+        assertError(response.bodyAsText(), ErrorDetail.NO_USER_MESSAGE)
         awaitLoadZero()
     }
 
@@ -487,7 +506,16 @@ class OpenAIServerTest {
             val response = chat(body)
             assertEquals(body, HttpStatusCode.BadRequest, response.status)
             assertTrue(response.bodyAsText(), response.bodyAsText().contains(message))
+            assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
         }
+        awaitLoadZero()
+    }
+
+    @Test
+    fun aValidatorFailureGetsTheInvalidRequestCode() = withServer(loadedManager()) {
+        val response = chat("""{"n":2,"messages":[{"role":"user","content":"hi"}]}""")
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
         awaitLoadZero()
     }
 
@@ -496,6 +524,7 @@ class OpenAIServerTest {
         val response = chat("""{"stream":true,"messages":[{"role":"user","content":"hi"}],"tools":[$weather],"tool_choice":"required"}""")
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertTrue(response.bodyAsText().contains("tool_choice must be"))
+        assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
         awaitLoadZero()
     }
 
@@ -504,6 +533,7 @@ class OpenAIServerTest {
         val response = chat("""{"messages":[{"role":"user","content":"hi"}],"tools":[$weather],"response_format":{"type":"json_object"}}""")
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertTrue(response.bodyAsText().contains("cannot be combined"))
+        assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
     }
 
     private fun textOnlyManager(): AiEngineManager {
@@ -516,14 +546,14 @@ class OpenAIServerTest {
     fun imageAndAudioInputToATextOnlyModelGetFixed400sAndTheLoadCounterReturnsToZero() = withServer(textOnlyManager()) {
         val image = """{"messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}]}]}"""
         val audio = """{"stream":true,"messages":[{"role":"user","content":[{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,AAAA"}}]}]}"""
-        for ((body, message) in listOf(image to "Model does not support image input", audio to "Model does not support audio input")) {
+        for ((body, detail) in listOf(image to ErrorDetail.IMAGE_UNSUPPORTED, audio to ErrorDetail.AUDIO_UNSUPPORTED)) {
             val response = client.post("/v1/chat/completions") {
                 header(HttpHeaders.Authorization, "Bearer $validToken")
                 header(HttpHeaders.ContentType, "application/json")
                 setBody(body)
             }
             assertEquals(HttpStatusCode.BadRequest, response.status)
-            assertTrue(response.bodyAsText().contains(message))
+            assertError(response.bodyAsText(), detail)
         }
         awaitLoadZero()
         // Plain text still works on a text-only model
@@ -563,6 +593,7 @@ class OpenAIServerTest {
         }
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertTrue(response.bodyAsText().contains("n must be 1"))
+        assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
         awaitLoadZero()
     }
 
@@ -581,7 +612,7 @@ class OpenAIServerTest {
                 setBody(body)
             }
             assertEquals(body, HttpStatusCode.BadRequest, response.status)
-            assertEquals(body, """{"error":"Invalid request body"}""", response.bodyAsText().replace(" ", "").replace("\n", "").replace("Invalidrequestbody", "Invalid request body"))
+            assertError(response.bodyAsText(), ErrorDetail.INVALID_REQUEST_BODY)
         }
         val plain = client.post("/v1/chat/completions") {
             header(HttpHeaders.Authorization, "Bearer $validToken")
@@ -589,7 +620,7 @@ class OpenAIServerTest {
             setBody("""{"messages":[$user]}""")
         }
         assertEquals(HttpStatusCode.BadRequest, plain.status)
-        assertTrue(plain.bodyAsText().contains("Invalid request body"))
+        assertError(plain.bodyAsText(), ErrorDetail.INVALID_REQUEST_BODY)
         awaitLoadZero()
     }
 
@@ -807,13 +838,14 @@ class OpenAIServerTest {
     }
 
     @Test
-    fun clientMessageGivesFixedMessagesOnly() {
-        assertEquals("Server busy", OpenAIServer.clientMessage(EngineBusyException(), "fallback"))
-        assertEquals("Generation timed out", OpenAIServer.clientMessage(GenerationTimeoutException(), "fallback"))
-        assertEquals("Token usage unavailable", OpenAIServer.clientMessage(UsageUnavailableException(IllegalStateException("x")), "fallback"))
-        assertEquals("Model not loaded", OpenAIServer.clientMessage(ModelNotLoadedException(), "fallback"))
-        assertEquals("fallback", OpenAIServer.clientMessage(IllegalStateException("secret detail"), "fallback"))
-        assertEquals("fallback", OpenAIServer.clientMessage(IllegalStateException("Model not loaded"), "fallback"))
+    fun clientErrorGivesCatalogueEntriesOnly() {
+        val fallback = ErrorDetail.BAD_REQUEST
+        assertEquals(ErrorDetail.SERVER_BUSY, OpenAIServer.clientError(EngineBusyException(), fallback))
+        assertEquals(ErrorDetail.GENERATION_TIMEOUT, OpenAIServer.clientError(GenerationTimeoutException(), fallback))
+        assertEquals(ErrorDetail.USAGE_UNAVAILABLE, OpenAIServer.clientError(UsageUnavailableException(IllegalStateException("x")), fallback))
+        assertEquals(ErrorDetail.MODEL_NOT_LOADED, OpenAIServer.clientError(ModelNotLoadedException(), fallback))
+        assertEquals(fallback, OpenAIServer.clientError(IllegalStateException("secret detail"), fallback))
+        assertEquals(fallback, OpenAIServer.clientError(IllegalStateException("Model not loaded"), fallback))
     }
 
     @Test
@@ -823,11 +855,9 @@ class OpenAIServerTest {
         withServer(failing) {
             val plain = post(chatBody)
             assertEquals(HttpStatusCode.InternalServerError, plain.status)
-            val plainBody = com.google.gson.JsonParser.parseString(plain.bodyAsText()).asJsonObject
-            assertEquals(setOf("error"), plainBody.keySet())
-            assertEquals("Inference failed", plainBody["error"].asString)
+            assertError(plain.bodyAsText(), ErrorDetail.INFERENCE_FAILED)
             val streamText = post(streamBody).bodyAsText()
-            assertTrue(streamText, streamText.contains("\"error\":\"Inference failed\""))
+            assertError(sseErrorData(streamText), ErrorDetail.INFERENCE_FAILED)
             assertFalse(streamText, streamText.contains("boom"))
             assertFalse(streamText, streamText.contains("[DONE]"))
             awaitLoadZero()
@@ -838,9 +868,7 @@ class OpenAIServerTest {
     fun aNonStreamingRequestWithoutAModelGetsTheFixedMessage() = withServer(AiEngineManager(FakeEngineFactory())) {
         val response = post(chatBody)
         assertEquals(HttpStatusCode.BadRequest, response.status)
-        val body = com.google.gson.JsonParser.parseString(response.bodyAsText()).asJsonObject
-        assertEquals(setOf("error"), body.keySet())
-        assertEquals("Model not loaded", body["error"].asString)
+        assertError(response.bodyAsText(), ErrorDetail.MODEL_NOT_LOADED)
     }
 
     @Test
@@ -854,8 +882,7 @@ class OpenAIServerTest {
             application { with(server) { module() } }
             val response = post(chatBody)
             assertEquals(HttpStatusCode.BadRequest, response.status)
-            val body = com.google.gson.JsonParser.parseString(response.bodyAsText()).asJsonObject
-            assertEquals("Bad request", body["error"].asString)
+            assertError(response.bodyAsText(), ErrorDetail.BAD_REQUEST)
             assertFalse(response.bodyAsText().contains("secret"))
             awaitLoadZero()
         }
@@ -889,6 +916,13 @@ class OpenAIServerTest {
         }
     }
 
+    /** The one `data:` line of an SSE body that holds an error; every data line must parse as JSON on its own. */
+    private fun sseErrorData(text: String): String {
+        val lines = text.lines().filter { it.startsWith("data: ") && !it.contains("[DONE]") }.map { it.removePrefix("data: ") }
+        lines.forEach { com.google.gson.JsonParser.parseString(it) }
+        return lines.single { com.google.gson.JsonParser.parseString(it).asJsonObject.has("error") }
+    }
+
     private fun hangingManager(): Pair<AiEngineManager, FakeEngineFactory> {
         val factory = FakeEngineFactory(hangUntilCancelled = true)
         val manager = newManager(factory)
@@ -919,11 +953,13 @@ class OpenAIServerTest {
                 val refused = post(chatBody)
                 assertEquals(HttpStatusCode.ServiceUnavailable, refused.status)
                 assertEquals("5", refused.headers[HttpHeaders.RetryAfter])
-                assertTrue(refused.bodyAsText().contains("Server busy"))
-                assertEquals(HttpStatusCode.GatewayTimeout, a.await().status)
+                assertError(refused.bodyAsText(), ErrorDetail.SERVER_BUSY)
+                val first = a.await()
+                assertEquals(HttpStatusCode.GatewayTimeout, first.status)
+                assertError(first.bodyAsText(), ErrorDetail.GENERATION_TIMEOUT)
                 val last = b.await()
                 assertEquals(HttpStatusCode.GatewayTimeout, last.status)
-                assertTrue(last.bodyAsText().contains("Generation timed out"))
+                assertError(last.bodyAsText(), ErrorDetail.GENERATION_TIMEOUT)
             }
             awaitLoadZero()
         }
@@ -939,9 +975,26 @@ class OpenAIServerTest {
                 val queued = post(chatBody)
                 assertEquals(HttpStatusCode.ServiceUnavailable, queued.status)
                 assertEquals("5", queued.headers[HttpHeaders.RetryAfter])
+                assertError(queued.bodyAsText(), ErrorDetail.SERVER_BUSY)
                 val text = first.await()
-                assertTrue(text, text.contains("Generation timed out"))
+                assertError(sseErrorData(text), ErrorDetail.GENERATION_TIMEOUT)
                 assertTrue(text, !text.contains("[DONE]"))
+            }
+            awaitLoadZero()
+        }
+    }
+
+    @Test
+    fun aStreamThatWaitsTooLongForTheEngineGetsAServerBusyErrorEvent() {
+        val (manager, factory) = hangingManager()
+        withServer(manager, { queueWaitMs = 300; generationTimeoutMs = 1_500 }) {
+            kotlinx.coroutines.coroutineScope {
+                val first = this@coroutineScope.async { post(streamBody).bodyAsText() }
+                kotlinx.coroutines.withTimeout(5_000) { while (factory.engine.conversations.firstOrNull()?.sent != 1) kotlinx.coroutines.delay(10) }
+                val queued = post(streamBody).bodyAsText()
+                assertError(sseErrorData(queued), ErrorDetail.SERVER_BUSY)
+                assertFalse(queued, queued.contains("[DONE]"))
+                first.await()
             }
             awaitLoadZero()
         }

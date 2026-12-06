@@ -7,7 +7,7 @@
 - Do not catch `CancellationException` in coroutines without rethrowing it.
 - Inference callbacks: `AiEngineManager.generateConversationResponseAsync` reports failures through `onErrorCallback` and success through `onComplete`.
   Call exactly one of them, once. Callers must handle both.
-- HTTP failures map to status codes and an `ErrorResponse` body as listed in `docs/standards/api.md`. Streams send `data: {"error": ...}` and end.
+- HTTP failures map to status codes and an `ErrorResponse` body (`{"error": {"message", "type", "code", "param"}}`) as listed in `docs/standards/api.md`. Streams send the same body as a `data:` line and end.
 - User-facing messages (brief messages, status text, broadcasts) are short and actionable and follow the rule book's Part 9. Internal detail goes to `Log`.
 
 ## Logging

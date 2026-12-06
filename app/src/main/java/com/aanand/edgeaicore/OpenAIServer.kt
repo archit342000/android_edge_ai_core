@@ -1,6 +1,7 @@
 package com.aanand.edgeaicore
 
 import android.util.Log
+import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -68,6 +69,7 @@ class OpenAIServer(
     internal fun Application.module() {
         install(ContentNegotiation) {
             gson {
+                registerTypeAdapter(ErrorDetail::class.java, ErrorDetailAdapter())
                 setPrettyPrinting()
             }
         }
@@ -81,7 +83,7 @@ class OpenAIServer(
                 post("/chat/completions") {
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
-                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid or missing API key"))
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@post
                     }
 
@@ -90,15 +92,15 @@ class OpenAIServer(
                         if (held > maxActiveRequests) {
                             Log.w(TAG, "Refusing a chat request: $held requests held")
                             call.response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
-                            call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(EngineBusyException.MESSAGE))
+                            call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.SERVER_BUSY))
                             return@post
                         }
                         val request = receiveChatRequest(call)
                         // Media input needs an encoder; a model without one gets a fixed 400 instead of a native failure
                         val encoders = aiEngineManager.activeEncoders
                         val unsupportedInput = when {
-                            aiEngineManager.isModelLoaded && MessageParts.hasImage(request.messages) && !encoders.supportsImages -> "Model does not support image input"
-                            aiEngineManager.isModelLoaded && MessageParts.hasAudio(request.messages) && !encoders.supportsAudio -> "Model does not support audio input"
+                            aiEngineManager.isModelLoaded && MessageParts.hasImage(request.messages) && !encoders.supportsImages -> ErrorDetail.IMAGE_UNSUPPORTED
+                            aiEngineManager.isModelLoaded && MessageParts.hasAudio(request.messages) && !encoders.supportsAudio -> ErrorDetail.AUDIO_UNSUPPORTED
                             else -> null
                         }
                         if (unsupportedInput != null) {
@@ -107,14 +109,14 @@ class OpenAIServer(
                         }
                         val validationError = ChatRequestValidator.validate(request)
                         if (validationError != null) {
-                            call.respond(HttpStatusCode.BadRequest, ErrorResponse(validationError))
+                            call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorDetail.invalidRequest(validationError)))
                             return@post
                         }
                         // Tools, response format, reasoning effort and tool messages: invalid input is a fixed 400
                         val chatOptions = try {
                             OpenAIToolMapper.prepare(request)
                         } catch (e: IllegalArgumentException) {
-                            call.respond(HttpStatusCode.BadRequest, ErrorResponse(e.message ?: "Invalid request"))
+                            call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorDetail.invalidRequest(e.message ?: "Invalid request")))
                             return@post
                         }
                         val options = GenerationOptions(
@@ -127,7 +129,7 @@ class OpenAIServer(
                         // System messages become the system instruction; the rest are the conversation turns.
                         val (systemInstruction, turns) = SystemPromptSplitter.split(request.messages)
                         if (turns.isEmpty()) {
-                            call.respond(HttpStatusCode.BadRequest, ErrorResponse("messages must include a non-system message"))
+                            call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorDetail.NO_USER_MESSAGE))
                             return@post
                         }
 
@@ -197,7 +199,7 @@ class OpenAIServer(
                                                         // A cancel is a client disconnect, not an error to send.
                                                         if (error !is CancellationException) {
                                                             Log.e(TAG, "Streaming error", error)
-                                                            val errorJson = GsonBuilder().create().toJson(ErrorResponse(clientMessage(error, INFERENCE_FAILED_MESSAGE)))
+                                                            val errorJson = errorGson.toJson(ErrorResponse(clientError(error, ErrorDetail.INFERENCE_FAILED)))
                                                             channel.trySend("data: $errorJson\n\n")
                                                         }
                                                         channel.close()
@@ -208,7 +210,7 @@ class OpenAIServer(
                                                 throw e
                                             } catch (e: Exception) {
                                                 Log.e(TAG, "Streaming launch error", e)
-                                                val errorJson = GsonBuilder().create().toJson(ErrorResponse(clientMessage(e, INFERENCE_FAILED_MESSAGE)))
+                                                val errorJson = errorGson.toJson(ErrorResponse(clientError(e, ErrorDetail.INFERENCE_FAILED)))
                                                 channel.trySend("data: $errorJson\n\n")
                                                 channel.close()
                                             }
@@ -275,24 +277,24 @@ class OpenAIServer(
 
                             if (errorOccurred is EngineBusyException) {
                                 call.response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
-                                call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(EngineBusyException.MESSAGE))
+                                call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.SERVER_BUSY))
                                 return@post
                             }
                             if (errorOccurred is GenerationTimeoutException) {
-                                call.respond(HttpStatusCode.GatewayTimeout, ErrorResponse(GenerationTimeoutException.MESSAGE))
+                                call.respond(HttpStatusCode.GatewayTimeout, ErrorResponse(ErrorDetail.GENERATION_TIMEOUT))
                                 return@post
                             }
                             val error = errorOccurred
                             if (error != null) {
-                                Log.e(TAG, INFERENCE_FAILED_MESSAGE, error)
-                                call.respond(HttpStatusCode.InternalServerError, ErrorResponse(clientMessage(error, INFERENCE_FAILED_MESSAGE)))
+                                Log.e(TAG, ErrorDetail.INFERENCE_FAILED.message, error)
+                                call.respond(HttpStatusCode.InternalServerError, ErrorResponse(clientError(error, ErrorDetail.INFERENCE_FAILED)))
                                 return@post
                             }
 
                             val text = finalResponse
                             val usage = finalUsage
                             if (text == null || usage == null) {
-                                call.respond(HttpStatusCode.InternalServerError, ErrorResponse("Empty response from model"))
+                                call.respond(HttpStatusCode.InternalServerError, ErrorResponse(ErrorDetail.EMPTY_RESPONSE))
                                 return@post
                             }
 
@@ -323,10 +325,10 @@ class OpenAIServer(
                     } catch (e: InvalidRequestBodyException) {
                         // Never the exception message: it can name internal classes or echo the input.
                         Log.w(TAG, "Rejected request body: ${e.causeClass}")
-                        call.respond(HttpStatusCode.BadRequest, ErrorResponse(INVALID_BODY_MESSAGE))
+                        call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorDetail.INVALID_REQUEST_BODY))
                     } catch (e: Exception) {
                         Log.e(TAG, "Error processing request", e)
-                        call.respond(HttpStatusCode.BadRequest, ErrorResponse(clientMessage(e, BAD_REQUEST_MESSAGE)))
+                        call.respond(HttpStatusCode.BadRequest, ErrorResponse(clientError(e, ErrorDetail.BAD_REQUEST)))
                     } finally {
                         activeRequests.decrementAndGet()
                     }
@@ -336,7 +338,7 @@ class OpenAIServer(
                 get("/models") {
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
-                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid or missing API key"))
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@get
                     }
 
@@ -355,14 +357,14 @@ class OpenAIServer(
                 get("/health") {
                      val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
-                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid or missing API key"))
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@get
                     }
 
                     if (aiEngineManager.isModelLoaded) {
                         call.respond(HealthResponse("ok", aiEngineManager.activeBackend))
                     } else {
-                        call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ModelNotLoadedException.MESSAGE))
+                        call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED))
                     }
                 }
 
@@ -370,12 +372,12 @@ class OpenAIServer(
                 get("/load") {
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
-                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid or missing API key"))
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@get
                     }
 
                     if (!aiEngineManager.isModelLoaded) {
-                        call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ModelNotLoadedException.MESSAGE))
+                        call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED))
                         return@get
                     }
 
@@ -387,13 +389,13 @@ class OpenAIServer(
              get("/health") {
                  val token = extractToken(call.request.header("Authorization"))
                  if (!isValidToken(token)) {
-                     call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid or missing API key"))
+                     call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                      return@get
                  }
                  if (aiEngineManager.isModelLoaded) {
                      call.respond(HealthResponse("ok", aiEngineManager.activeBackend))
                  } else {
-                     call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ModelNotLoadedException.MESSAGE))
+                     call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED))
                  }
              }
         }
@@ -409,7 +411,7 @@ class OpenAIServer(
     }
 
     /** The request body could not be read as a chat request; carries only the class name of the cause. */
-    private class InvalidRequestBodyException(val causeClass: String) : Exception(INVALID_BODY_MESSAGE)
+    private class InvalidRequestBodyException(val causeClass: String) : Exception(ErrorDetail.INVALID_REQUEST_BODY.message)
 
     /**
      * Reads the chat request. Anything that goes wrong (malformed JSON, wrong types, an empty body, a wrong content
@@ -436,29 +438,14 @@ class OpenAIServer(
     companion object {
         private const val TAG = "OpenAIServer"
 
-        /** The only text a client sees when the request body cannot be read. */
-        const val INVALID_BODY_MESSAGE = "Invalid request body"
-
         /** Logged when a client disconnect cancels a generation. */
         private const val CLIENT_GONE_LOG = "Generation cancelled (client disconnected)"
 
-        /** What a client sees for an unexpected failure outside generation (outer 400). */
-        const val BAD_REQUEST_MESSAGE = "Bad request"
+        /** Serialises [ErrorResponse] for SSE events: one line, `param` kept as null. */
+        internal val errorGson: Gson = GsonBuilder().registerTypeAdapter(ErrorDetail::class.java, ErrorDetailAdapter()).create()
 
-        /** What a client sees for an unexpected engine failure (500, or an SSE error event). */
-        const val INFERENCE_FAILED_MESSAGE = "Inference failed"
-
-        /**
-         * The error text a client may see for [error]: the fixed message of a known exception, otherwise [fallback].
-         * Never an exception's own text, which can name internal classes, paths or echo the input; the detail goes to the log.
-         */
-        internal fun clientMessage(error: Throwable, fallback: String): String = when (error) {
-            is EngineBusyException -> EngineBusyException.MESSAGE
-            is GenerationTimeoutException -> GenerationTimeoutException.MESSAGE
-            is UsageUnavailableException -> UsageUnavailableException.MESSAGE
-            is ModelNotLoadedException -> ModelNotLoadedException.MESSAGE
-            else -> fallback
-        }
+        /** The catalogue entry a client may see for [error], otherwise [fallback]; see [ErrorDetail.of]. */
+        internal fun clientError(error: Throwable, fallback: ErrorDetail): ErrorDetail = ErrorDetail.of(error, fallback)
 
         /** Model id echoed back when the request names none. */
         private const val DEFAULT_MODEL_ID = "litertlm-model"

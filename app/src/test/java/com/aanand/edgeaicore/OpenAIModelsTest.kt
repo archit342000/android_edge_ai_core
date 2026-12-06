@@ -152,4 +152,67 @@ class OpenAIModelsTest {
         assertEquals("stop", FinishReason.of(false, 5, 5, stoppedBySequence = true))
         assertEquals("tool_calls", FinishReason.of(true, 5, 5, stoppedBySequence = true))
     }
+
+    private val errorGson = com.google.gson.GsonBuilder().registerTypeAdapter(ErrorDetail::class.java, ErrorDetailAdapter()).setPrettyPrinting().create()
+
+    @Test
+    fun anErrorResponseHasTheFourFieldsInOrderWithANullParam() {
+        val json = errorGson.toJson(ErrorResponse(ErrorDetail.SERVER_BUSY))
+        val root = com.google.gson.JsonParser.parseString(json).asJsonObject
+        assertEquals(setOf("error"), root.keySet())
+        val error = root["error"].asJsonObject
+        assertEquals(listOf("message", "type", "code", "param"), error.keySet().toList())
+        assertTrue(json, error["param"].isJsonNull)
+        assertEquals("Server busy", error["message"].asString)
+    }
+
+    @Test
+    fun theErrorAdapterReadsWhatItWritesAndSkipsUnknownFields() {
+        val detail = ErrorDetail("m", "t", "c", "p")
+        assertEquals(ErrorResponse(detail), errorGson.fromJson(errorGson.toJson(ErrorResponse(detail)), ErrorResponse::class.java))
+        val withNull = errorGson.fromJson(errorGson.toJson(ErrorResponse(ErrorDetail.INVALID_API_KEY)), ErrorResponse::class.java)
+        assertEquals(ErrorResponse(ErrorDetail.INVALID_API_KEY), withNull)
+        val extra = errorGson.fromJson("""{"error":{"message":"m","extra":{"a":1},"type":"t","code":"c","param":null}}""", ErrorResponse::class.java)
+        assertEquals(ErrorDetail("m", "t", "c", null), extra.error)
+    }
+
+    @Test
+    fun otherTypesStillOmitNullFields() {
+        val json = Gson().newBuilder().registerTypeAdapter(ErrorDetail::class.java, ErrorDetailAdapter()).create().toJson(HealthResponse("ok", null))
+        assertFalse(json, json.contains("backend"))
+    }
+
+    @Test
+    fun theCatalogueMapsEveryErrorToItsTypeCodeAndMessage() {
+        val expected = listOf(
+            Triple(ErrorDetail.INVALID_API_KEY, "authentication_error" to "invalid_api_key", "Invalid or missing API key"),
+            Triple(ErrorDetail.INVALID_REQUEST_BODY, "invalid_request_error" to "invalid_request_body", "Invalid request body"),
+            Triple(ErrorDetail.NO_USER_MESSAGE, "invalid_request_error" to "invalid_request", "messages must include a non-system message"),
+            Triple(ErrorDetail.IMAGE_UNSUPPORTED, "invalid_request_error" to "unsupported_input", "Model does not support image input"),
+            Triple(ErrorDetail.AUDIO_UNSUPPORTED, "invalid_request_error" to "unsupported_input", "Model does not support audio input"),
+            Triple(ErrorDetail.BAD_REQUEST, "invalid_request_error" to "bad_request", "Bad request"),
+            Triple(ErrorDetail.MODEL_NOT_LOADED, "server_error" to "model_not_loaded", "Model not loaded"),
+            Triple(ErrorDetail.SERVER_BUSY, "server_error" to "server_busy", "Server busy"),
+            Triple(ErrorDetail.GENERATION_TIMEOUT, "server_error" to "generation_timeout", "Generation timed out"),
+            Triple(ErrorDetail.INFERENCE_FAILED, "server_error" to "inference_failed", "Inference failed"),
+            Triple(ErrorDetail.USAGE_UNAVAILABLE, "server_error" to "usage_unavailable", "Token usage unavailable"),
+            Triple(ErrorDetail.EMPTY_RESPONSE, "server_error" to "empty_response", "Empty response from model")
+        )
+        for ((detail, typeAndCode, message) in expected) {
+            assertEquals(message, detail.message)
+            assertEquals(message, typeAndCode, detail.type to detail.code)
+            assertEquals(message, null, detail.param)
+        }
+        assertEquals(ErrorDetail("x", "invalid_request_error", "invalid_request"), ErrorDetail.invalidRequest("x"))
+    }
+
+    @Test
+    fun ofMapsKnownExceptionsToTheirEntriesAndNothingElse() {
+        val fallback = ErrorDetail.BAD_REQUEST
+        assertEquals(ErrorDetail.SERVER_BUSY, ErrorDetail.of(EngineBusyException(), fallback))
+        assertEquals(ErrorDetail.GENERATION_TIMEOUT, ErrorDetail.of(GenerationTimeoutException(), fallback))
+        assertEquals(ErrorDetail.USAGE_UNAVAILABLE, ErrorDetail.of(UsageUnavailableException(IllegalStateException("x")), fallback))
+        assertEquals(ErrorDetail.MODEL_NOT_LOADED, ErrorDetail.of(ModelNotLoadedException(), fallback))
+        assertEquals(fallback, ErrorDetail.of(IllegalStateException("Model not loaded"), fallback))
+    }
 }
