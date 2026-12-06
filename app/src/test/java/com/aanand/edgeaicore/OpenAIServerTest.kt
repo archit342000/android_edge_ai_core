@@ -999,4 +999,128 @@ class OpenAIServerTest {
             awaitLoadZero()
         }
     }
+
+    private fun modelsManager(
+        capabilities: ModelCapabilities = FULL_LLM,
+        maxNumTokens: Int? = null,
+        file: String = "model.litertlm"
+    ): AiEngineManager {
+        val manager = newManager(FakeEngineFactory()) { capabilities }
+        runBlocking { manager.loadModel(tmp.newFile(file).absolutePath, "CPU", maxNumTokens = maxNumTokens) }
+        return manager
+    }
+
+    private suspend fun ApplicationTestBuilder.models(): com.google.gson.JsonObject {
+        val response = client.get("/v1/models") { header(HttpHeaders.Authorization, "Bearer $validToken") }
+        assertEquals(HttpStatusCode.OK, response.status)
+        return com.google.gson.JsonParser.parseString(response.bodyAsText()).asJsonObject
+    }
+
+    private suspend fun ApplicationTestBuilder.onlyModel(): com.google.gson.JsonObject {
+        val root = models()
+        assertEquals("list", root["object"].asString)
+        assertEquals(1, root["data"].asJsonArray.size())
+        return root["data"].asJsonArray[0].asJsonObject
+    }
+
+    @Test
+    fun modelsReportsTheLoadedModel() = withServer(modelsManager(FULL_LLM.copy(maxContextTokens = 8192, supportsThinking = false))) {
+        val model = onlyModel()
+        assertEquals("model", model["id"].asString)
+        assertEquals("model", model["object"].asString)
+        assertEquals("user", model["owned_by"].asString)
+        assertEquals(8192, model["context_length"].asInt)
+        assertEquals(8192, model["max_context_length"].asInt)
+        assertFalse(model["dynamic_context"].asBoolean)
+        val flags = model["capabilities"].asJsonObject
+        assertTrue(flags["vision"].asBoolean)
+        assertTrue(flags["audio"].asBoolean)
+        assertTrue(flags["tools"].asBoolean)
+        assertFalse(flags["thinking"].asBoolean)
+    }
+
+    @Test
+    fun modelsWithNoModelLoadedIsAnEmptyList() = withServer(newManager(FakeEngineFactory())) {
+        val response = client.get("/v1/models") { header(HttpHeaders.Authorization, "Bearer $validToken") }
+        assertEquals(HttpStatusCode.OK, response.status)
+        val root = com.google.gson.JsonParser.parseString(response.bodyAsText()).asJsonObject
+        assertEquals("list", root["object"].asString)
+        assertEquals(0, root["data"].asJsonArray.size())
+    }
+
+    @Test
+    fun modelsAfterTheModelIsClosedIsAnEmptyList() {
+        val manager = modelsManager()
+        manager.close()
+        withServer(manager) { assertEquals(0, models()["data"].asJsonArray.size()) }
+    }
+
+    @Test
+    fun modelsReportsTheClampedContext() = withServer(modelsManager(FULL_LLM.copy(maxContextTokens = 4096), maxNumTokens = 10_000)) {
+        val model = onlyModel()
+        assertEquals(4096, model["context_length"].asInt)
+        assertEquals(4096, model["max_context_length"].asInt)
+        assertFalse(model["dynamic_context"].asBoolean)
+    }
+
+    @Test
+    fun modelsReportsADynamicContextAboveTheDeclaredMaximum() =
+        withServer(modelsManager(FULL_LLM.copy(maxContextTokens = 4096, dynamicContext = true), maxNumTokens = 10_000)) {
+            val model = onlyModel()
+            assertEquals(10_000, model["context_length"].asInt)
+            assertEquals(4096, model["max_context_length"].asInt)
+            assertTrue(model["dynamic_context"].asBoolean)
+        }
+
+    @Test
+    fun modelsOmitsAnUndeclaredMaximumAndAnUnknownContext() = withServer(modelsManager(FULL_LLM)) {
+        val model = onlyModel()
+        assertFalse(model.has("max_context_length"))
+        assertFalse(model.has("context_length"))
+    }
+
+    @Test
+    fun modelsWithARequestedSizeButNoDeclaredMaximumReportsOnlyTheContext() = withServer(modelsManager(FULL_LLM, maxNumTokens = 6000)) {
+        val model = onlyModel()
+        assertEquals(6000, model["context_length"].asInt)
+        assertFalse(model.has("max_context_length"))
+    }
+
+    @Test
+    fun modelsReportsATextOnlyModelWithoutEncoders() = withServer(textOnlyManager()) {
+        val flags = onlyModel()["capabilities"].asJsonObject
+        assertFalse(flags["vision"].asBoolean)
+        assertFalse(flags["audio"].asBoolean)
+    }
+
+    @Test
+    fun modelsReportsWhatARequestIsAcceptedForNotTheMetadata() =
+        withServer(modelsManager(FULL_LLM.copy(visionBackends = null, audioBackends = null))) {
+            // The metadata says vision and audio, but no encoder can run: an image request would be a 400.
+            val flags = onlyModel()["capabilities"].asJsonObject
+            assertFalse(flags["vision"].asBoolean)
+            assertFalse(flags["audio"].asBoolean)
+        }
+
+    @Test
+    fun modelsCreatedIsTheLoadTimeAndStaysTheSame() {
+        val manager = modelsManager()
+        val loadedAt = requireNotNull(manager.loadedModel).createdSeconds
+        Thread.sleep(1100) // a per-call clock would now differ
+        withServer(manager) {
+            assertEquals(loadedAt, onlyModel()["created"].asLong)
+            assertEquals(loadedAt, onlyModel()["created"].asLong)
+        }
+    }
+
+    @Test
+    fun aChatRequestNamingAnotherModelStillWorks() = withServer(modelsManager()) {
+        val response = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody("""{"model":"something-else","messages":[{"role":"user","content":"ping"}]}""")
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(response.bodyAsText(), response.bodyAsText().contains("something-else"))
+    }
 }

@@ -321,6 +321,52 @@ class ErrorDetailAdapter : TypeAdapter<ErrorDetail>() {
     }
 }
 
+/** The body of `GET /v1/models`. */
+data class ModelListResponse(
+    val `object`: String = "list",
+    val data: List<ModelInfo>
+)
+
+/** One entry of the model list. The null fields are omitted from the JSON. */
+data class ModelInfo(
+    val id: String,
+    val `object`: String = "model",
+    /** When the model was loaded, in epoch seconds; the same on every call until another model loads. */
+    val created: Long,
+    val owned_by: String = "user",
+    /** The effective context in tokens (the clamped request, else the declared maximum); omitted when unknown. */
+    val context_length: Int? = null,
+    /** The maximum context the model file declares; omitted when it declares none. */
+    val max_context_length: Int? = null,
+    /** True when the context size is dynamic, so [max_context_length] is not a hard limit. */
+    val dynamic_context: Boolean = false,
+    val capabilities: ModelCapabilityFlags = ModelCapabilityFlags()
+) {
+    companion object {
+        fun from(model: LoadedModel) = ModelInfo(
+            id = model.id,
+            created = model.createdSeconds,
+            context_length = model.contextLength,
+            max_context_length = model.capabilities.maxContextTokens.takeIf { it > 0 },
+            dynamic_context = model.capabilities.dynamicContext,
+            capabilities = ModelCapabilityFlags(
+                vision = model.vision,
+                audio = model.audio,
+                tools = model.capabilities.supportsTools,
+                thinking = model.capabilities.supportsThinking
+            )
+        )
+    }
+}
+
+/** What a client can rely on: `vision` and `audio` mean a usable encoder exists; `tools` and `thinking` are the model's metadata (informational). */
+data class ModelCapabilityFlags(
+    val vision: Boolean = false,
+    val audio: Boolean = false,
+    val tools: Boolean = false,
+    val thinking: Boolean = false
+)
+
 /** The `finish_reason` of a completed reply. */
 object FinishReason {
     const val STOP = "stop"

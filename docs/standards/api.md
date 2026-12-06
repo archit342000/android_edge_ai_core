@@ -1,6 +1,6 @@
 # REST API contract
 
-Implemented in `OpenAIServer.kt` (routes, chunk and model-list classes) and `OpenAIModels.kt` (request, response, `ErrorResponse`).
+Implemented in `OpenAIServer.kt` (routes, chunk classes) and `OpenAIModels.kt` (request, response, model list, `ErrorResponse`).
 The README's developer guide is the public version of this contract; change both together.
 
 ## Server
@@ -18,7 +18,7 @@ compatibility, a bare token. Missing or unknown tokens get `401` with code `inva
 | Method and path | Success | Errors |
 |-----------------|---------|--------|
 | `POST /v1/chat/completions` | `200` JSON `ChatCompletionResponse`, or an SSE stream when `stream: true` | `400`, `401`, `500`, `503`, `504` |
-| `GET /v1/models` | `200 {"object": "list", "data": [{"id": "litertlm-model", "object": "model", "created": <s>, "owned_by": "user"}]}` | `401` |
+| `GET /v1/models` | `200 {"object": "list", "data": [<model>]}`, `data` empty with no model loaded (see Models) | `401` |
 | `GET /v1/health` | `200 {"status": "ok", "backend": "<CPU|GPU|NPU>"}` | `401`, `503` `model_not_loaded` |
 | `GET /v1/load` | `200 {"load": N}` (active chat requests) | `401`, `503` |
 | `GET /health` | same as `/v1/health` | same |
@@ -99,6 +99,22 @@ Accepted but ignored (clients such as the OpenAI SDKs send them by default): `lo
 Not supported: `n` other than 1 (400), `tool_choice` naming a function (400: the engine cannot force a call), `regex` response formats, `reasoning_tokens` in `usage` (the engine gives no thinking count), user-configurable limits.
 `json_schema` output may contain properties the schema does not list unless the schema sets `additionalProperties: false`.
 The context size set in the app is clamped to the model's maximum when the model reports a fixed one (the status line says so). Not yet observed on a device: Gemma 4 reports a dynamic context, so no clamp applies to it.
+
+## Models
+
+`GET /v1/models` lists the loaded model, one entry, read from one `LoadedModel` snapshot that `AiEngineManager` records at load:
+
+| Field | Meaning |
+|-------|---------|
+| `id` | the model file's name without `.litertlm`, `.bin` or `.tflite` (never the directory). Informational: a chat request may name any `model` |
+| `object`, `owned_by` | `"model"`, `"user"` |
+| `created` | when the model was loaded (epoch seconds), the same on every call |
+| `context_length` | the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. The one effective value (`LoadedModel.contextLength`) other features read |
+| `max_context_length` | the maximum the model file declares; absent when it declares none |
+| `dynamic_context` | true when the maximum is not a hard limit (`context_length` may exceed it) |
+| `capabilities` | `vision` and `audio`: a usable encoder exists, so image or audio input is accepted (not the file's metadata); `tools` and `thinking`: the model's metadata, informational (Gemma 4 reports tools false yet supports them) |
+
+With no model loaded, also while a model reloads, the answer is `200` with `"data": []`, so a client can tell it from a server error. Not yet observed on a device: that a model loaded with no context size runs at its declared maximum.
 
 ## Errors
 

@@ -215,4 +215,51 @@ class OpenAIModelsTest {
         assertEquals(ErrorDetail.MODEL_NOT_LOADED, ErrorDetail.of(ModelNotLoadedException(), fallback))
         assertEquals(fallback, ErrorDetail.of(IllegalStateException("Model not loaded"), fallback))
     }
+
+    private fun capabilitiesOf(vision: Boolean = true) = ModelCapabilityFlags(vision = vision, audio = false, tools = true, thinking = false)
+
+    @Test
+    fun aModelEntrySerialisesExactlyTheDocumentedKeys() {
+        val entry = ModelInfo(
+            id = "m", created = 5L, context_length = 4096, max_context_length = 8192,
+            dynamic_context = true, capabilities = capabilitiesOf()
+        )
+        val json = com.google.gson.JsonParser.parseString(Gson().toJson(entry)).asJsonObject
+        assertEquals(
+            listOf("id", "object", "created", "owned_by", "context_length", "max_context_length", "dynamic_context", "capabilities"),
+            json.keySet().toList()
+        )
+        assertEquals("model", json["object"].asString)
+        assertEquals(5L, json["created"].asLong)
+        assertEquals(4096, json["context_length"].asInt)
+        assertEquals(8192, json["max_context_length"].asInt)
+        assertTrue(json["dynamic_context"].asBoolean)
+        assertEquals(listOf("vision", "audio", "tools", "thinking"), json["capabilities"].asJsonObject.keySet().toList())
+        assertTrue(json["capabilities"].asJsonObject["vision"].asBoolean)
+        assertFalse(json["capabilities"].asJsonObject["audio"].asBoolean)
+    }
+
+    @Test
+    fun unknownContextFieldsAreOmitted() {
+        val json = com.google.gson.JsonParser.parseString(Gson().toJson(ModelInfo(id = "m", created = 1L))).asJsonObject
+        assertFalse(json.has("context_length"))
+        assertFalse(json.has("max_context_length"))
+        assertTrue(json.has("dynamic_context"))
+    }
+
+    @Test
+    fun anEmptyModelListSerialisesAsAnEmptyArray() {
+        assertEquals("""{"object":"list","data":[]}""", Gson().toJson(ModelListResponse(data = emptyList())))
+    }
+
+    @Test
+    fun aModelEntryIsBuiltFromTheLoadedSnapshot() {
+        val caps = FULL_LLM.copy(maxContextTokens = 4096, dynamicContext = true, supportsThinking = false)
+        val info = ModelInfo.from(LoadedModel("id", 9L, 2048, caps, vision = true, audio = false))
+        assertEquals(ModelInfo(
+            id = "id", created = 9L, context_length = 2048, max_context_length = 4096, dynamic_context = true,
+            capabilities = ModelCapabilityFlags(vision = true, audio = false, tools = true, thinking = false)
+        ), info)
+        assertEquals(null, ModelInfo.from(LoadedModel("id", 9L, null, FULL_LLM, vision = false, audio = false)).max_context_length)
+    }
 }

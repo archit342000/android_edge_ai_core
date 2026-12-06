@@ -105,6 +105,17 @@ data: {"id":"...","object":"chat.completion.chunk","choices":[{"delta":{"content
 data: [DONE]
 ```
 
+### List Models
+**GET** `/v1/models`
+
+Names the loaded model and what a client can rely on:
+```json
+{"object": "list", "data": [{"id": "gemma-4-e2b", "object": "model", "created": 1765000000, "owned_by": "user",
+  "context_length": 8192, "max_context_length": 32768, "dynamic_context": false,
+  "capabilities": {"vision": true, "audio": false, "tools": true, "thinking": true}}]}
+```
+`id` is the model file's name without its extension (a chat request may name any `model`). `context_length` is the effective context in tokens (the size set in the app after the clamp), `max_context_length` the maximum the model file declares; each is left out when unknown. `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works. With no model loaded, `data` is an empty list.
+
 ### Health Check
 **GET** `/v1/health`
 Returns `{"status": "ok", "backend": "CPU"}` if the model is loaded and ready; `backend` is the backend the engine actually runs on (`CPU`, `GPU` or `NPU`). If GPU was selected but unusable, the service falls back to CPU and reports `CPU`.

@@ -342,14 +342,10 @@ class OpenAIServer(
                         return@get
                     }
 
-                    val modelList = ModelListResponse(
-                        data = listOf(
-                            ModelInfo(
-                                id = DEFAULT_MODEL_ID,
-                                created = System.currentTimeMillis() / 1000
-                            )
-                        )
-                    )
+                    // One read of the snapshot: the id, context and capabilities of the answer come from one load.
+                    // No model (also while one reloads) is an empty list, so a client can tell it from a server error.
+                    val loaded = aiEngineManager.loadedModel
+                    val modelList = ModelListResponse(data = listOfNotNull(loaded?.let(ModelInfo::from)))
                     call.respond(modelList)
                 }
 
@@ -496,18 +492,6 @@ class OpenAIServer(
 }
 
 // Additional Data Classes needed for the Server
-
-data class ModelListResponse(
-    val `object`: String = "list",
-    val data: List<ModelInfo>
-)
-
-data class ModelInfo(
-    val id: String,
-    val `object`: String = "model",
-    val created: Long,
-    val owned_by: String = "user"
-)
 
 data class ChatCompletionChunk(
     val id: String,

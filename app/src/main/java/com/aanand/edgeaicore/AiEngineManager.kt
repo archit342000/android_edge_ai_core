@@ -43,6 +43,13 @@ class AiEngineManager(
     /** Reads a model's metadata before it is loaded; tests replace it. */
     @Volatile internal var modelInspector: (String) -> ModelCapabilities = ModelInspector()::inspect
 
+    /**
+     * The loaded model as `/v1/models` reports it, assigned once per load together with the engine; null while no model
+     * is loaded. [LoadedModel.contextLength] is the one effective context that the API and the UI read.
+     */
+    @Volatile var loadedModel: LoadedModel? = null
+        private set
+
     /** What the loaded model supports; null while no model is loaded. */
     @Volatile var modelCapabilities: ModelCapabilities? = null
         private set
@@ -147,6 +154,7 @@ class AiEngineManager(
         activeSpeculativeMode = null
         activeEncoders = EncoderSummary()
         modelCapabilities = null
+        loadedModel = null
         activeBackend = null
         fellBackFromGpu = false
     }
@@ -515,6 +523,14 @@ class AiEngineManager(
             activeBackend = resolvedBackend
             // Encoders first, so a concurrent reader that sees the engine also sees its encoders
             activeEncoders = EncoderSummary(vision.backend, audio.backend, vision.overrideIgnored, audio.overrideIgnored)
+            loadedModel = LoadedModel(
+                id = LoadedModel.idFromPath(modelPath),
+                createdSeconds = System.currentTimeMillis() / 1000,
+                contextLength = LoadedModel.contextLengthOf(effectiveTokens, capabilities),
+                capabilities = capabilities,
+                vision = vision.backend != null,
+                audio = audio.backend != null
+            )
             engine = newEngine
             currentModelPath = modelPath
             currentMaxNumTokens = maxNumTokens
