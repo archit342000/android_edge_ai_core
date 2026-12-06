@@ -216,7 +216,7 @@ class OpenAIModelsTest {
         assertEquals(fallback, ErrorDetail.of(IllegalStateException("Model not loaded"), fallback))
     }
 
-    private fun capabilitiesOf(vision: Boolean = true) = ModelCapabilityFlags(vision = vision, audio = false, tools = true, thinking = false)
+    private fun capabilitiesOf() = ModelCapabilityFlags(vision = true, audio = false, tools = true, thinking = false)
 
     @Test
     fun aModelEntrySerialisesExactlyTheDocumentedKeys() {

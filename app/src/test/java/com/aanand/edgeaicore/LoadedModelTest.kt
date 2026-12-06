@@ -38,5 +38,7 @@ class LoadedModelTest {
         assertEquals(8192, LoadedModel.contextLengthOf(null, declared))
         assertNull(LoadedModel.contextLengthOf(null, FULL_LLM))
         assertEquals(1000, LoadedModel.contextLengthOf(1000, FULL_LLM))
+        assertEquals(8192, LoadedModel.contextLengthOf(0, declared))
+        assertNull(LoadedModel.contextLengthOf(0, FULL_LLM))
     }
 }

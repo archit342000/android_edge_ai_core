@@ -1002,11 +1002,10 @@ class OpenAIServerTest {
 
     private fun modelsManager(
         capabilities: ModelCapabilities = FULL_LLM,
-        maxNumTokens: Int? = null,
-        file: String = "model.litertlm"
+        maxNumTokens: Int? = null
     ): AiEngineManager {
         val manager = newManager(FakeEngineFactory()) { capabilities }
-        runBlocking { manager.loadModel(tmp.newFile(file).absolutePath, "CPU", maxNumTokens = maxNumTokens) }
+        runBlocking { manager.loadModel(tmp.newFile("model.litertlm").absolutePath, "CPU", maxNumTokens = maxNumTokens) }
         return manager
     }
 
@@ -1104,9 +1103,12 @@ class OpenAIServerTest {
 
     @Test
     fun modelsCreatedIsTheLoadTimeAndStaysTheSame() {
-        val manager = modelsManager()
+        var now = 1_000L
+        val manager = newManager(FakeEngineFactory()).also { it.clock = { now } }
+        runBlocking { manager.loadModel(tmp.newFile("model.litertlm").absolutePath, "CPU") }
         val loadedAt = requireNotNull(manager.loadedModel).createdSeconds
-        Thread.sleep(1100) // a per-call clock would now differ
+        assertEquals(1_000L, loadedAt)
+        now = 5_000L // a per-call clock would now differ
         withServer(manager) {
             assertEquals(loadedAt, onlyModel()["created"].asLong)
             assertEquals(loadedAt, onlyModel()["created"].asLong)

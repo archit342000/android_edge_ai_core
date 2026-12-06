@@ -76,6 +76,21 @@ class AiEngineManagerTest {
     }
 
     @Test
+    fun theLoadedModelIsNullWhileAnotherModelReloads() = runTest {
+        var seenDuringCreation: LoadedModel? = null
+        lateinit var manager: AiEngineManager
+        val delegate = FakeEngineFactory()
+        manager = newManager({ config -> seenDuringCreation = manager.loadedModel; delegate(config) })
+        manager.loadModel(modelFile(), "CPU")
+        val first = requireNotNull(manager.loadedModel)
+        val other = File(tmp.root, "other.bin").also { it.writeText("x") }.absolutePath
+        manager.loadModel(other, "CPU")
+        assertNull(seenDuringCreation) // the previous snapshot was cleared before the new engine was created
+        assertEquals("other", manager.loadedModel?.id)
+        assertEquals("model", first.id)
+    }
+
+    @Test
     fun theLoadedModelRecordsTheEffectiveContextOnce() = runTest {
         val path = modelFile()
         val limited = FULL_LLM.copy(maxContextTokens = 4096)

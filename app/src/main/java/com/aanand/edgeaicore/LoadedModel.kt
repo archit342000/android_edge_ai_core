@@ -34,6 +34,9 @@ data class LoadedModel(
 
         /** The effective context: the clamped request, else the declared maximum, else null (unknown). */
         fun contextLengthOf(effectiveTokens: Int?, capabilities: ModelCapabilities): Int? =
-            effectiveTokens ?: capabilities.maxContextTokens.takeIf { it > 0 }
+            effectiveTokens?.takeIf { it > 0 } ?: declaredMaxOf(capabilities)
+
+        /** The maximum context the model file declares, or null when it declares none. */
+        fun declaredMaxOf(capabilities: ModelCapabilities): Int? = capabilities.maxContextTokens.takeIf { it > 0 }
     }
 }

@@ -347,7 +347,7 @@ data class ModelInfo(
             id = model.id,
             created = model.createdSeconds,
             context_length = model.contextLength,
-            max_context_length = model.capabilities.maxContextTokens.takeIf { it > 0 },
+            max_context_length = LoadedModel.declaredMaxOf(model.capabilities),
             dynamic_context = model.capabilities.dynamicContext,
             capabilities = ModelCapabilityFlags(
                 vision = model.vision,
@@ -359,7 +359,10 @@ data class ModelInfo(
     }
 }
 
-/** What a client can rely on: `vision` and `audio` mean a usable encoder exists; `tools` and `thinking` are the model's metadata (informational). */
+/**
+ * What a client can rely on: `vision` and `audio` mean a usable encoder exists; `tools` and `thinking` are the model's
+ * metadata (informational).
+ */
 data class ModelCapabilityFlags(
     val vision: Boolean = false,
     val audio: Boolean = false,

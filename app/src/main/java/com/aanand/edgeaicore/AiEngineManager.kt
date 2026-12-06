@@ -44,11 +44,14 @@ class AiEngineManager(
     @Volatile internal var modelInspector: (String) -> ModelCapabilities = ModelInspector()::inspect
 
     /**
-     * The loaded model as `/v1/models` reports it, assigned once per load together with the engine; null while no model
-     * is loaded. [LoadedModel.contextLength] is the one effective context that the API and the UI read.
+     * The loaded model as `/v1/models` reports it, assigned once per load right after the engine; null while no model
+     * is loaded. [LoadedModel.contextLength] is the effective context the API reports; later features read it from here.
      */
     @Volatile var loadedModel: LoadedModel? = null
         private set
+
+    /** Seconds since the epoch for [LoadedModel.createdSeconds]; tests replace it. */
+    @Volatile internal var clock: () -> Long = { System.currentTimeMillis() / 1000 }
 
     /** What the loaded model supports; null while no model is loaded. */
     @Volatile var modelCapabilities: ModelCapabilities? = null
@@ -523,14 +526,6 @@ class AiEngineManager(
             activeBackend = resolvedBackend
             // Encoders first, so a concurrent reader that sees the engine also sees its encoders
             activeEncoders = EncoderSummary(vision.backend, audio.backend, vision.overrideIgnored, audio.overrideIgnored)
-            loadedModel = LoadedModel(
-                id = LoadedModel.idFromPath(modelPath),
-                createdSeconds = System.currentTimeMillis() / 1000,
-                contextLength = LoadedModel.contextLengthOf(effectiveTokens, capabilities),
-                capabilities = capabilities,
-                vision = vision.backend != null,
-                audio = audio.backend != null
-            )
             engine = newEngine
             currentModelPath = modelPath
             currentMaxNumTokens = maxNumTokens
@@ -542,6 +537,15 @@ class AiEngineManager(
             activeSpeculativeMode = speculativeMode
             // Set together with the engine, so it is non-null exactly while a model is loaded.
             modelCapabilities = capabilities
+            // Last, so a reader that sees the snapshot also sees the engine; volatile, so it publishes the writes above.
+            loadedModel = LoadedModel(
+                id = LoadedModel.idFromPath(modelPath),
+                createdSeconds = clock(),
+                contextLength = LoadedModel.contextLengthOf(effectiveTokens, capabilities),
+                capabilities = capabilities,
+                vision = vision.backend != null,
+                audio = audio.backend != null
+            )
 
             Log.i(TAG, "Engine initialized in ${(System.nanoTime() - initStartedAt) / 1_000_000} ms (backend=$resolvedBackend)")
         } catch (t: Throwable) {

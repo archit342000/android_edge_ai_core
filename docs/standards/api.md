@@ -109,7 +109,7 @@ The context size set in the app is clamped to the model's maximum when the model
 | `id` | the model file's name without `.litertlm`, `.bin` or `.tflite` (never the directory). Informational: a chat request may name any `model` |
 | `object`, `owned_by` | `"model"`, `"user"` |
 | `created` | when the model was loaded (epoch seconds), the same on every call |
-| `context_length` | the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. The one effective value (`LoadedModel.contextLength`) other features read |
+| `context_length` | the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. Recorded once at load as `LoadedModel.contextLength`, the value later features read |
 | `max_context_length` | the maximum the model file declares; absent when it declares none |
 | `dynamic_context` | true when the maximum is not a hard limit (`context_length` may exceed it) |
 | `capabilities` | `vision` and `audio`: a usable encoder exists, so image or audio input is accepted (not the file's metadata); `tools` and `thinking`: the model's metadata, informational (Gemma 4 reports tools false yet supports them) |

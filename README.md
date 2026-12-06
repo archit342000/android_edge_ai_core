@@ -114,7 +114,7 @@ Names the loaded model and what a client can rely on:
   "context_length": 8192, "max_context_length": 32768, "dynamic_context": false,
   "capabilities": {"vision": true, "audio": false, "tools": true, "thinking": true}}]}
 ```
-`id` is the model file's name without its extension (a chat request may name any `model`). `context_length` is the effective context in tokens (the size set in the app after the clamp), `max_context_length` the maximum the model file declares; each is left out when unknown. `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works. With no model loaded, `data` is an empty list.
+`id` is the model file's name without its extension (a chat request may name any `model`). `context_length` is the effective context in tokens (the size set in the app after the clamp to the model's maximum, else the model's declared maximum), `max_context_length` the maximum the model file declares; each is left out when unknown. `dynamic_context` is true when that maximum is not a hard limit (`context_length` may exceed it). `created` is when the model was loaded, in epoch seconds. `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works. With no model loaded, `data` is an empty list.
 
 ### Health Check
 **GET** `/v1/health`
