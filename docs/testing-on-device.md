@@ -49,7 +49,7 @@ boot about 30 s, build and install a few seconds, model copy about 70 s for 3.6 
 - **REST:** `api METHOD PATH [JSON]` sends the saved token and prints the body plus `[HTTP nnn]`. Check failure paths too (no token gives 401).
 - **UI:** `ui` lists on-screen text, ids and bounds; `tap ID` taps by resource id (`nav_server`, `nav_backend`, `nav_tokens`, `switch_enable_server`, `btn_test_inference`, ...).
   For a full UI flow: `model`, then `tap nav_backend`, `tap rb_cpu`, `tap nav_server`, `tap switch_enable_server`, and poll `ui` until `tv_status_word` shows `READY` (the label is in capitals, and `ui` reads it that way; at 1024 dp and wider the status is in `tv_header_status_word` instead).
-  The six test buttons are inside the Diagnostics box: `tap fold_diagnostics` before tapping one.
+  The test buttons are inside the Diagnostics box: `tap nav_server`, `tap fold_diagnostics`, and scroll (`adb shell input swipe 540 1800 540 900 300`) before tapping one. **Probe context** is the last row: tap `et_probe_context`, `adb shell input text 131072`, `input keyevent KEYCODE_ENTER`, tap `btn_probe_context`; the service logs `Context probe result: ...` and the app logs the line shown in `docs/larger-context.md`. The button only works from the app: an intent sent from adb carries no claim and is ignored.
 - **Look:** the rail frame by `adb shell wm size 1600x2560` and `wm density 320` (800 dp wide), the navigation panel frame by `wm size 2560x1600` and `wm density 240` (1707 dp; reset with `wm size reset`, `wm density reset`); night by `cmd uimode night yes`;
   solid surfaces on API 31+ by `adb shell am start -n com.aanand.edgeaicore/.MainActivity --ez console_solid true` (debug builds); large text by
   `settings put system font_scale 2.0`; no motion by `settings put global animator_duration_scale 0`; keyboard focus by `input keyevent KEYCODE_TAB`.
@@ -89,6 +89,20 @@ MTP decode speed on the phone was waived by the owner and is not measured.
 
 `litert-community` Gemma 3 and 3n repositories on Hugging Face are gated (licence acceptance and login); Gemma 4 and Qwen are not.
 
+Context probe (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug build; how to read it in `docs/larger-context.md`):
+
+| Check | Result |
+|-------|--------|
+| Gemma 4 E2B, no size set | runs at 131072 (`/v1/models` `context_length` 131072, chat "pong", 2.34 GB PSS after the chat); Qwen3-0.6B unchanged at 4096 |
+| Probe 32768, 65536, 131072, 1000000, 9999999 on Gemma 4 | loaded in 1.5 to 1.7 s, PSS about 0.9 to 1.0 GB at load; the previous engine came back, `/v1/health` ok, chat answered after each |
+| Probe on Qwen3-0.6B at 2048 and 8192 | 2048 loaded; 8192 clamped to 4096 |
+| Probe pressed while a streamed request runs | refused as busy; the stream finished with `[DONE]` |
+| Stop sent 0.3 and 0.6 s into a probe | the restored engine was closed, no model stayed loaded, the service ended, a later start worked |
+| Process killed (`run-as ... kill -9`) during the probe load | the sticky restart showed "The app was stopped while probing the context size" and did not reload; a manual start worked |
+| Model switch sent 1 s into a probe | waited for the probe, then loaded and became READY |
+| Probe intent from adb with no claim | ignored, with the server ready or off (when off the service ended itself, no notification stayed) |
+| Stop followed at once by a start | the start is lost, with or without a probe (existing behaviour, not caused by the probe) |
+
 ## Using a phone
 
 Connect over USB, or pair with `adb pair` for wireless debugging, find the serial with `adb devices`, then run the same commands with `SERIAL=<serial>`
@@ -120,3 +134,20 @@ Checked on 2026-11-10 on the engine upgrade branches (the stacked PRs from the i
 | GPU to CPU fallback | triggered, 12 to 27 s | not reachable: the phone GPU works |
 | Gemma 3n image request with vision on GPU, main CPU | answered; the log shows only the XNNPACK (CPU) delegate and no OpenCL error | not run |
 | NPU | not applicable | fails cleanly with a non-NPU model (see the backend table) |
+
+Context display (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug build; `/v1/models` read with `scripts/device.sh api`; the context box is seeded in `litertlm_prefs` and the server started with the Run server switch). The Gemma 4 E2B file (`gemma-4-E2B-it.litertlm`, 2.6 GB) reports `maxContext=4096 dynamic=true` from `ModelInfo` (logged by `ModelInspector`):
+
+| Model | Size set | Server tab / result | `/v1/models` `context_length` | PSS | Engine init |
+|-------|----------|---------------------|-------------------------------|-----|-------------|
+| Qwen3-0.6B (4096, fixed) | empty | "Context: model default" | 4096 (the declared maximum, as AEAC-31 records it) | | |
+| Qwen3-0.6B | 2048 | "Context in tokens: 2048" | 2048 | | |
+| Qwen3-0.6B | 50000 | clamped to 4096, log "above the model's maximum 4096, using 4096"; Backend note names the model and 4096 | 4096 | | |
+| Gemma 4 E2B (4096, dynamic) | empty | "Context: model default" (measured before AEAC-34; now it runs at 131072 and the Server tab shows it) | 4096 (now 131072) | 1.53 GB | 1.2 s |
+| Gemma 4 E2B | 32768 | loads, short chat "pong"; no clamp | 32768 | 2.33 GB | 1.9 s |
+| Gemma 4 E2B | 65536 | loads, chat works; no clamp | 65536 | 2.33 GB | 2.0 s |
+| Gemma 4 E2B | 131072 | loads, chat works; no clamp | 131072 | 2.33 GB | 2.0 s |
+| Gemma 4 E2B | 50000 | kept; Backend note says its context can go above 4096 | 50000 | | |
+
+A 13,909-token prompt (about 3,000 numbers) to Gemma 4 E2B: with the size empty the request failed (`500 inference_failed`, 1 s; measured when an empty size meant the engine's 4096 default), with 32768 it was answered (416 s of prefill on the emulator CPU). Since AEAC-34 an empty size on a dynamic model runs at 131072 (`ContextLimit.DYNAMIC_DEFAULT`), a fixed model keeps its own default, and an explicit size wins.
+
+Owner check, still open: on a phone, the memory and speed of a dynamic model at a large size.

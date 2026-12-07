@@ -6,7 +6,7 @@ Known traps in the current code. Each is recorded, not yet fixed. Fix one only a
 
 1. **The server listens on all interfaces.** `embeddedServer(Netty, port = 8080)` in `OpenAIServer.start` sets no `host`, so Netty binds `0.0.0.0`.
    The README says localhost, but other devices on the same network can reach the port. Only the token protects it.
-2. *(Removed.)* Error bodies and SSE error events carry only fixed messages: request checks (`ChatRequestValidator`, `OpenAIToolMapper`) throw fixed, documented texts, and for anything else `OpenAIServer.clientMessage` gives the fixed message of a known exception or a fixed fallback (`Bad request`, `Inference failed`); the detail goes to the log. The number is kept because docs and tickets cite later entries.
+2. *(Removed.)* Error bodies and SSE error events carry only fixed messages: request checks (`ChatRequestValidator`, `OpenAIToolMapper`) throw fixed, documented texts, and for anything else `OpenAIServer.clientError` gives the catalogue entry (`ErrorDetail`) of a known exception or a fixed fallback (`Bad request`, `Inference failed`); the detail goes to the log. The number is kept because docs and tickets cite later entries.
 3. **"Model not loaded" on chat becomes 400.** `generateConversationResponseAsync` throws `ModelNotLoadedException` (an `IllegalStateException`) when no engine is loaded.
    For a non-streaming request the outer `catch` turns it into `400 Bad Request`, not `503`.
 4. **`/v1/health` and root `/health` duplicate the same handler.** Change both or neither.
@@ -18,7 +18,7 @@ Known traps in the current code. Each is recorded, not yet fixed. Fix one only a
 ## Security and logging
 
 9. **Token prefixes are logged.** `ConversationManager.kt:139,151` and `TokenManager.kt:133,142` log `take(8)` of a token. Do not copy this.
-10. **`InferenceService` is exported.** `android:exported="true"` in `AndroidManifest.xml` with no permission, so any app can start or bind it.
+10. **`InferenceService` is exported.** `android:exported="true"` in `AndroidManifest.xml` with no permission, so any app can start or bind it. `ACTION_PROBE_CONTEXT` is reachable too, but it is ignored unless the app's own button holds the claim in `ContextProbeStore`; a foreign intent can at most start and stop the foreground service.
 
 ## Build
 

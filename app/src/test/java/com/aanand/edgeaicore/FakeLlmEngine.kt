@@ -156,9 +156,15 @@ class FakeEngineFactory(
     private val counts: Triple<Int, Int, Int> = Triple(7, 3, 10),
     private val usageFailure: Throwable? = null,
     private val toolCalls: List<ToolCall> = emptyList(),
-    private val thinking: String? = null
+    private val thinking: String? = null,
+    /** Creations (counted from 1, in order of the calls, failing ones included) that throw. */
+    private val failOnCreation: Set<Int> = emptySet(),
+    /** Called with the creation number and the new engine, after it is created and before it is returned. */
+    private val onCreate: ((Int, FakeEngine) -> Unit)? = null
 ) : (EngineConfig) -> LlmEngine {
-    val configs = mutableListOf<EngineConfig>()
+    val configs = java.util.concurrent.CopyOnWriteArrayList<EngineConfig>()
+    /** Every engine created, in order. */
+    val engines = java.util.concurrent.CopyOnWriteArrayList<FakeEngine>()
     /** `ExperimentalFlags.enableBenchmark` as it was when each engine was created (the flag is read at creation). */
     val benchmarkFlagAtCreation = mutableListOf<Boolean>()
     lateinit var engine: FakeEngine
@@ -170,8 +176,13 @@ class FakeEngineFactory(
         if (failOnGpu && config.backend is Backend.GPU) {
             throw IllegalStateException("GPU unavailable")
         }
-        engine = FakeEngine(chunks, failure, hangUntilCancelled, counts, usageFailure, toolCalls, thinking)
-        return engine
+        val number = configs.size
+        if (number in failOnCreation) throw IllegalStateException("Creation $number failed")
+        val created = FakeEngine(chunks, failure, hangUntilCancelled, counts, usageFailure, toolCalls, thinking)
+        engine = created
+        engines.add(created)
+        onCreate?.invoke(number, created)
+        return created
     }
 }
 

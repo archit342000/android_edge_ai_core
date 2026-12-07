@@ -17,7 +17,7 @@
 - 🌊 **Streaming Support**: Real-time token generation via Server-Sent Events (SSE).
 - 🔄 **Smart Session Reuse**: the KV cache of the previous turn is reused when a request extends it, so multi-turn chats only process the new message.
 - 🛡️ **Hardened Security**: Robust API Token management with single-active-token policy.
-- 🌌 **32k Context**: Massive context window for processing large documents and long chats.
+- 🌌 **Context follows the model**: the context size is set on the Backend tab (a model with a fixed context is capped at its own maximum). A model with a dynamic context (Gemma 4) runs at 131072 tokens when no size is set. See [docs/larger-context.md](docs/larger-context.md) for getting a larger-context Gemma 4 file and measuring what a phone can hold.
 - ⏳ **Customizable TTL**: Clients can specify custom Time-To-Live for conversations (the stateless REST chat endpoint does not use it).
 - 💾 **Crash Recovery**: Conversations are persisted to local storage and reloaded automatically after restarts.
 
@@ -31,7 +31,7 @@ It follows the Console at Rest design system, in light and dark.
 ### 1. Initial Setup
 1. **Select a model**: In the **Server** tab, tap **Select model** and choose your `.litertlm`, `.bin`, or `.tflite` model file. A progress bar shows the copy.
 2. **Choose the backend**: In the **Backend** tab, pick **CPU**, **GPU** or **NPU** depending on your device's capabilities.
-   Optionally set the **Context size (tokens)** (empty = the model's default); smaller values use less memory, and a value above a model's fixed maximum is clamped to it (the status line says so).
+   Optionally set the **Context size (tokens)** (empty = the model's default; a model with a dynamic context, such as Gemma 4, runs at 131072 tokens then); smaller values use less memory, and a value above a model's fixed maximum is clamped to it (the status line says so). The Server tab shows the running model's maximum and context, and the Backend tab notes a value above that maximum.
    **Speculative decoding** speeds up generation for models that ship a drafter (for example Gemma 4): **Adaptive** (default) uses it only while it is faster, **On** always, **Off** never. Models without a drafter ignore the setting.
    For multimodal models you can also choose where the **Vision encoder** and the **Audio encoder** run (Auto follows the backend above). Text-only models such as Qwen3-0.6B need no encoder and load normally; they answer text only (image or audio input gets a 400).
    Settings are saved as you change them ("Saved"); a running server picks them up the next time it starts.
@@ -39,7 +39,7 @@ It follows the Console at Rest design system, in light and dark.
 
 ### 2. Managing the Service
 - **Run server**: In the **Server** tab, turn on **Run server**. The status reads Starting while the model loads and Ready once it answers, with the address `http://localhost:8080` under the app's name. If it cannot start, a notice says why and offers **Try again**, or **Select model** when no model is chosen.
-- **Diagnostics**: Open **Diagnostics** to run **Test chat**, **Test two turns**, **Test vision**, **Test audio**, **Check health** and **Check load**, and to read the logs.
+- **Diagnostics**: Open **Diagnostics** to run **Test chat**, **Test two turns**, **Test vision**, **Test audio**, **Check health** and **Check load**, to read the logs, and to **Probe context**: type a context size and the app loads the running model at it, then reports whether it loaded, the load time and the memory used, and puts the model back as it was (it needs a ready server and refuses while a request runs).
 
 ### 3. API Token Management
 The service requires an API token for all requests.
@@ -105,6 +105,17 @@ data: {"id":"...","object":"chat.completion.chunk","choices":[{"delta":{"content
 data: [DONE]
 ```
 
+### List Models
+**GET** `/v1/models`
+
+Names the loaded model and what a client can rely on:
+```json
+{"object": "list", "data": [{"id": "gemma-4-e2b", "object": "model", "created": 1765000000, "owned_by": "user",
+  "context_length": 8192, "max_context_length": 32768, "dynamic_context": false,
+  "capabilities": {"vision": true, "audio": false, "tools": true, "thinking": true}}]}
+```
+`id` is the model file's name without its extension (a chat request may name any `model`). `context_length` is the effective context in tokens (the size set in the app after the clamp to the model's maximum, else the model's declared maximum), `max_context_length` the maximum the model file declares; each is left out when unknown. `dynamic_context` is true when that maximum is not a hard limit (`context_length` may exceed it). `created` is when the model was loaded, in epoch seconds. `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works. With no model loaded, `data` is an empty list.
+
 ### Health Check
 **GET** `/v1/health`
 Returns `{"status": "ok", "backend": "CPU"}` if the model is loaded and ready; `backend` is the backend the engine actually runs on (`CPU`, `GPU` or `NPU`). If GPU was selected but unusable, the service falls back to CPU and reports `CPU`.
@@ -159,7 +170,7 @@ for line in response.iter_lines():
 3.  **Reuse**: send the assistant's reply back exactly as received (unchanged text); an edited or trimmed reply, a changed earlier message or different settings make the server rebuild the context (correct, just slower).
 4.  **Streaming**: Use `stream: true` for the best user experience, as Large Language Models can take time to generate full responses. Closing a connection, streaming or not, cancels the request at once: a request still waiting for the engine gives up its place, and a running one stops before generating any more text. The engine does not interrupt the initial prompt processing, so a request dropped during it keeps the engine busy until that part ends.
 5.  **Token usage**: responses carry real `usage` (prompt, completion, total and cached prompt tokens). For streams, send `"stream_options": {"include_usage": true}` to get a final usage chunk before `data: [DONE]`.
-6.  **Error Handling**: Check for HTTP status codes: 401 for an invalid token; with no model loaded, chat answers 400 `Model not loaded` and `/health`, `/v1/health` and `/v1/load` answer 503.
+6.  **Error Handling**: Check for HTTP status codes: 401 for an invalid token; with no model loaded, chat answers 400 `Model not loaded` and `/health`, `/v1/health` and `/v1/load` answer 503. Every error body (and every streamed error event) is OpenAI's `{"error": {"message", "type", "code", "param"}}`; branch on `error.code` (the list is in `docs/standards/api.md`), and expect `param` to be `null`.
 
 ---
 

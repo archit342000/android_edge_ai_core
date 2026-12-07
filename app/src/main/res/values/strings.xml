@@ -66,7 +66,8 @@
     <string name="status_verification_failed">The model didn\'t answer its check. Try another backend or model.</string>
     <string name="status_unsupported_model">The app can\'t run this file. Select a .litertlm model.</string>
     <string name="status_unsupported_model_kept">The app can\'t run that file. The previous model is still running.</string>
-    <string name="status_load_failed">The model couldn\'t load. Try another backend or model.</string>
+    <string name="status_load_failed">The model couldn\'t load. Try another backend or model, or a smaller context size (Probe context in Diagnostics shows what fits).</string>
+    <string name="status_probe_killed">The app was stopped while probing the context size. Start the server again, with a smaller context size if it happens again.</string>
     <string name="status_ping_success">Model answered the check</string>
     <string name="status_ping_failed">Model did not answer the check yet; trying again</string>
 
@@ -79,7 +80,7 @@
     <string name="context_size_title">Context size (tokens)</string>
     <string name="optional">Optional</string>
     <string name="context_size_hint">4096</string>
-    <string name="context_size_help">Memory for the conversation, input and output together. Leave it empty for the model\'s default; smaller uses less memory.</string>
+    <string name="context_size_help">Memory for the conversation, input and output together. Leave it empty for the model\'s default (a model with a dynamic context, such as Gemma 4, then runs at 131072 tokens); smaller uses less memory. A model with a fixed context clamps a larger value to its maximum when the server starts; a model with a dynamic context keeps it.</string>
     <string name="context_size_invalid">Enter a whole number above 0, or leave it empty.</string>
     <string name="context_size_check_backend">Check the context size on the Backend page.</string>
     <string name="speculative_title">Speculative decoding</string>
@@ -176,4 +177,28 @@
     <string name="notification_channel_name">Server</string>
     <string name="notification_title">Edge AI Core is serving</string>
     <string name="notification_content">Apps on this phone can use the model.</string>
+
+    <!-- Context of the running model (Server and Backend tabs) -->
+    <string name="context_server_model">Running %1$s. Model maximum in tokens: %2$d</string>
+    <string name="context_server_model_dynamic">Running %1$s. Model maximum in tokens: %2$d; its context can go above it</string>
+    <string name="context_server_model_undeclared">Running %1$s: the model declares no maximum</string>
+    <string name="context_server_lines">%1$s\n%2$s</string>
+    <string name="context_server_size">Context in tokens: %1$d</string>
+    <string name="context_server_size_default">Context: model default</string>
+    <string name="context_note_clamped">The running model (%1$s) allows a context of up to %2$d.</string>
+    <string name="context_note_dynamic">The running model (%1$s) declares a maximum of %2$d; its context can go above it.</string>
+
+    <!-- Context probe (Diagnostics) -->
+    <string name="probe_hint">Probe size (tokens)</string>
+    <string name="probe_button">Probe context</string>
+    <string name="probe_size_invalid">Enter a whole number above 0.</string>
+    <string name="probe_start_failed">The probe could not be started.</string>
+    <string name="log_probe_loaded">Probe at %1$d: loaded in %2$.1f s on %3$s. Memory %4$d MB (the model added %5$d MB). The model is back as it was.</string>
+    <string name="log_probe_clamped">Probe at %1$d: the model\'s maximum is %2$d, which it used. Loaded in %3$.1f s on %4$s. Memory %5$d MB (the model added %6$d MB). The model is back as it was.</string>
+    <string name="log_probe_failed">Probe at %1$d: did not load. The model is back as it was.</string>
+    <string name="log_probe_timeout">Probe at %1$d: did not finish loading in time. The model is back as it was.</string>
+    <string name="log_probe_not_restored">Probe at %1$d: did not load, and the model could not be put back. Start the server again.</string>
+    <string name="log_probe_busy">Probe refused: a request or a model load is running.</string>
+    <string name="log_probe_no_model">Probe refused: no model is running.</string>
+    <string name="log_probe_killed">Probe at %1$d: the app was stopped while loading. The size may be too large for this phone.</string>
 </resources>

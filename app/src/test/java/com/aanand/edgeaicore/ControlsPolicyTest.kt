@@ -134,4 +134,32 @@ class ControlsPolicyTest {
         assertTrue(t.copyToken.enabled && t.deleteToken.enabled)
         assertNull(t.tokenReason)
     }
+
+    @Test
+    fun theProbeIsEnabledWhenReadyAndNothingIsBusy() {
+        val c = state(ServerStatus.READY)
+        assertEquals(ControlState(enabled = true), c.tests.getValue(BusyTask.PROBE_CONTEXT))
+    }
+
+    @Test
+    fun whileTheProbeRunsItIsBusyAndTheOtherTestsAreOff() {
+        val c = state(ServerStatus.READY, busy = setOf(BusyTask.PROBE_CONTEXT))
+        assertEquals(ControlState(enabled = false, busy = true), c.tests.getValue(BusyTask.PROBE_CONTEXT))
+        ControlsPolicy.TESTS.forEach { assertFalse(c.tests.getValue(it).enabled) }
+        assertTrue(c.working)
+    }
+
+    @Test
+    fun aBusyTestKeepsTheProbeOffButTheOtherTestsStayUsable() {
+        val c = state(ServerStatus.READY, busy = setOf(BusyTask.TEST_VISION))
+        assertFalse(c.tests.getValue(BusyTask.PROBE_CONTEXT).enabled)
+        assertTrue(c.tests.getValue(BusyTask.TEST_INFERENCE).enabled)
+    }
+
+    @Test
+    fun theProbeIsOffUnlessTheServerIsReadyAndAPendingStopSwitchesItOff() {
+        assertFalse(state(ServerStatus.OFF).tests.getValue(BusyTask.PROBE_CONTEXT).enabled)
+        assertEquals(OffReason.START_SERVER_FIRST, state(ServerStatus.STARTING).testsReason)
+        assertFalse(state(ServerStatus.READY, pending = PendingAction.STOP).tests.getValue(BusyTask.PROBE_CONTEXT).enabled)
+    }
 }

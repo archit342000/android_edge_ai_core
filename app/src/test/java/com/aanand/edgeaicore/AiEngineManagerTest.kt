@@ -60,6 +60,89 @@ class AiEngineManagerTest {
         assertTrue(manager.isModelLoaded)
         assertEquals("CPU", manager.activeBackend)
         assertTrue(manager.fellBackFromGpu)
+        val loaded = requireNotNull(manager.loadedModel)
+        assertEquals("model", loaded.id)
+        assertNull(loaded.contextLength)
+    }
+
+    @Test
+    fun theLoadedModelIsNullBeforeLoadAndAfterClose() = runTest {
+        val manager = newManager(FakeEngineFactory())
+        assertNull(manager.loadedModel)
+        manager.loadModel(modelFile(), "CPU")
+        assertEquals("model", manager.loadedModel?.id)
+        manager.close()
+        assertNull(manager.loadedModel)
+    }
+
+    @Test
+    fun theLoadedModelIsNullWhileAnotherModelReloads() = runTest {
+        var seenDuringCreation: LoadedModel? = null
+        lateinit var manager: AiEngineManager
+        val delegate = FakeEngineFactory()
+        manager = newManager({ config -> seenDuringCreation = manager.loadedModel; delegate(config) })
+        manager.loadModel(modelFile(), "CPU")
+        val first = requireNotNull(manager.loadedModel)
+        val other = File(tmp.root, "other.bin").also { it.writeText("x") }.absolutePath
+        manager.loadModel(other, "CPU")
+        assertNull(seenDuringCreation) // the previous snapshot was cleared before the new engine was created
+        assertEquals("other", manager.loadedModel?.id)
+        assertEquals("model", first.id)
+    }
+
+    @Test
+    fun theLoadedModelRecordsTheEffectiveContextOnce() = runTest {
+        val path = modelFile()
+        val limited = FULL_LLM.copy(maxContextTokens = 4096)
+        val clamped = newManager(FakeEngineFactory()) { limited }
+        clamped.loadModel(path, "CPU", maxNumTokens = 10_000)
+        assertEquals(4096, clamped.loadedModel?.contextLength)
+        assertEquals(clamped.effectiveMaxNumTokens, clamped.loadedModel?.contextLength)
+
+        val unclamped = newManager(FakeEngineFactory()) { limited }
+        unclamped.loadModel(path, "CPU", maxNumTokens = 2048)
+        assertEquals(2048, unclamped.loadedModel?.contextLength)
+
+        val dynamic = newManager(FakeEngineFactory()) { limited.copy(dynamicContext = true) }
+        dynamic.loadModel(path, "CPU", maxNumTokens = 10_000)
+        assertEquals(10_000, dynamic.loadedModel?.contextLength)
+
+        val declaredOnly = newManager(FakeEngineFactory()) { limited }
+        declaredOnly.loadModel(path, "CPU")
+        assertEquals(4096, declaredOnly.loadedModel?.contextLength)
+        assertNull(declaredOnly.effectiveMaxNumTokens) // unchanged: null still means the engine default
+
+        val unknown = newManager(FakeEngineFactory()) { FULL_LLM }
+        unknown.loadModel(path, "CPU")
+        assertNull(unknown.loadedModel?.contextLength)
+    }
+
+    @Test
+    fun theLoadedModelFlagsFollowTheEncodersAndTheMetadata() = runTest {
+        val path = modelFile()
+        val full = newManager(FakeEngineFactory())
+        full.loadModel(path, "CPU")
+        val fullModel = requireNotNull(full.loadedModel)
+        assertTrue(fullModel.vision)
+        assertTrue(fullModel.audio)
+        assertTrue(fullModel.capabilities.supportsTools)
+
+        // Metadata says vision and audio, but no encoder backend is usable: a request with an image would be refused.
+        val noEncoders = newManager(FakeEngineFactory()) { FULL_LLM.copy(visionBackends = null, audioBackends = null) }
+        noEncoders.loadModel(path, "CPU")
+        val model = requireNotNull(noEncoders.loadedModel)
+        assertTrue(model.capabilities.supportsVision)
+        assertFalse(model.vision)
+        assertFalse(model.audio)
+    }
+
+    @Test
+    fun aSecondLoadReplacesTheLoadedModel() = runTest {
+        val manager = newManager(FakeEngineFactory())
+        manager.loadModel(modelFile(), "CPU")
+        val other = File(tmp.root, "other.bin").also { it.writeText("x") }.absolutePath
+        manager.loadModel(other, "CPU")
+        assertEquals("other", manager.loadedModel?.id)
     }
 
     @Test
@@ -84,6 +167,7 @@ class AiEngineManagerTest {
             assertEquals("boom", e.message)
             assertFalse(manager.isModelLoaded)
             assertNull(manager.modelCapabilities) // inspected fine, but the engine failed: nothing is "loaded"
+            assertNull(manager.loadedModel)
         }
     }
 
@@ -1106,6 +1190,9 @@ class AiEngineManagerTest {
         val dynamic = FakeEngineFactory()
         newManager(dynamic) { limited.copy(dynamicContext = true) }.loadModel(path, "CPU", maxNumTokens = 10_000)
         assertEquals(10_000, dynamic.configs[0].maxNumTokens)
+        val atMaximum = FakeEngineFactory()
+        newManager(atMaximum) { limited }.loadModel(path, "CPU", maxNumTokens = 4096)
+        assertEquals(4096, atMaximum.configs[0].maxNumTokens)
         val none = FakeEngineFactory()
         val m5 = newManager(none) { limited }
         m5.loadModel(path, "CPU")
