@@ -180,6 +180,14 @@
                     android:text="@string/select_model" />
             </LinearLayout>
 
+            <TextView
+                android:id="@+id/tv_model_context"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:textAppearance="@style/TextAppearance.Console.Small"
+                android:visibility="gone" />
+
             <com.google.android.material.progressindicator.LinearProgressIndicator
                 android:id="@+id/progress_model_copy"
                 android:layout_width="match_parent"

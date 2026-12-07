@@ -2,6 +2,7 @@ package com.aanand.edgeaicore
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -9,6 +10,7 @@ import org.junit.Test
 class ServerStatusStoreTest {
     private val first = Any()
     private val second = Any()
+    private val reading = ContextReading("gemma", 4096, false, 2048, 2048)
 
     @Before
     fun reset() {
@@ -84,5 +86,33 @@ class ServerStatusStoreTest {
         ServerStatusStore.publish(first, ServerStatus.READY, "loaded")
         assertFalse(ServerStatusStore.end(second))
         assertEquals(ServerStatus.READY, ServerStatusStore.current.kind)
+    }
+
+    @Test
+    fun aReadyPublishCarriesItsContextAndALaterPublishClearsIt() {
+        ServerStatusStore.begin(first)
+        assertTrue(ServerStatusStore.publish(first, ServerStatus.READY, "ready", reading))
+        assertEquals(reading, ServerStatusStore.current.context)
+        ServerStatusStore.publish(first, ServerStatus.STARTING, "loading")
+        assertNull(ServerStatusStore.current.context)
+    }
+
+    @Test
+    fun stopAndEndClearTheContext() {
+        ServerStatusStore.begin(first)
+        ServerStatusStore.publish(first, ServerStatus.READY, "ready", reading)
+        ServerStatusStore.stop()
+        assertNull(ServerStatusStore.current.context)
+        ServerStatusStore.begin(first)
+        ServerStatusStore.publish(first, ServerStatus.READY, "ready", reading)
+        assertTrue(ServerStatusStore.end(first))
+        assertNull(ServerStatusStore.current.context)
+    }
+
+    @Test
+    fun aContextFromAReporterThatIsNotCurrentIsNotStored() {
+        ServerStatusStore.begin(first)
+        assertFalse(ServerStatusStore.publish(second, ServerStatus.READY, "ready", reading))
+        assertNull(ServerStatusStore.current.context)
     }
 }

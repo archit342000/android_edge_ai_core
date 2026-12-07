@@ -502,10 +502,10 @@ class AiEngineManager(
             )
 
             val contextLimit = capabilities.maxContextTokens
-            val effectiveTokens = if (maxNumTokens != null && contextLimit > 0 && !capabilities.dynamicContext && maxNumTokens > contextLimit) {
+            val effectiveTokens = ContextLimit.effective(maxNumTokens, contextLimit, capabilities.dynamicContext)
+            if (effectiveTokens != maxNumTokens) {
                 Log.w(TAG, "Context size $maxNumTokens is above the model's maximum $contextLimit, using $contextLimit")
-                contextLimit
-            } else maxNumTokens
+            }
 
             val config = EngineConfig(
                 modelPath = modelPath,

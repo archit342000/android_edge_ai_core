@@ -20,6 +20,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationView
@@ -134,6 +135,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvTestsReason: TextView
     private lateinit var tvTokenReason: TextView
     private lateinit var tvContextSizeReason: TextView
+    private lateinit var tvContextSizeNote: TextView
+    private lateinit var tvModelContext: TextView
     private lateinit var progressModelCopy: LinearProgressIndicator
     private lateinit var noticeError: View
     private lateinit var tvNoticeText: TextView
@@ -311,6 +314,8 @@ class MainActivity : AppCompatActivity() {
         tvTestsReason = findViewById(R.id.tv_tests_reason)
         tvTokenReason = findViewById(R.id.tv_token_reason)
         tvContextSizeReason = findViewById(R.id.tv_context_size_reason)
+        tvContextSizeNote = findViewById(R.id.tv_context_size_note)
+        tvModelContext = findViewById(R.id.tv_model_context)
         progressModelCopy = findViewById(R.id.progress_model_copy)
         noticeError = findViewById(R.id.notice_error)
         tvNoticeText = noticeError.findViewById(R.id.tv_notice_text)
@@ -639,6 +644,8 @@ class MainActivity : AppCompatActivity() {
         rgAudioBackend.setOnCheckedChangeListener { _, id ->
             saveSetting { putString(KEY_AUDIO_BACKEND, encoderOption(id, R.id.rb_audio_cpu, R.id.rb_audio_gpu).name) }
         }
+        // The note about the running model's maximum follows the text as it is typed; the box itself is checked below.
+        etContextSize.doAfterTextChanged { renderContext(ServerStatusStore.current) }
         // Checked when the person leaves the box or presses Done, never while they type.
         etContextSize.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitContextSize() }
         etContextSize.setOnEditorActionListener { view, actionId, _ ->
@@ -876,7 +883,32 @@ class MainActivity : AppCompatActivity() {
         btnNoticeAction.text = getString(if (c.errorAction == ErrorAction.SELECT_MODEL) R.string.select_model else R.string.try_again)
         btnNoticeAction.isEnabled = c.errorActionEnabled
 
+        renderContext(status)
         renderExplainCards(status.kind)
+    }
+
+    /** Maps the running model's context state (decided in [ContextPanel] and [ContextSizeInput.noteFor]) to the two context lines. */
+    private fun renderContext(status: ServerStatusSnapshot) {
+        val server = ContextPanel.server(status)
+        tvModelContext.visibility = if (server == null) View.GONE else View.VISIBLE
+        if (server != null) {
+            val model = when {
+                server.declared == null -> getString(R.string.context_server_model_undeclared, server.modelId)
+                server.dynamic -> getString(R.string.context_server_model_dynamic, server.modelId, server.declared)
+                else -> getString(R.string.context_server_model, server.modelId, server.declared)
+            }
+            val size = when (server.tokens) {
+                null -> getString(R.string.context_server_size_default)
+                else -> getString(R.string.context_server_size, server.tokens)
+            }
+            tvModelContext.text = getString(R.string.context_server_lines, model, size)
+        }
+        val note = ContextSizeInput.noteFor(etContextSize.text.toString(), ContextPanel.noteReading(status))
+        tvContextSizeNote.visibility = if (note == null) View.GONE else View.VISIBLE
+        if (note != null) {
+            val res = if (note.fit == ContextFit.ABOVE_DYNAMIC) R.string.context_note_dynamic else R.string.context_note_clamped
+            tvContextSizeNote.text = getString(res, note.modelId, note.declared)
+        }
     }
 
     private fun showReason(view: TextView, reason: OffReason?) {

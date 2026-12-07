@@ -31,7 +31,7 @@ It follows the Console at Rest design system, in light and dark.
 ### 1. Initial Setup
 1. **Select a model**: In the **Server** tab, tap **Select model** and choose your `.litertlm`, `.bin`, or `.tflite` model file. A progress bar shows the copy.
 2. **Choose the backend**: In the **Backend** tab, pick **CPU**, **GPU** or **NPU** depending on your device's capabilities.
-   Optionally set the **Context size (tokens)** (empty = the model's default); smaller values use less memory, and a value above a model's fixed maximum is clamped to it (the status line says so).
+   Optionally set the **Context size (tokens)** (empty = the model's default); smaller values use less memory, and a value above a model's fixed maximum is clamped to it (the status line says so). The Server tab shows the running model's maximum and context, and the Backend tab notes a value above that maximum.
    **Speculative decoding** speeds up generation for models that ship a drafter (for example Gemma 4): **Adaptive** (default) uses it only while it is faster, **On** always, **Off** never. Models without a drafter ignore the setting.
    For multimodal models you can also choose where the **Vision encoder** and the **Audio encoder** run (Auto follows the backend above). Text-only models such as Qwen3-0.6B need no encoder and load normally; they answer text only (image or audio input gets a 400).
    Settings are saved as you change them ("Saved"); a running server picks them up the next time it starts.

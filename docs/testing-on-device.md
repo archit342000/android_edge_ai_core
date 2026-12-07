@@ -120,3 +120,20 @@ Checked on 2026-11-10 on the engine upgrade branches (the stacked PRs from the i
 | GPU to CPU fallback | triggered, 12 to 27 s | not reachable: the phone GPU works |
 | Gemma 3n image request with vision on GPU, main CPU | answered; the log shows only the XNNPACK (CPU) delegate and no OpenCL error | not run |
 | NPU | not applicable | fails cleanly with a non-NPU model (see the backend table) |
+
+Context display (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug build; `/v1/models` read with `scripts/device.sh api`; the context box is seeded in `litertlm_prefs` and the server started with the Run server switch). The Gemma 4 E2B file (`gemma-4-E2B-it.litertlm`, 2.6 GB) reports `maxContext=4096 dynamic=true` from `ModelInfo` (logged by `ModelInspector`):
+
+| Model | Size set | Server tab / result | `/v1/models` `context_length` | PSS | Engine init |
+|-------|----------|---------------------|-------------------------------|-----|-------------|
+| Qwen3-0.6B (4096, fixed) | empty | "Context: model default" | 4096 (the declared maximum, as AEAC-31 records it) | | |
+| Qwen3-0.6B | 2048 | "Context in tokens: 2048" | 2048 | | |
+| Qwen3-0.6B | 50000 | clamped to 4096, log "above the model's maximum 4096, using 4096"; Backend note names the model and 4096 | 4096 | | |
+| Gemma 4 E2B (4096, dynamic) | empty | "Context: model default" | 4096 | 1.53 GB | 1.2 s |
+| Gemma 4 E2B | 32768 | loads, short chat "pong"; no clamp | 32768 | 2.33 GB | 1.9 s |
+| Gemma 4 E2B | 65536 | loads, chat works; no clamp | 65536 | 2.33 GB | 2.0 s |
+| Gemma 4 E2B | 131072 | loads, chat works; no clamp | 131072 | 2.33 GB | 2.0 s |
+| Gemma 4 E2B | 50000 | kept; Backend note says its context can go above 4096 | 50000 | | |
+
+A 13,909-token prompt (about 3,000 numbers) to Gemma 4 E2B: with the size empty the request fails (`500 inference_failed`, 1 s), with 32768 it is answered (416 s of prefill on the emulator CPU). So the 4096 with an empty size is the engine's default when no `maxNumTokens` is passed (the file's metadata also says 4096); a larger context is reached only by setting the size, and a dynamic model keeps it.
+
+Owner check, still open: on a phone, the memory and speed of a dynamic model at a large size.

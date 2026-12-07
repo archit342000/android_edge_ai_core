@@ -79,7 +79,7 @@
     <string name="context_size_title">Context size (tokens)</string>
     <string name="optional">Optional</string>
     <string name="context_size_hint">4096</string>
-    <string name="context_size_help">Memory for the conversation, input and output together. Leave it empty for the model\'s default; smaller uses less memory.</string>
+    <string name="context_size_help">Memory for the conversation, input and output together. Leave it empty for the model\'s default; smaller uses less memory. A model with a fixed context clamps a larger value to its maximum when the server starts; a model with a dynamic context keeps it.</string>
     <string name="context_size_invalid">Enter a whole number above 0, or leave it empty.</string>
     <string name="context_size_check_backend">Check the context size on the Backend page.</string>
     <string name="speculative_title">Speculative decoding</string>
@@ -176,4 +176,14 @@
     <string name="notification_channel_name">Server</string>
     <string name="notification_title">Edge AI Core is serving</string>
     <string name="notification_content">Apps on this phone can use the model.</string>
+
+    <!-- Context of the running model (Server and Backend tabs) -->
+    <string name="context_server_model">Running %1$s. Model maximum in tokens: %2$d</string>
+    <string name="context_server_model_dynamic">Running %1$s. Model maximum in tokens: %2$d; its context can go above it</string>
+    <string name="context_server_model_undeclared">Running %1$s: the model declares no maximum</string>
+    <string name="context_server_lines">%1$s\n%2$s</string>
+    <string name="context_server_size">Context in tokens: %1$d</string>
+    <string name="context_server_size_default">Context: model default</string>
+    <string name="context_note_clamped">The running model (%1$s) allows a context of up to %2$d.</string>
+    <string name="context_note_dynamic">The running model (%1$s) declares a maximum of %2$d; its context can go above it.</string>
 </resources>

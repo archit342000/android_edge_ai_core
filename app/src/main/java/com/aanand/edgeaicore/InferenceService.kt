@@ -178,7 +178,8 @@ class InferenceService : Service() {
                         val gpuNote = if (aiEngineManager.fellBackFromGpu) getString(R.string.status_loaded_gpu_unavailable_part) else ""
                         val encoders = aiEngineManager.activeEncoders.describe()
                         val status = getString(R.string.status_loaded, "$backendInUse$gpuNote$mtp$ctx; $encoders")
-                        if (sendStatusBroadcast(ServerStatus.READY, status)) {
+                        val reading = ContextReading.from(aiEngineManager.loadedModel, maxNumTokens)
+                        if (sendStatusBroadcast(ServerStatus.READY, status, reading)) {
                             // A fixed English line, whatever the UI says: scripts/device.sh waits for it.
                             val mtpLog = aiEngineManager.activeSpeculativeMode?.let { LOG_MTP_PART.format(it.name.lowercase()) } ?: ""
                             val ctxLog = if (ctx.isEmpty()) "" else LOG_CONTEXT_PART.format(effective)
@@ -195,7 +196,9 @@ class InferenceService : Service() {
                     // A sticky restart must not retry a file known to be unusable: with a running model its settings come
                     // back, otherwise the path is dropped.
                     if (previous != null) {
-                        sendStatusBroadcast(ServerStatus.READY, getString(R.string.status_unsupported_model_kept))
+                        // The previous model is still loaded, so its figures stay on the Server tab.
+                        val keptReading = ContextReading.from(aiEngineManager.loadedModel, previous.maxNumTokens.takeIf { it > 0 })
+                        sendStatusBroadcast(ServerStatus.READY, getString(R.string.status_unsupported_model_kept), keptReading)
                         prefs.edit {
                             putBoolean(KEY_CRASHED_DURING_INIT, false)
                             putString(KEY_SAVED_MODEL_PATH, previous.path)
@@ -267,8 +270,8 @@ class InferenceService : Service() {
      * Stores the status in [ServerStatusStore] and, if this instance is still the one allowed to report, tells the activity.
      * Returns whether it was stored; a report from a stopped or replaced instance is dropped.
      */
-    private fun sendStatusBroadcast(kind: ServerStatus, status: String): Boolean {
-        if (!ServerStatusStore.publish(this, kind, status)) return false
+    private fun sendStatusBroadcast(kind: ServerStatus, status: String, context: ContextReading? = null): Boolean {
+        if (!ServerStatusStore.publish(this, kind, status, context)) return false
         broadcastStatus()
         return true
     }

@@ -1190,6 +1190,9 @@ class AiEngineManagerTest {
         val dynamic = FakeEngineFactory()
         newManager(dynamic) { limited.copy(dynamicContext = true) }.loadModel(path, "CPU", maxNumTokens = 10_000)
         assertEquals(10_000, dynamic.configs[0].maxNumTokens)
+        val atMaximum = FakeEngineFactory()
+        newManager(atMaximum) { limited }.loadModel(path, "CPU", maxNumTokens = 4096)
+        assertEquals(4096, atMaximum.configs[0].maxNumTokens)
         val none = FakeEngineFactory()
         val m5 = newManager(none) { limited }
         m5.loadModel(path, "CPU")
