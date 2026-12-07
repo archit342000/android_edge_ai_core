@@ -305,7 +305,9 @@ class InferenceService : Service() {
             } finally {
                 broadcastProbe()
                 val kind = ServerStatusStore.current.kind
-                if (kind != ServerStatus.STARTING && kind != ServerStatus.READY) stopSelfResult(startId)
+                // A model the probe put back (or a load in progress) is never closed for a bind error shown meanwhile.
+                val keep = kind == ServerStatus.STARTING || kind == ServerStatus.READY || aiEngineManager.isModelLoaded || startLoading
+                if (!keep) stopSelfResult(startId)
             }
         }
         // A stop can cancel the launch before its body runs: the claim must not stay held (a no-op once finished).
@@ -361,7 +363,7 @@ class InferenceService : Service() {
             return START_NOT_STICKY
         }
         if (hadBindError && aiEngineManager.isModelLoaded && !startLoading) {
-            sendStatusBroadcast(ServerStatus.READY, getString(R.string.status_network_rebound))
+            sendStatusBroadcast(ServerStatus.READY, getString(R.string.status_network_rebound), ServerStatusStore.current.context)
         }
         return START_STICKY
     }
