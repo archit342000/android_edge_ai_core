@@ -6,11 +6,21 @@ import org.junit.Test
 
 class ContextLimitTest {
     @Test
-    fun aNullRequestStaysNullAndIsTheModelDefaultForEveryMaximum() {
+    fun aNullRequestStaysNullForAFixedModelAndIsTheModelDefaultForEveryMaximum() {
         for (declared in listOf(0, 4096)) for (dynamic in listOf(false, true)) {
-            assertNull(ContextLimit.effective(null, declared, dynamic))
             assertEquals(ContextFit.MODEL_DEFAULT, ContextLimit.fit(null, declared, dynamic))
         }
+        for (declared in listOf(0, 4096)) assertNull(ContextLimit.effective(null, declared, false))
+    }
+
+    @Test
+    fun aNullRequestOnADynamicModelGetsTheDynamicDefaultAndAnExplicitSizeWins() {
+        for (declared in listOf(0, 4096)) {
+            assertEquals(131072, ContextLimit.effective(null, declared, true))
+            assertEquals(2048, ContextLimit.effective(2048, declared, true))
+            assertEquals(500_000, ContextLimit.effective(500_000, declared, true))
+        }
+        assertEquals(131072, ContextLimit.DYNAMIC_DEFAULT)
     }
 
     @Test

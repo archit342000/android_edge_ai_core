@@ -145,7 +145,6 @@
       "changes": [
         "Major architecture overhaul: Transitioned to a stateful conversation-based model",
         "Implemented unique Conversation IDs with persistent engine state",
-        "Support for 32k context window (32,768 tokens)",
         "Raw message appending: All messages in a request are added to the engine state",
         "Sync/Async hybrid flow for reliable multi-message processing",
         "Added TTL (Time-To-Live) management with automatic resource cleanup",

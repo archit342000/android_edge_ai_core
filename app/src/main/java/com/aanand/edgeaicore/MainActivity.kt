@@ -95,6 +95,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTestMultiTurn: MaterialButton
     private lateinit var btnTestHealth: MaterialButton
     private lateinit var btnTestLoad: MaterialButton
+    private lateinit var btnProbeContext: MaterialButton
+    private lateinit var etProbeContext: EditText
+
+    /** The last probe result already written to the log, so a result that arrived while paused is logged once. */
+    private var loggedProbe: ContextProbeResult? = null
     private lateinit var tvLogs: TextView
     
     // API Token UI
@@ -175,6 +180,10 @@ class MainActivity : AppCompatActivity() {
                 pendingAction = PendingAction.NONE
                 render()
             }
+            if (intent.action == InferenceService.ACTION_PROBE_UPDATE) {
+                logProbeResult()
+                render()
+            }
         }
     }
 
@@ -226,10 +235,12 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         val filter = IntentFilter().apply {
             addAction(InferenceService.ACTION_STATUS_UPDATE)
+            addAction(InferenceService.ACTION_PROBE_UPDATE)
         }
         ContextCompat.registerReceiver(this, statusReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         // A status reached while the activity was in the background did not arrive as a broadcast; read it now.
         pendingAction = PendingAction.NONE
+        logProbeResult()
         render()
         sphere.start()
         ui.resume()
@@ -294,6 +305,8 @@ class MainActivity : AppCompatActivity() {
         btnTestMultiTurn = findViewById(R.id.btn_test_multiturn)
         btnTestHealth = findViewById(R.id.btn_test_health)
         btnTestLoad = findViewById(R.id.btn_test_load)
+        btnProbeContext = findViewById(R.id.btn_probe_context)
+        etProbeContext = findViewById(R.id.et_probe_context)
         tvLogs = findViewById(R.id.tv_logs)
         sphere = findViewById(R.id.sphere)
         ui = ConsoleUi(this, findViewById(R.id.brief_host))
@@ -326,6 +339,7 @@ class MainActivity : AppCompatActivity() {
             BusyTask.TEST_INFERENCE to btnTestInference, BusyTask.TEST_MULTI_TURN to btnTestMultiTurn,
             BusyTask.TEST_VISION to btnTestVision, BusyTask.TEST_AUDIO to btnTestAudio,
             BusyTask.TEST_HEALTH to btnTestHealth, BusyTask.TEST_LOAD to btnTestLoad,
+            BusyTask.PROBE_CONTEXT to btnProbeContext,
         )
         foldHeader = findViewById(R.id.fold_diagnostics)
         foldBody = findViewById(R.id.fold_diagnostics_body)
@@ -505,6 +519,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         
+        btnProbeContext.setOnClickListener { startProbe() }
+
         setFoldOpen(savedInstanceState?.getBoolean(STATE_FOLD_OPEN) == true, animate = false)
         showPage(savedInstanceState?.getInt(STATE_PAGE, R.id.nav_server) ?: R.id.nav_server, animate = false)
         render()
@@ -816,6 +832,54 @@ class MainActivity : AppCompatActivity() {
         ui.brief(getString(R.string.service_unreachable))
     }
 
+    /**
+     * Claims the probe slot and asks the service to probe the size in the box; the claim makes the button busy at once and
+     * the service finishes it. An empty or invalid box sends nothing (an empty box would mean the model's default).
+     */
+    private fun startProbe() {
+        val size = (ContextSizeInput.parse(etProbeContext.text.toString()) as? ContextSizeInput.Tokens)?.count
+        if (size == null) {
+            ui.brief(getString(R.string.probe_size_invalid))
+            return
+        }
+        val claim = ContextProbeStore.tryBegin(size) ?: return
+        render()
+        val intent = Intent(this, InferenceService::class.java).apply {
+            action = InferenceService.ACTION_PROBE_CONTEXT
+            putExtra(InferenceService.EXTRA_PROBE_TOKENS, size)
+            putExtra(InferenceService.EXTRA_PROBE_CLAIM, claim)
+        }
+        try {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not start the context probe", e)
+            ContextProbeStore.abandon(claim)
+            ui.brief(getString(R.string.probe_start_failed))
+            render()
+        }
+    }
+
+    /** Writes the last probe result to the log once. */
+    private fun logProbeResult() {
+        val result = ContextProbeStore.last ?: return
+        if (result === loggedProbe) return
+        loggedProbe = result
+        val requested = result.requested
+        val line = when (result.outcome) {
+            ProbeOutcome.LOADED -> if (result.clamped) {
+                getString(R.string.log_probe_clamped, requested, result.effective, result.loadSeconds, result.backend, result.pssMb, result.deltaMb)
+            } else {
+                getString(R.string.log_probe_loaded, requested, result.loadSeconds, result.backend, result.pssMb, result.deltaMb)
+            }
+            ProbeOutcome.FAILED -> getString(if (result.restored) R.string.log_probe_failed else R.string.log_probe_not_restored, requested)
+            ProbeOutcome.FAILED_TIMEOUT -> getString(if (result.restored) R.string.log_probe_timeout else R.string.log_probe_not_restored, requested)
+            ProbeOutcome.REFUSED_BUSY -> getString(R.string.log_probe_busy)
+            ProbeOutcome.REFUSED_NO_MODEL -> getString(R.string.log_probe_no_model)
+            ProbeOutcome.KILLED -> getString(R.string.log_probe_killed, requested)
+        }
+        appendLog(line)
+    }
+
     /** Marks [task] busy and redraws. Main thread. */
     private fun startBusy(task: BusyTask) {
         busy.add(task)
@@ -836,7 +900,8 @@ class MainActivity : AppCompatActivity() {
      */
     private fun render() {
         val status = ServerStatusStore.current
-        val c = ControlsPolicy.compute(ControlsState(status, pendingAction, selectedModelPath != null, currentToken != null, busy))
+        val probing = if (ContextProbeStore.running != null) setOf(BusyTask.PROBE_CONTEXT) else emptySet()
+        val c = ControlsPolicy.compute(ControlsState(status, pendingAction, selectedModelPath != null, currentToken != null, busy + probing))
         val word = getString(statusWordRes(c.kind))
         listOf(ivStatusLight to tvStatusWord, ivHeaderStatusLight to tvHeaderStatusWord).forEach { (light, label) ->
             light?.setImageLevel(c.kind.ordinal)

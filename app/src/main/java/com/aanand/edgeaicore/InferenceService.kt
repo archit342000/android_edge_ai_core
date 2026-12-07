@@ -29,7 +29,6 @@ class InferenceService : Service() {
     private lateinit var openAIServer: OpenAIServer
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private var isModelLoading = false
 
     override fun onCreate() {
         super.onCreate()
@@ -54,16 +53,13 @@ class InferenceService : Service() {
             return START_NOT_STICKY
         }
 
+        if (action == ACTION_PROBE_CONTEXT) return handleProbe(intent, startId)
+
         ServerStatusStore.begin(this)
         sendStatusBroadcast(ServerStatus.STARTING, getString(R.string.status_service_starting))
         openAIServer.start()
 
-        val notification = createNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        enterForeground()
 
         val prefs = getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE)
         var modelPath = intent?.getStringExtra(EXTRA_MODEL_PATH)
@@ -75,7 +71,8 @@ class InferenceService : Service() {
         var maxNumTokens = intent?.getIntExtra(EXTRA_MAX_NUM_TOKENS, 0)?.takeIf { it > 0 }
 
         // A rejected new file keeps the running model, so remember what was stored for it before it is overwritten.
-        val previous = if (modelPath != null && aiEngineManager.isModelLoaded) savedModel(prefs) else null
+        // A probe empties the engine for its whole length and puts the model back, so it counts as loaded.
+        val previous = if (modelPath != null && (aiEngineManager.isModelLoaded || aiEngineManager.probeInProgress)) savedModel(prefs) else null
 
         if (modelPath != null) {
             // Save to prefs for sticky restarts
@@ -87,9 +84,23 @@ class InferenceService : Service() {
                 .putString(KEY_SAVED_VISION_BACKEND, visionValue)
                 .putString(KEY_SAVED_AUDIO_BACKEND, audioValue)
                 .putBoolean(KEY_CRASHED_DURING_INIT, false) // Reset on new manual start
+                .remove(KEY_PROBE_PENDING_TOKENS)
                 .apply()
         } else {
-            // Restore from prefs if this is a sticky restart
+            // Restore from prefs if this is a sticky restart. A process killed during a probe is not a crash loop of the model.
+            val killedProbe = prefs.getInt(KEY_PROBE_PENDING_TOKENS, 0)
+            if (killedProbe > 0) {
+                Log.e(TAG, "The process ended during a context probe at $killedProbe tokens. Aborting service start.")
+                prefs.edit(commit = true) {
+                    remove(KEY_PROBE_PENDING_TOKENS)
+                    putBoolean(KEY_CRASHED_DURING_INIT, false)
+                }
+                ContextProbeStore.recordKilled(ContextProbeResult.killed(killedProbe))
+                sendStatusBroadcast(ServerStatus.ERROR, getString(R.string.status_probe_killed))
+                broadcastProbe()
+                stopSelf()
+                return START_NOT_STICKY
+            }
             if (prefs.getBoolean(KEY_CRASHED_DURING_INIT, false)) {
                 Log.e(TAG, "Detected crash loop during previous initialization. Aborting service start.")
                 sendStatusBroadcast(ServerStatus.ERROR, getString(R.string.status_crash_loop))
@@ -135,19 +146,20 @@ class InferenceService : Service() {
                         return@launch
                     }
 
-                    if (isModelLoading) {
+                    // Claim the load and mark the potentially crashing region as one step: a probe's disarm clears the flag
+                    // only while no start is loading (see handleProbe).
+                    val claimed = synchronized(LOAD_LOCK) {
+                        if (startLoading) false else { startLoading = true; markInitStarted(prefs); true }
+                    }
+                    if (!claimed) {
                         Log.i(TAG, "Model load already in progress, skipping duplicate request")
                         return@launch
                     }
-                    isModelLoading = true
-
-                    // Mark as potentially crashing region
-                    markInitStarted(prefs)
 
                     Log.d(TAG, "Attempting to load model with backend: $finalBackend")
                     sendStatusBroadcast(ServerStatus.STARTING, getString(R.string.status_initializing))
                     
-                    withTimeout(300000) { // 5 minutes timeout
+                    withTimeout(AiEngineManager.LOAD_TIMEOUT_MS) {
                         aiEngineManager.loadModel(modelPath, finalBackend, cacheDir.absolutePath, maxNumTokens, speculativeOption, visionOption, audioOption)
                     }
 
@@ -164,7 +176,7 @@ class InferenceService : Service() {
                         Log.w(TAG, "GPU readiness failed, falling back to CPU: ${readinessError.message}")
                         sendStatusBroadcast(ServerStatus.STARTING, getString(R.string.status_gpu_fallback))
                         markInitStarted(prefs)
-                        withTimeout(300000) { aiEngineManager.fallBackToCpu(modelPath, cacheDir.absolutePath, maxNumTokens, speculativeOption, visionOption, audioOption) }
+                        withTimeout(AiEngineManager.LOAD_TIMEOUT_MS) { aiEngineManager.fallBackToCpu(modelPath, cacheDir.absolutePath, maxNumTokens, speculativeOption, visionOption, audioOption) }
                         readinessError = verifyEngineReady()
                     }
                     // Whatever the check found, the process survived the load and the first requests.
@@ -174,7 +186,7 @@ class InferenceService : Service() {
                         val backendInUse = aiEngineManager.activeBackend ?: finalBackend
                         val mtp = aiEngineManager.activeSpeculativeMode?.let { getString(R.string.status_loaded_mtp_part, it.name.lowercase()) } ?: ""
                         val effective = aiEngineManager.effectiveMaxNumTokens
-                        val ctx = if (maxNumTokens != null && effective != null && effective != maxNumTokens) getString(R.string.status_loaded_context_part, effective) else ""
+                        val ctx = if (effective != null && effective != maxNumTokens) getString(R.string.status_loaded_context_part, effective) else ""
                         val gpuNote = if (aiEngineManager.fellBackFromGpu) getString(R.string.status_loaded_gpu_unavailable_part) else ""
                         val encoders = aiEngineManager.activeEncoders.describe()
                         val status = getString(R.string.status_loaded, "$backendInUse$gpuNote$mtp$ctx; $encoders")
@@ -222,12 +234,93 @@ class InferenceService : Service() {
                     // Yes, because we handled it.
                     prefs.edit().putBoolean(KEY_CRASHED_DURING_INIT, false).apply()
                 } finally {
-                    isModelLoading = false
+                    synchronized(LOAD_LOCK) { startLoading = false }
                 }
             }
         }
 
         return START_STICKY
+    }
+
+    /** Shows the foreground notification; every path that starts the service this way calls it first (Android requires it). */
+    private fun enterForeground() {
+        val notification = createNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    /**
+     * A context probe asked for by the app's own button (see [ContextProbeStore]): it changes no status and starts no
+     * server. The intent carries the claim token the button took; a foreign or stale intent finds no claim and does nothing.
+     * A service the intent created (nothing running) stops again, so no notification stays with no server.
+     */
+    private fun handleProbe(intent: Intent?, startId: Int): Int {
+        enterForeground()
+        val tokens = intent?.getIntExtra(EXTRA_PROBE_TOKENS, 0) ?: 0
+        val claim = intent?.getLongExtra(EXTRA_PROBE_CLAIM, 0L) ?: 0L
+        val prefs = getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE)
+        val runner = ContextProbeRunner(
+            probe = { size ->
+                aiEngineManager.probeContext(size,
+                    armGuard = { armProbeGuard(prefs, it) },
+                    disarmGuard = { disarmProbeGuard(prefs) })
+            },
+            status = { ServerStatusStore.current.kind },
+            loading = { startLoading }
+        )
+        val job = serviceScope.launch {
+            try {
+                val result = if (tokens > 0 && claim > 0) runner.run(claim, tokens) else null
+                if (result == null) Log.w(TAG, "Ignoring a context probe intent without a size or without the app's claim")
+                if (result != null) {
+                    Log.i(TAG, "Context probe result: ${result.outcome}, requested=${result.requested}, effective=${result.effective}, restored=${result.restored}")
+                }
+                // A probe that could not put the model back leaves nothing loaded: say so unless something else has already.
+                if (result != null && result.outcome != ProbeOutcome.REFUSED_BUSY && result.outcome != ProbeOutcome.REFUSED_NO_MODEL &&
+                    !result.restored && ServerStatusStore.current.kind == ServerStatus.READY
+                ) {
+                    sendStatusBroadcast(ServerStatus.ERROR, getString(R.string.status_load_failed))
+                }
+            } finally {
+                broadcastProbe()
+                val kind = ServerStatusStore.current.kind
+                if (kind != ServerStatus.STARTING && kind != ServerStatus.READY) stopSelfResult(startId)
+            }
+        }
+        // A stop can cancel the launch before its body runs: the claim must not stay held (a no-op once finished).
+        job.invokeOnCompletion { ContextProbeStore.abandon(claim) }
+        return START_STICKY
+    }
+
+    /**
+     * Before a probe empties the engine: the crash-loop flag and the pending-probe marker go to disk (`commit()`), so a
+     * native abort or a kill during the load is recognised by the next restart.
+     */
+    private fun armProbeGuard(prefs: SharedPreferences, tokens: Int) {
+        synchronized(LOAD_LOCK) {
+            prefs.edit(commit = true) {
+                putBoolean(KEY_CRASHED_DURING_INIT, true)
+                putInt(KEY_PROBE_PENDING_TOKENS, tokens)
+            }
+        }
+    }
+
+    /** After a probe: the marker goes, and so does the flag unless a start has set it for its own load meanwhile. */
+    private fun disarmProbeGuard(prefs: SharedPreferences) {
+        synchronized(LOAD_LOCK) {
+            prefs.edit(commit = true) {
+                remove(KEY_PROBE_PENDING_TOKENS)
+                if (!startLoading) putBoolean(KEY_CRASHED_DURING_INIT, false)
+            }
+        }
+    }
+
+    /** Tells the activity a probe's result changed; it reads [ContextProbeStore]. */
+    private fun broadcastProbe() {
+        sendBroadcast(Intent(ACTION_PROBE_UPDATE).setPackage(packageName))
     }
 
     /**
@@ -330,6 +423,19 @@ class InferenceService : Service() {
         private const val TAG = "InferenceService"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "STOP"
+
+        /** Asks for a context probe; only acted on when the app's own button holds the claim in [ContextProbeStore]. */
+        const val ACTION_PROBE_CONTEXT = "com.aanand.edgeaicore.PROBE_CONTEXT"
+        const val EXTRA_PROBE_TOKENS = "PROBE_TOKENS"
+        const val EXTRA_PROBE_CLAIM = "PROBE_CLAIM"
+        const val ACTION_PROBE_UPDATE = "com.aanand.edgeaicore.PROBE_UPDATE"
+
+        /** The size of a probe in progress; present at the next restart only when the process died during it. */
+        private const val KEY_PROBE_PENDING_TOKENS = "probe_pending_tokens"
+
+        /** Guards [startLoading] and the crash flag together; static because a stop and an immediate start use two service instances. */
+        private val LOAD_LOCK = Any()
+        @Volatile private var startLoading = false
         const val EXTRA_MODEL_PATH = "MODEL_PATH"
         const val EXTRA_BACKEND = "BACKEND"
         const val EXTRA_MAX_NUM_TOKENS = "MAX_NUM_TOKENS"
@@ -355,6 +461,6 @@ class InferenceService : Service() {
         private const val LOG_MODEL_LOADED = "Model loaded successfully (%s)"
         private const val LOG_GPU_UNAVAILABLE_PART = ", GPU unavailable"
         private const val LOG_MTP_PART = ", MTP %s"
-        private const val LOG_CONTEXT_PART = ", context clamped to %d"
+        private const val LOG_CONTEXT_PART = ", context %d"
     }
 }

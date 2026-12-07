@@ -18,7 +18,7 @@ Known traps in the current code. Each is recorded, not yet fixed. Fix one only a
 ## Security and logging
 
 9. **Token prefixes are logged.** `ConversationManager.kt:139,151` and `TokenManager.kt:133,142` log `take(8)` of a token. Do not copy this.
-10. **`InferenceService` is exported.** `android:exported="true"` in `AndroidManifest.xml` with no permission, so any app can start or bind it.
+10. **`InferenceService` is exported.** `android:exported="true"` in `AndroidManifest.xml` with no permission, so any app can start or bind it. `ACTION_PROBE_CONTEXT` is reachable too, but it is ignored unless the app's own button holds the claim in `ContextProbeStore`; a foreign intent can at most start and stop the foreground service.
 
 ## Build
 

@@ -361,6 +361,36 @@
                             android:text="@string/test_load" />
                     </LinearLayout>
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:clipChildren="false"
+                        android:orientation="horizontal">
+
+                        <EditText
+                            android:id="@+id/et_probe_context"
+                            style="@style/Widget.Console.TextBox"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="@dimen/space_2"
+                            android:hint="@string/probe_hint"
+                            android:importantForAutofill="no"
+                            android:imeOptions="actionDone"
+                            android:inputType="number"
+                            android:maxLength="7" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_probe_context"
+                            style="@style/Widget.Console.Button.Outline"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:enabled="false"
+                            android:text="@string/probe_button" />
+                    </LinearLayout>
+
                     <include
                         android:id="@+id/card_explain_mic"
                         layout="@layout/view_explain_card"

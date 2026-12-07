@@ -5,7 +5,7 @@ data class ServerContext(
     val modelId: String,
     val declared: Int?,
     val dynamic: Boolean,
-    /** The context the engine received (after any clamp), or null when no size was requested ("model default"). */
+    /** The context the engine received (after any clamp); null for a fixed-context model with no size requested ("model default"). */
     val tokens: Int?,
     val fit: ContextFit
 )
@@ -23,8 +23,9 @@ object ContextPanel {
             modelId = reading.modelId,
             declared = reading.declared,
             dynamic = reading.dynamic,
-            // With no size requested the engine got none, so the recorded figure is not shown as what it runs with.
-            tokens = if (reading.requested != null) reading.effective else null,
+            // A fixed-context model with no size requested got none, so the recorded figure is not shown as what it runs with;
+            // a dynamic one was given the default size, which is.
+            tokens = if (reading.requested != null || reading.dynamic) reading.effective else null,
             fit = reading.fit
         )
     }

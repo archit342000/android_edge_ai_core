@@ -17,7 +17,7 @@
 - 🌊 **Streaming Support**: Real-time token generation via Server-Sent Events (SSE).
 - 🔄 **Smart Session Reuse**: the KV cache of the previous turn is reused when a request extends it, so multi-turn chats only process the new message.
 - 🛡️ **Hardened Security**: Robust API Token management with single-active-token policy.
-- 🌌 **32k Context**: Massive context window for processing large documents and long chats.
+- 🌌 **Context follows the model**: the context size is set on the Backend tab (a model with a fixed context is capped at its own maximum). A model with a dynamic context (Gemma 4) runs at 131072 tokens when no size is set. See [docs/larger-context.md](docs/larger-context.md) for getting a larger-context Gemma 4 file and measuring what a phone can hold.
 - ⏳ **Customizable TTL**: Clients can specify custom Time-To-Live for conversations (the stateless REST chat endpoint does not use it).
 - 💾 **Crash Recovery**: Conversations are persisted to local storage and reloaded automatically after restarts.
 
@@ -31,7 +31,7 @@ It follows the Console at Rest design system, in light and dark.
 ### 1. Initial Setup
 1. **Select a model**: In the **Server** tab, tap **Select model** and choose your `.litertlm`, `.bin`, or `.tflite` model file. A progress bar shows the copy.
 2. **Choose the backend**: In the **Backend** tab, pick **CPU**, **GPU** or **NPU** depending on your device's capabilities.
-   Optionally set the **Context size (tokens)** (empty = the model's default); smaller values use less memory, and a value above a model's fixed maximum is clamped to it (the status line says so). The Server tab shows the running model's maximum and context, and the Backend tab notes a value above that maximum.
+   Optionally set the **Context size (tokens)** (empty = the model's default; a model with a dynamic context, such as Gemma 4, runs at 131072 tokens then); smaller values use less memory, and a value above a model's fixed maximum is clamped to it (the status line says so). The Server tab shows the running model's maximum and context, and the Backend tab notes a value above that maximum.
    **Speculative decoding** speeds up generation for models that ship a drafter (for example Gemma 4): **Adaptive** (default) uses it only while it is faster, **On** always, **Off** never. Models without a drafter ignore the setting.
    For multimodal models you can also choose where the **Vision encoder** and the **Audio encoder** run (Auto follows the backend above). Text-only models such as Qwen3-0.6B need no encoder and load normally; they answer text only (image or audio input gets a 400).
    Settings are saved as you change them ("Saved"); a running server picks them up the next time it starts.
@@ -39,7 +39,7 @@ It follows the Console at Rest design system, in light and dark.
 
 ### 2. Managing the Service
 - **Run server**: In the **Server** tab, turn on **Run server**. The status reads Starting while the model loads and Ready once it answers, with the address `http://localhost:8080` under the app's name. If it cannot start, a notice says why and offers **Try again**, or **Select model** when no model is chosen.
-- **Diagnostics**: Open **Diagnostics** to run **Test chat**, **Test two turns**, **Test vision**, **Test audio**, **Check health** and **Check load**, and to read the logs.
+- **Diagnostics**: Open **Diagnostics** to run **Test chat**, **Test two turns**, **Test vision**, **Test audio**, **Check health** and **Check load**, to read the logs, and to **Probe context**: type a context size and the app loads the running model at it, then reports whether it loaded, the load time and the memory used, and puts the model back as it was (it needs a ready server and refuses while a request runs).
 
 ### 3. API Token Management
 The service requires an API token for all requests.

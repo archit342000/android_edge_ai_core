@@ -69,6 +69,13 @@ class ContextPanelTest {
     }
 
     @Test
+    fun noSizeOnADynamicModelShowsTheDefaultSizeItRunsAt() {
+        val panel = requireNotNull(ContextPanel.server(ready(reading(4096, true, null, 131072))))
+        assertEquals(131072, panel.tokens)
+        assertEquals(ContextFit.MODEL_DEFAULT, panel.fit)
+    }
+
+    @Test
     fun aKeptModelReadingNamesTheOldModel() {
         val panel = requireNotNull(ContextPanel.server(ready(reading(4096, false, 4096, 4096, id = "old"))))
         assertEquals("old", panel.modelId)

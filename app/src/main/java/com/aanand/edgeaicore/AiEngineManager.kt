@@ -1,5 +1,6 @@
 package com.aanand.edgeaicore
 
+import android.os.Debug
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.BackendType
@@ -20,6 +21,10 @@ import android.util.Base64
 import com.google.ai.edge.litertlm.MessageCallback
 import com.aanand.edgeaicore.ConversationState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -60,6 +65,7 @@ class AiEngineManager(
     private var engine: LlmEngine? = null
     val isModelLoaded: Boolean get() = engine != null
     private var currentModelPath: String? = null
+    private var currentCacheDir: String? = null
     private var currentMaxNumTokens: Int? = null
 
     /** The context size the loaded engine was created with (the request clamped to the model's maximum); null = the model's default. */
@@ -86,6 +92,26 @@ class AiEngineManager(
     /** True when the engine runs on CPU because the requested GPU could not be used. */
     @Volatile var fellBackFromGpu: Boolean = false
         private set
+
+    /** True while [probeContext] holds the engine (it is emptied for the whole probe); the service reads it. */
+    @Volatile var probeInProgress: Boolean = false
+        private set
+
+    /** This process's PSS in KB; tests replace it. */
+    @Volatile internal var pssReaderKb: () -> Int = { Debug.getPss().toInt() }
+
+    /** How long a probe load may take before it counts as failed; tests shorten it. */
+    @Volatile internal var probeTimeoutMs: Long = LOAD_TIMEOUT_MS
+
+    /**
+     * Runs a probe's blocking native load so the probe can wait on it with a timeout. A native load cannot be cancelled,
+     * so a timed-out or stopped load runs on and closes its own engine instead of publishing it ([publishLock]); the manager
+     * owns this scope and [closeWhenIdle] cancels it when the service ends.
+     */
+    private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Makes "publish the engine" and "abandon this load" exclusive, so a late load can never overwrite a restore. */
+    private val publishLock = Any()
     private val inferenceMutex = Mutex()
     // Idle engine conversations (with their KV caches), kept so a request that extends the previous one prefills only its new message.
     // Closed only while holding inferenceMutex.
@@ -140,6 +166,129 @@ class AiEngineManager(
         loadEngine(modelPath, backendType, capabilities, cacheDir, maxNumTokens, speculativeDecoding, visionOption, audioOption)
     }
 
+    /**
+     * Loads the running model at [requested] tokens, measures it, and puts the previous engine back. Holds the inference
+     * lock for the whole probe (close, load, measure, restore), so no request, start or other close can touch the engine
+     * meanwhile; a probe returns [ProbeOutcome.REFUSED_BUSY] at once when a request holds the lock, and
+     * [ProbeOutcome.REFUSED_NO_MODEL] when nothing is loaded. The probe load and the restore never fall back to another
+     * backend: a failure is the answer, and the previous state comes back exactly or not at all ([ContextProbeResult.restored]).
+     * It measures a load, not a generation. A cancellation closes whatever is loaded, restores nothing and is rethrown.
+     *
+     * @param armGuard called with [requested] once the probe is going to empty the engine, before its native load (the
+     *   service sets its crash guard there)
+     * @param disarmGuard called when the probe is over, still under the lock
+     */
+    suspend fun probeContext(
+        requested: Int,
+        armGuard: (Int) -> Unit = {},
+        disarmGuard: () -> Unit = {}
+    ): ContextProbeResult = withContext(Dispatchers.IO) {
+        if (!inferenceMutex.tryLock()) return@withContext ContextProbeResult.refused(requested, ProbeOutcome.REFUSED_BUSY)
+        try {
+            if (engine == null) return@withContext ContextProbeResult.refused(requested, ProbeOutcome.REFUSED_NO_MODEL)
+            // A start publishes the engine before its settings, outside the lock: it is still starting.
+            val capabilities = modelCapabilities
+            val path = currentModelPath
+            val requestedBackend = currentBackendType
+            val backendInUse = activeBackend
+            if (capabilities == null || path == null || requestedBackend == null || backendInUse == null) {
+                return@withContext ContextProbeResult.refused(requested, ProbeOutcome.REFUSED_BUSY)
+            }
+            ensureActive()
+            val previous = RunningState(
+                path, requestedBackend, backendInUse, currentMaxNumTokens, currentSpeculativeOption ?: SpeculativeDecodingOption.DEFAULT,
+                currentVisionOption ?: EncoderBackendOption.AUTO, currentAudioOption ?: EncoderBackendOption.AUTO,
+                capabilities, currentCacheDir, fellBackFromGpu
+            )
+            probeInProgress = true
+            try {
+                armGuard(requested)
+                probeAndRestore(requested, previous)
+            } finally {
+                disarmGuard()
+                probeInProgress = false
+            }
+        } finally {
+            inferenceMutex.unlock()
+        }
+    }
+
+    /** What the running engine was loaded with, to put it back after a probe. */
+    private class RunningState(
+        val path: String, val requestedBackend: String, val backendInUse: String, val maxNumTokens: Int?,
+        val speculative: SpeculativeDecodingOption, val vision: EncoderBackendOption, val audio: EncoderBackendOption,
+        val capabilities: ModelCapabilities, val cacheDir: String?, val fellBackFromGpu: Boolean
+    )
+
+    /** Steps 2 to 5 of [probeContext]; the caller holds the lock. */
+    private suspend fun probeAndRestore(requested: Int, previous: RunningState): ContextProbeResult {
+        val abandoned = AtomicBoolean(false)
+        try {
+            releaseEngine()
+            val baselinePss = pssReaderKb()
+            val startedAt = System.nanoTime()
+            // The load is blocking native code, so it runs on its own job and the probe waits on it with a timeout.
+            val load = loadScope.async {
+                try {
+                    loadEngine(
+                        previous.path, previous.backendInUse, previous.capabilities, previous.cacheDir, requested, previous.speculative,
+                        previous.vision, previous.audio, previous.requestedBackend, allowFallback = false, mayPublish = { !abandoned.get() }
+                    )
+                    null
+                } catch (e: Exception) {
+                    e
+                }
+            }
+            val finished = withTimeoutOrNull(probeTimeoutMs) { load.await() to true }
+            val loadMs = (System.nanoTime() - startedAt) / 1_000_000
+            var result: ContextProbeResult
+            if (finished == null) {
+                synchronized(publishLock) { abandoned.set(true) }
+                Log.e(TAG, "Context probe at $requested tokens did not finish within $probeTimeoutMs ms")
+                result = ContextProbeResult(requested, null, ProbeOutcome.FAILED_TIMEOUT, loadMs, baselinePss, 0, previous.backendInUse)
+            } else if (finished.first != null) {
+                Log.e(TAG, "Context probe at $requested tokens failed after $loadMs ms", finished.first)
+                result = ContextProbeResult(requested, null, ProbeOutcome.FAILED, loadMs, baselinePss, 0, previous.backendInUse)
+            } else {
+                result = ContextProbeResult(
+                    requested, effectiveMaxNumTokens, ProbeOutcome.LOADED, loadMs, baselinePss, pssReaderKb(), activeBackend
+                )
+                Log.i(TAG, "Context probe at $requested tokens loaded in $loadMs ms (effective ${effectiveMaxNumTokens}, PSS ${result.pssMb} MB)")
+            }
+            // The load is blocking, so this is the first place a stop is noticed.
+            currentCoroutineContext().ensureActive()
+            try {
+                releaseEngine()
+            } catch (e: Exception) {
+                Log.e(TAG, "Error closing the probe engine", e)
+            }
+            val restored = try {
+                loadEngine(
+                    previous.path, previous.backendInUse, previous.capabilities, previous.cacheDir, previous.maxNumTokens, previous.speculative,
+                    previous.vision, previous.audio, previous.requestedBackend, allowFallback = false
+                )
+                fellBackFromGpu = previous.fellBackFromGpu
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "The model could not be restored after the context probe", e)
+                false
+            }
+            currentCoroutineContext().ensureActive()
+            return result.copy(restored = restored)
+        } catch (e: CancellationException) {
+            // A stop: no model stays loaded while the server is off, and nothing is restored.
+            synchronized(publishLock) { abandoned.set(true) }
+            try {
+                releaseEngine()
+            } catch (closeError: Exception) {
+                Log.e(TAG, "Error closing the engine after a stopped probe", closeError)
+            }
+            throw e
+        }
+    }
+
     /** Closes the cached conversations and the engine and forgets the loaded model. Call inside [inferenceMutex]. */
     private fun releaseEngine() {
         conversationCache.clear()
@@ -148,6 +297,7 @@ class AiEngineManager(
         Log.d(TAG, "Engine closed in ${(System.nanoTime() - closeStartedAt) / 1_000_000} ms")
         engine = null
         currentModelPath = null
+        currentCacheDir = null
         currentMaxNumTokens = null
         effectiveMaxNumTokens = null
         currentSpeculativeOption = null
@@ -471,7 +621,11 @@ class AiEngineManager(
         visionOption: EncoderBackendOption,
         audioOption: EncoderBackendOption,
         /** The backend the caller asked for (differs from [backendType] on the CPU retry); remembered to skip identical reloads. */
-        requestedBackendType: String = backendType
+        requestedBackendType: String = backendType,
+        /** False for a probe and its restore: a failure is the answer, never retried on another backend. */
+        allowFallback: Boolean = true,
+        /** Asked just before the new engine is published; false closes it instead (a probe load that timed out and returned late). */
+        mayPublish: () -> Boolean = { true }
     ) {
         val initStartedAt = System.nanoTime()
         // An unknown name runs GPU, and that is what is used, reported and (on failure) retried on CPU.
@@ -503,7 +657,7 @@ class AiEngineManager(
 
             val contextLimit = capabilities.maxContextTokens
             val effectiveTokens = ContextLimit.effective(maxNumTokens, contextLimit, capabilities.dynamicContext)
-            if (effectiveTokens != maxNumTokens) {
+            if (maxNumTokens != null && effectiveTokens != maxNumTokens) {
                 Log.w(TAG, "Context size $maxNumTokens is above the model's maximum $contextLimit, using $contextLimit")
             }
 
@@ -522,35 +676,49 @@ class AiEngineManager(
             ExperimentalFlags.enableBenchmark = true
             Log.d(TAG, "Initializing Engine with config: $config")
             val newEngine = engineFactory(config)
-            // activeBackend first, so a concurrent reader that sees the engine also sees its backend.
-            activeBackend = resolvedBackend
-            // Encoders first, so a concurrent reader that sees the engine also sees its encoders
-            activeEncoders = EncoderSummary(vision.backend, audio.backend, vision.overrideIgnored, audio.overrideIgnored)
-            engine = newEngine
-            currentModelPath = modelPath
-            currentMaxNumTokens = maxNumTokens
-            effectiveMaxNumTokens = effectiveTokens
-            currentSpeculativeOption = speculativeDecoding
-            currentBackendType = requestedBackendType
-            currentVisionOption = visionOption
-            currentAudioOption = audioOption
-            activeSpeculativeMode = speculativeMode
-            // Set together with the engine, so it is non-null exactly while a model is loaded.
-            modelCapabilities = capabilities
-            // Last, so a reader that sees the snapshot also sees the engine; volatile, so it publishes the writes above.
-            loadedModel = LoadedModel(
-                id = LoadedModel.idFromPath(modelPath),
-                createdSeconds = clock(),
-                contextLength = LoadedModel.contextLengthOf(effectiveTokens, capabilities),
-                capabilities = capabilities,
-                vision = vision.backend != null,
-                audio = audio.backend != null
-            )
+            // One step with the decision to abandon a probe load: a late load either publishes before the probe gives up on it
+            // (the probe's release then closes it) or finds it abandoned and closes its engine.
+            val published = synchronized(publishLock) {
+                if (!mayPublish()) {
+                    false
+                } else {
+                    // activeBackend first, so a concurrent reader that sees the engine also sees its backend.
+                    activeBackend = resolvedBackend
+                    // Encoders first, so a concurrent reader that sees the engine also sees its encoders
+                    activeEncoders = EncoderSummary(vision.backend, audio.backend, vision.overrideIgnored, audio.overrideIgnored)
+                    engine = newEngine
+                    currentModelPath = modelPath
+                    currentCacheDir = cacheDir
+                    currentMaxNumTokens = maxNumTokens
+                    effectiveMaxNumTokens = effectiveTokens
+                    currentSpeculativeOption = speculativeDecoding
+                    currentBackendType = requestedBackendType
+                    currentVisionOption = visionOption
+                    currentAudioOption = audioOption
+                    activeSpeculativeMode = speculativeMode
+                    // Set together with the engine, so it is non-null exactly while a model is loaded.
+                    modelCapabilities = capabilities
+                    // Last, so a reader that sees the snapshot also sees the engine; volatile, so it publishes the writes above.
+                    loadedModel = LoadedModel(
+                        id = LoadedModel.idFromPath(modelPath),
+                        createdSeconds = clock(),
+                        contextLength = LoadedModel.contextLengthOf(effectiveTokens, capabilities),
+                        capabilities = capabilities,
+                        vision = vision.backend != null,
+                        audio = audio.backend != null
+                    )
+                    true
+                }
+            }
+            if (!published) {
+                newEngine.close()
+                throw CancellationException("The load was abandoned")
+            }
 
             Log.i(TAG, "Engine initialized in ${(System.nanoTime() - initStartedAt) / 1_000_000} ms (backend=$resolvedBackend)")
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to load model with Backend=$backendType after ${(System.nanoTime() - initStartedAt) / 1_000_000} ms. Error: ${t.message}", t)
-            val fallback = BackendFallbackPolicy.next(resolvedBackend)
+            val fallback = if (allowFallback) BackendFallbackPolicy.next(resolvedBackend) else null
             if (fallback != null) {
                  Log.w(TAG, "Retrying with $fallback backend...")
                  loadEngine(modelPath, fallback, capabilities, cacheDir, maxNumTokens, speculativeDecoding, visionOption, audioOption, requestedBackendType)
@@ -710,6 +878,7 @@ class AiEngineManager(
 
 
 
+    /** Closes the engine without the lock; tests only. The service uses [closeWhenIdle]. */
     fun close() {
         releaseEngine()
     }
@@ -720,10 +889,16 @@ class AiEngineManager(
      */
     suspend fun closeWhenIdle(timeoutMs: Long) {
         val closed = withTimeoutOrNull(timeoutMs) { inferenceMutex.withLock { releaseEngine() } }
+        if (closed == null && probeInProgress) {
+            // A probe holds the lock and the engine; the stop cancels it and it closes what it loaded itself, under the lock.
+            Log.w(TAG, "A context probe holds the engine, it closes the engine when it stops")
+            return
+        }
         if (closed == null) {
             Log.w(TAG, "A generation still held the engine after $timeoutMs ms, closing it anyway")
             releaseEngine()
         }
+        loadScope.cancel()
     }
 
     /** Closes a conversation, logging instead of throwing (closing twice throws in LiteRT-LM). */
@@ -745,6 +920,9 @@ class AiEngineManager(
 
         /** A cached conversation unused for this long is closed, checked lazily on the next request. */
         private const val CACHE_IDLE_TTL_MS = 10 * 60 * 1000L
+
+        /** How long a model load may take before the service gives up on it; a probe load uses the same limit. */
+        const val LOAD_TIMEOUT_MS = 300_000L
 
         /** How long a cancelled request waits for native decoding to stop before releasing the inference lock. */
         private const val CANCEL_WAIT_MS = 2000L
