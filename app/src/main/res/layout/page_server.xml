@@ -215,6 +215,19 @@
                 android:textAppearance="@style/TextAppearance.Console.Small"
                 android:visibility="gone" />
 
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switch_allow_network"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_4"
+                android:text="@string/allow_network" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/allow_network_note"
+                android:textAppearance="@style/TextAppearance.Console.Small" />
+
             <LinearLayout
                 android:id="@+id/fold_diagnostics_box"
                 style="@style/Widget.Console.Fold"

@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSelectModel: MaterialButton
     private lateinit var tvModelPath: TextView
     private lateinit var switchEnableServer: MaterialSwitch
+    private lateinit var switchAllowNetwork: MaterialSwitch
     private lateinit var tvStatus: TextView
     private lateinit var rgBackend: RadioGroup
     private lateinit var rgSpeculative: RadioGroup
@@ -279,6 +280,7 @@ class MainActivity : AppCompatActivity() {
         btnSelectModel = findViewById(R.id.btn_select_model)
         tvModelPath = findViewById(R.id.tv_model_path)
         switchEnableServer = findViewById(R.id.switch_enable_server)
+        switchAllowNetwork = findViewById(R.id.switch_allow_network)
         tvStatus = findViewById(R.id.tv_status)
         rgBackend = findViewById(R.id.rg_backend)
         rgSpeculative = findViewById(R.id.rg_speculative)
@@ -427,6 +429,10 @@ class MainActivity : AppCompatActivity() {
         switchEnableServer.setOnClickListener {
             if (switchEnableServer.isChecked) requestStart() else requestStop()
         }
+
+        // An ordinary setting: stored at once; a running listener (any status but off) is rebound by the service.
+        switchAllowNetwork.isChecked = NetworkSetting.get(this)
+        switchAllowNetwork.setOnClickListener { applyNetworkSetting(switchAllowNetwork.isChecked) }
 
         btnNoticeAction.setOnClickListener {
             when (errorAction) {
@@ -788,6 +794,26 @@ class MainActivity : AppCompatActivity() {
             couldNotReachService(e)
         }
         render()
+    }
+
+    private fun applyNetworkSetting(allow: Boolean) {
+        NetworkSetting.set(this, allow)
+        if (ServerStatusStore.current.kind == ServerStatus.OFF) return
+        try {
+            startService(Intent(this, InferenceService::class.java).apply { action = InferenceService.ACTION_SET_NETWORK })
+            ui.brief(getString(R.string.network_restarting))
+        } catch (e: IllegalStateException) {
+            revertNetworkSetting(allow, e)
+        } catch (e: SecurityException) {
+            revertNetworkSetting(allow, e)
+        }
+    }
+
+    /** The service could not be told: keep the stored value and the switch in line with the listener that is still up. */
+    private fun revertNetworkSetting(attempted: Boolean, e: Exception) {
+        NetworkSetting.set(this, !attempted)
+        switchAllowNetwork.isChecked = !attempted
+        couldNotReachService(e)
     }
 
     private fun requestStop() {

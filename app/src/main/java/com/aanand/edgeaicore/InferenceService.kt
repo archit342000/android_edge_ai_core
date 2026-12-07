@@ -29,7 +29,13 @@ class InferenceService : Service() {
     private lateinit var openAIServer: OpenAIServer
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private var isModelLoading = false
+    @Volatile private var isModelLoading = false
+
+    /** The network mode of the running listener, or null when this instance has none. Read and written on the main thread only (`bindServer`, `stopServer`, `onSetNetwork`, `onDestroy`). */
+    private var boundAllowNetwork: Boolean? = null
+
+    /** True when the last bind attempt failed and published ERROR; cleared by the next bind that succeeds or needs no change. */
+    @Volatile private var bindErrorPublished = false
 
     override fun onCreate() {
         super.onCreate()
@@ -49,14 +55,14 @@ class InferenceService : Service() {
             broadcastStatus()
             getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE).edit().clear().apply()
             conversationManager.deleteAllConversations()
-            openAIServer.stop()
+            stopServer()
             stopSelf()
             return START_NOT_STICKY
         }
+        if (action == ACTION_SET_NETWORK) return onSetNetwork()
 
         ServerStatusStore.begin(this)
         sendStatusBroadcast(ServerStatus.STARTING, getString(R.string.status_service_starting))
-        openAIServer.start()
 
         val notification = createNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -112,6 +118,13 @@ class InferenceService : Service() {
             }
         }
         
+        // Bind after startForeground and the crash-loop check, before the model loads.
+        if (!bindServer()) {
+            if (modelInUse()) return START_STICKY
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         if (modelPath != null) {
             sendStatusBroadcast(ServerStatus.STARTING, getString(R.string.status_loading_model, modelPath))
             val finalBackend = backend ?: "GPU"
@@ -178,7 +191,12 @@ class InferenceService : Service() {
                         val gpuNote = if (aiEngineManager.fellBackFromGpu) getString(R.string.status_loaded_gpu_unavailable_part) else ""
                         val encoders = aiEngineManager.activeEncoders.describe()
                         val status = getString(R.string.status_loaded, "$backendInUse$gpuNote$mtp$ctx; $encoders")
-                        if (sendStatusBroadcast(ServerStatus.READY, status)) {
+                        // A rebind that failed while the model was loading must not be overwritten by READY: no listener is up.
+                        if (bindErrorPublished) {
+                            sendStatusBroadcast(ServerStatus.ERROR, getString(R.string.status_bind_failed))
+                        } else if (sendStatusBroadcast(ServerStatus.READY, status)) {
+                            // A bind that failed between the check and the publish must still show its error.
+                            if (bindErrorPublished) sendStatusBroadcast(ServerStatus.ERROR, getString(R.string.status_bind_failed))
                             // A fixed English line, whatever the UI says: scripts/device.sh waits for it.
                             val mtpLog = aiEngineManager.activeSpeculativeMode?.let { LOG_MTP_PART.format(it.name.lowercase()) } ?: ""
                             val ctxLog = if (ctx.isEmpty()) "" else LOG_CONTEXT_PART.format(effective)
@@ -195,7 +213,8 @@ class InferenceService : Service() {
                     // A sticky restart must not retry a file known to be unusable: with a running model its settings come
                     // back, otherwise the path is dropped.
                     if (previous != null) {
-                        sendStatusBroadcast(ServerStatus.READY, getString(R.string.status_unsupported_model_kept))
+                        if (bindErrorPublished) sendStatusBroadcast(ServerStatus.ERROR, getString(R.string.status_bind_failed))
+                        else sendStatusBroadcast(ServerStatus.READY, getString(R.string.status_unsupported_model_kept))
                         prefs.edit {
                             putBoolean(KEY_CRASHED_DURING_INIT, false)
                             putString(KEY_SAVED_MODEL_PATH, previous.path)
@@ -228,6 +247,65 @@ class InferenceService : Service() {
     }
 
     /**
+     * The person changed "Allow other devices on the network" while a listener may be up. Only the HTTP server is rebound;
+     * the model and the notification stay. The value is read from [NetworkSetting], never from the intent, so an outside
+     * app sending this action can only re-apply the person's own setting.
+     */
+    private fun onSetNetwork(): Int {
+        if (boundAllowNetwork == null && !modelInUse()) {
+            // A fresh instance after a stop, or a stale error status, with no model loaded or loading: nothing to rebind.
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val hadBindError = bindErrorPublished
+        if (!bindServer()) {
+            // The error stays shown: a load that finishes later publishes ERROR, not READY (`bindErrorPublished`). A loaded
+            // or loading model is never torn down for a bind failure; the next toggle or Try again retries the bind.
+            if (modelInUse()) return START_STICKY
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (hadBindError && aiEngineManager.isModelLoaded && !isModelLoading) {
+            sendStatusBroadcast(ServerStatus.READY, getString(R.string.status_network_rebound))
+        }
+        return START_STICKY
+    }
+
+    /**
+     * Makes the listener match [NetworkSetting] (start, restart or nothing, per [ServerBindPolicy]). Returns false after
+     * publishing an error when the bind failed; the old listener is stopped before a restart binds, and a failed bind leaves the server down with the error shown (never the other mode).
+     */
+    private fun bindServer(): Boolean {
+        val wanted = NetworkSetting.get(this)
+        val action = ServerBindPolicy.next(boundAllowNetwork, wanted)
+        if (action == BindAction.NONE) {
+            bindErrorPublished = false
+            return true
+        }
+        try {
+            if (action == BindAction.RESTART) stopServer()
+            openAIServer.start(wanted)
+            boundAllowNetwork = wanted
+            bindErrorPublished = false
+            return true
+        } catch (e: Exception) {
+            boundAllowNetwork = null
+            bindErrorPublished = true
+            Log.e(TAG, "Could not bind the server (network allowed: $wanted)", e)
+            sendStatusBroadcast(ServerStatus.ERROR, getString(R.string.status_bind_failed))
+            return false
+        }
+    }
+
+    /** True while a model is loaded or loading: a bind failure must not close it. */
+    private fun modelInUse() = aiEngineManager.isModelLoaded || isModelLoading
+
+    private fun stopServer() {
+        openAIServer.stop()
+        boundAllowNetwork = null
+    }
+
+    /**
      * Sets the crash-loop guard before a native model load. `commit()` is deliberate: the flag must be on disk before
      * the native code can abort the process, which `apply()` (asynchronous) would not guarantee.
      */
@@ -241,10 +319,10 @@ class InferenceService : Service() {
         return aiEngineManager.verifyReady(attempts) { attempt, error ->
             if (error == null) {
                 Log.d(TAG, "Ping response (attempt $attempt): Success")
-                sendStatusBroadcast(ServerStatus.STARTING, getString(R.string.status_ping_success))
+                if (!bindErrorPublished) sendStatusBroadcast(ServerStatus.STARTING, getString(R.string.status_ping_success))
             } else {
                 Log.d(TAG, "Ping failed (attempt $attempt): ${error.message}")
-                sendStatusBroadcast(ServerStatus.STARTING, getString(R.string.status_ping_failed))
+                if (!bindErrorPublished) sendStatusBroadcast(ServerStatus.STARTING, getString(R.string.status_ping_failed))
             }
         }
     }
@@ -291,7 +369,7 @@ class InferenceService : Service() {
         }
         // Stop the server first: no new requests, and running calls are cancelled, which stops native decoding.
         if (::openAIServer.isInitialized) {
-            openAIServer.stop()
+            stopServer()
         }
         // Then close the engine once nothing is generating (bounded wait; the process is ending anyway).
         runBlocking { aiEngineManager.closeWhenIdle(ENGINE_CLOSE_WAIT_MS) }
@@ -327,6 +405,8 @@ class InferenceService : Service() {
         private const val TAG = "InferenceService"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "STOP"
+        /** Asks the service to rebind its listener to the stored [NetworkSetting]; carries no extras. */
+        const val ACTION_SET_NETWORK = "SET_NETWORK"
         const val EXTRA_MODEL_PATH = "MODEL_PATH"
         const val EXTRA_BACKEND = "BACKEND"
         const val EXTRA_MAX_NUM_TOKENS = "MAX_NUM_TOKENS"

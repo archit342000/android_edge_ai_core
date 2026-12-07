@@ -3,6 +3,7 @@ package com.aanand.edgeaicore
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import androidx.core.content.edit
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.util.UUID
@@ -26,9 +27,11 @@ class TokenManager private constructor(private val context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
     private val dataLock = Any()
-    
+    private val backupStore = TokenBackupStore(java.io.File(context.filesDir, BACKUP_FILE_NAME), KeystoreBackupCipher())
+
     init {
         loadData()
+        backupStore.migrate()
     }
     
     companion object {
@@ -66,6 +69,9 @@ class TokenManager private constructor(private val context: Context) {
             loadedTokens = loadFromBackupFile()
             if (!loadedTokens.isNullOrEmpty()) {
                 Log.i(TAG, "Restored tokens from Backup File (Prefs were empty)")
+                // Prefs are the primary store: keep a copy there before the backup file is rewritten, so a failed
+                // rewrite never loses the only copy.
+                prefs.edit(commit = true) { putString(KEY_TOKEN_MAP, gson.toJson(loadedTokens)) }
             }
         }
         
@@ -84,14 +90,12 @@ class TokenManager private constructor(private val context: Context) {
     }
 
     private fun loadFromBackupFile(): Map<String, String>? {
-        val file = java.io.File(context.filesDir, BACKUP_FILE_NAME)
-        if (!file.exists()) return null
-        
+        val text = backupStore.read() ?: return null
         return try {
             val type = object : TypeToken<Map<String, String>>() {}.type
-            gson.fromJson(file.readText(), type)
+            gson.fromJson(text, type)
         } catch (e: Exception) {
-            Log.e(TAG, "Error reading backup file", e)
+            Log.e(TAG, "Error parsing the backup file", e)
             null
         }
     }
@@ -105,17 +109,8 @@ class TokenManager private constructor(private val context: Context) {
             .commit()
             
         // 2. Save to Backup File
-        saveToBackupFile(json)
+        backupStore.write(json)
         true
-    }
-    
-    private fun saveToBackupFile(json: String) {
-        try {
-            val file = java.io.File(context.filesDir, BACKUP_FILE_NAME)
-            file.writeText(json)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to save backup file", e)
-        }
     }
     
     /**
