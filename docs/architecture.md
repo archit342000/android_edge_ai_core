@@ -34,9 +34,13 @@ All sources are in `app/src/main/java/com/aanand/edgeaicore/`.
 | `StopSequenceMatcher` | Pure matcher for the `stop` field: finds the earliest stop sequence in streamed answer text and holds back text that could still become one. |
 | `NettyDisconnect` | Tells the chat route when the client's connection closes (a Netty `closeFuture` listener), so the generation can be cancelled, streaming or not. |
 | `LlmEngine` | `LlmEngine` and `LlmConversation` interfaces over the LiteRT-LM `Engine` and `Conversation`, plus the thin adapters and `createLiteRtEngine`. The seam that lets `AiEngineManager` be tested with a fake engine. |
-| `OpenAIServer` | Ktor `embeddedServer(Netty, port = 8080)` with the `/v1` routes and a root `/health`. Authenticates every request through an `isValidToken` function (`TokenManager.isValidToken`); `module()` installs JSON and the routes so route tests can host it. |
+| `OpenAIServer` | Ktor `embeddedServer(Netty, port = 8080)` bound to `127.0.0.1`, or to all interfaces when `start(allowNetwork = true)`, with the `/v1` routes and a root `/health`. Authenticates every request through an `isValidToken` function (`TokenManager.isValidToken`); `module()` installs JSON and the routes so route tests can host it. |
 | `OpenAIModels` | Gson data classes for requests, responses and `ErrorResponse`. The streaming chunk and model-list classes live at the bottom of `OpenAIServer.kt`. |
-| `TokenManager` | Singleton (`getInstance`). Single-active-token store in SharedPreferences `edge_ai_core_tokens_v2`, mirrored to `filesDir/auth_tokens_backup.json`. |
+| `TokenManager` | Singleton (`getInstance`). Single-active-token store in SharedPreferences `edge_ai_core_tokens_v2`, mirrored to the encrypted `filesDir/auth_tokens_backup.json` (`TokenBackupStore`). |
+| `TokenBackupStore` | Plain Kotlin owner of the automatic backup file: seals the token JSON through a `BackupCipher` (version byte, IV, AES-GCM ciphertext), writes atomically, never writes plaintext, migrates a legacy plaintext file. |
+| `BackupCipher` | The cipher seam; `KeystoreBackupCipher` is the production AES-256-GCM implementation with an AndroidKeyStore key. |
+| `NetworkSetting` | The "Allow other devices on the network" value in its own prefs file `edge_ai_core_network`; the activity writes it, the service reads it (never an intent extra). |
+| `ServerBindPolicy` | Pure choice between starting, restarting or leaving the listener when the setting and the running bind differ; `InferenceService.bindServer` applies it and `ACTION_SET_NETWORK` triggers a rebind without reloading the model. |
 | `ConversationManager` | In-memory conversations with TTL and a cleanup task, persisted as files under `filesDir/conversations`. |
 
 ## Request flow
@@ -65,7 +69,8 @@ request builds a new conversation from `messages[:-1]`. A conversation that fail
 
 - `MainActivity` starts `InferenceService` with `EXTRA_MODEL_PATH` and `EXTRA_BACKEND`. Stop sends `ACTION_STOP`, which clears the service prefs, deletes all conversations and stops the server.
 - `InferenceService.onCreate` builds `TokenManager`, `ConversationManager` and `OpenAIServer`.
-  `onStartCommand` starts the server, goes foreground, loads the model and returns `START_STICKY`.
+  `onStartCommand` goes foreground, binds the server per `NetworkSetting` (`bindServer`, after the crash-loop check), loads the model and returns `START_STICKY`.
+  `ACTION_SET_NETWORK` (no extras) only rebinds the HTTP server to the stored setting; the model and notification stay.
   On a sticky restart it restores the model path from `inference_service_prefs`, and refuses to start if `crashed_during_init` is set (the flag spans the model load and the readiness check, including a GPU to CPU fallback). A model rejected as unsupported clears the saved path only when no model was running; otherwise the running model's settings are kept (pitfall 21).
 - `InferenceService` alone owns `ConversationManager` (create, `deleteAllConversations`, `shutdown`).
 - `onDestroy` cancels coroutines, shuts down conversations, stops the server (which cancels running generations) and then closes the engine under the inference lock (`AiEngineManager.closeWhenIdle`, waits at most 2 s). Tokens survive restarts.
@@ -77,7 +82,8 @@ request builds a new conversation from `messages[:-1]`. A conversation that fail
 | Copied model file | `filesDir/<name>`, path in SharedPreferences `litertlm_prefs` (`MainActivity`) |
 | Engine cache written by LiteRT-LM | `cacheDir` (`EngineConfig.cacheDir`); Android may clear it |
 | Service restart state | SharedPreferences `inference_service_prefs` |
-| API tokens | SharedPreferences `edge_ai_core_tokens_v2` + `filesDir/auth_tokens_backup.json` |
+| API tokens | SharedPreferences `edge_ai_core_tokens_v2` + encrypted `filesDir/auth_tokens_backup.json` |
+| Network setting | SharedPreferences `edge_ai_core_network` |
 | Conversations | `filesDir/conversations/` |
 | What's New entries | `app/src/main/assets/changelog.json` |
 

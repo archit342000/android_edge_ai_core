@@ -4,8 +4,7 @@ Known traps in the current code. Each is recorded, not yet fixed. Fix one only a
 
 ## Server and API
 
-1. **The server listens on all interfaces.** `embeddedServer(Netty, port = 8080)` in `OpenAIServer.start` sets no `host`, so Netty binds `0.0.0.0`.
-   The README says localhost, but other devices on the same network can reach the port. Only the token protects it.
+1. *(Removed.)* The server now binds `127.0.0.1` unless "Allow other devices on the network" is on (`OpenAIServer.start(allowNetwork)`, `NetworkSetting`); with it on, only the token protects the port. The number is kept because docs and tickets cite later entries.
 2. *(Removed.)* Error bodies and SSE error events carry only fixed messages: request checks (`ChatRequestValidator`, `OpenAIToolMapper`) throw fixed, documented texts, and for anything else `OpenAIServer.clientMessage` gives the fixed message of a known exception or a fixed fallback (`Bad request`, `Inference failed`); the detail goes to the log. The number is kept because docs and tickets cite later entries.
 3. **"Model not loaded" on chat becomes 400.** `generateConversationResponseAsync` throws `ModelNotLoadedException` (an `IllegalStateException`) when no engine is loaded.
    For a non-streaming request the outer `catch` turns it into `400 Bad Request`, not `503`.
@@ -17,7 +16,7 @@ Known traps in the current code. Each is recorded, not yet fixed. Fix one only a
 
 ## Security and logging
 
-9. **Token prefixes are logged.** `ConversationManager.kt:139,151` and `TokenManager.kt:133,142` log `take(8)` of a token. Do not copy this.
+9. **Token prefixes are logged.** `ConversationManager.kt:139,151` and `TokenManager.kt:128,137` log `take(8)` of a token. Do not copy this.
 10. **`InferenceService` is exported.** `android:exported="true"` in `AndroidManifest.xml` with no permission, so any app can start or bind it.
 
 ## Build

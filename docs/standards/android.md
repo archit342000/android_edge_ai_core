@@ -7,7 +7,7 @@
 | `MainActivity` | UI only. Starts and stops `InferenceService` through intents and talks to the server over HTTP. No inference or token logic beyond calling `TokenManager`. |
 | `InferenceService` | Foreground service of type `dataSync` (manifest and `startForeground`). Owns the engine, server, tokens and conversations. Returns `START_STICKY`. |
 
-- Extras and actions are the constants in `InferenceService.companion` (`EXTRA_MODEL_PATH`, `EXTRA_BACKEND`, `ACTION_STOP`, `ACTION_STATUS_UPDATE`, `EXTRA_STATUS`). Add new ones there.
+- Extras and actions are the constants in `InferenceService.companion` (`EXTRA_MODEL_PATH`, `EXTRA_BACKEND`, `ACTION_STOP`, `ACTION_SET_NETWORK`, `ACTION_STATUS_UPDATE`, `EXTRA_STATUS`). Add new ones there.
 - The service reports status to `ServerStatusStore`, the one owner of the server status (`sendStatusBroadcast`), and then tells the activity by an app-private broadcast (`broadcastStatus` with `setPackage`); the activity reads the kind and detail from the store, never from the broadcast text. `MainActivity` registers its receiver `RECEIVER_NOT_EXPORTED` in `onResume` and unregisters it in `onPause`; follow that pairing.
 
 ## Lifecycle
