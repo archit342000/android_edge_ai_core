@@ -6,7 +6,7 @@ The README's developer guide is the public version of this contract; change both
 ## Server
 
 - Ktor with Netty on port `8080`, no TLS. JSON through Gson (`ContentNegotiation`, pretty printing).
-- Bind address: currently all interfaces (no `host` set, see `docs/pitfalls.md`). Documented intent is localhost only.
+- Bind address: `127.0.0.1`, or all interfaces (`0.0.0.0`) when "Allow other devices on the network" is on (default off). Port 8080.
 
 ## Authentication
 

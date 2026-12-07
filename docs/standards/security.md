@@ -3,13 +3,14 @@
 ## Threat model
 
 The app serves an LLM over HTTP to other apps. The API token is the only access control, and the server is reachable
-beyond the device while it binds all interfaces (`docs/pitfalls.md`). Treat every request as untrusted.
+beyond the device only when the person turns on "Allow other devices on the network" (default off; the server then binds all interfaces). Treat every request as untrusted.
 
 ## Tokens
 
 - `TokenManager` holds a single active token. `generateToken` clears all others; keep that rule.
 - Tokens are UUIDs stored in SharedPreferences `edge_ai_core_tokens_v2` (private mode) and `filesDir/auth_tokens_backup.json`.
-  The user's backup export is plain JSON; the UI must keep saying it is a secret.
+  The automatic backup file is AES-256-GCM encrypted with an Android Keystore key (`TokenBackupStore`, `KeystoreBackupCipher`); when the Keystore cannot encrypt, the backup is skipped, never written in plaintext. A plaintext file from an older version is sealed on the first start (`TokenBackupStore.migrate`); when sealing fails, the old file is removed rather than left readable. On another phone (for example after an Android backup restore) the file cannot be decrypted; the token then comes back only from the restored prefs, otherwise the person generates a new one.
+  The user's Back up / Restore export is plain JSON that holds the token; the UI must keep saying it is a secret.
 - Never log a token or any part of it (existing `take(8)` logs are a known trap). Never show a token in a notification or broadcast.
 - Every route checks `isValidToken(extractToken(...))` (wired to `TokenManager.isValidToken`) before doing work. New routes do the same; there are no unauthenticated routes.
   Compare tokens only through `TokenManager`.
@@ -17,6 +18,7 @@ beyond the device while it binds all interfaces (`docs/pitfalls.md`). Treat ever
 ## Network
 
 - New server code must not widen exposure. A change to the bind address or port updates `docs/standards/api.md` and the README.
+- The server binds `127.0.0.1` unless `NetworkSetting` ("Allow other devices on the network", default off) is on. The setting is read from the app's own prefs file, never from an intent: `InferenceService` is exported, so an extra would let any app widen the bind.
 - `usesCleartextTraffic="true"` exists for the local HTTP server; do not add other cleartext endpoints.
 - The app makes no outbound calls. Adding one needs the owner's agreement (`AGENTS.md` rule 6).
 

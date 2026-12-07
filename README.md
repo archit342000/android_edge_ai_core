@@ -38,7 +38,7 @@ It follows the Console at Rest design system, in light and dark.
 3. **Permissions are asked when they matter**: once the server is ready, a card on the Server tab explains why the app wants to show a notification and to run in the background, with **Not now** beside the allow button. The microphone is asked for only when you run **Test audio**.
 
 ### 2. Managing the Service
-- **Run server**: In the **Server** tab, turn on **Run server**. The status reads Starting while the model loads and Ready once it answers, with the address `http://localhost:8080` under the app's name. If it cannot start, a notice says why and offers **Try again**, or **Select model** when no model is chosen.
+- **Run server**: In the **Server** tab, turn on **Run server**. By default the server listens on this phone only (`127.0.0.1`); the switch **Allow other devices on the network** below it lets other devices on the same network reach port 8080 with the token (turn it on only on a network you trust; if the server is running, changing it restarts the server, not the model). The status reads Starting while the model loads and Ready once it answers, with the address `http://localhost:8080` under the app's name. If it cannot start, a notice says why and offers **Try again**, or **Select model** when no model is chosen.
 - **Diagnostics**: Open **Diagnostics** to run **Test chat**, **Test two turns**, **Test vision**, **Test audio**, **Check health** and **Check load**, to read the logs, and to **Probe context**: type a context size and the app loads the running model at it, then reports whether it loaded, the load time and the memory used, and puts the model back as it was (it needs a ready server and refuses while a request runs).
 
 ### 3. API Token Management
@@ -46,7 +46,8 @@ The service requires an API token for all requests.
 - **Generate token**: In the **Tokens** tab, tap **Generate token**.
 - **Single Active Token**: Generating a new token automatically revokes any previous tokens.
 - **Delete token** and **Revoke access** (per authorised app) ask for confirmation, because they cannot be undone.
-- **Back up tokens** / **Restore tokens**: export your token to a JSON file. The file holds the token; keep it secret.
+- **Back up tokens** / **Restore tokens**: export your token to a JSON file. The file holds the token as plain text; keep it secret.
+- The app also keeps an automatic backup of the token inside its private storage, encrypted with an Android Keystore key. It is used only to recover the token if the app's settings are lost, and it cannot be read on another phone.
 
 ---
 
@@ -56,7 +57,7 @@ This section is for developers who want to integrate Edge AI Core into their own
 
 ## 1. Connection
 
-The service runs a local HTTP server at `http://localhost:8080`.
+The service runs a local HTTP server at `http://localhost:8080`. It listens on `127.0.0.1` only, unless **Allow other devices on the network** is on in the Server tab; then another device on the same network uses the phone's Wi-Fi address with port 8080 (for example `http://192.168.1.20:8080`). From a computer, `adb forward tcp:8080 tcp:8080` works with the default.
 All endpoints require the `Authorization` header: `Authorization: Bearer <YOUR_API_TOKEN>`.
 
 ## 2. API Endpoints

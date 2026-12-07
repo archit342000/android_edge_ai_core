@@ -24,6 +24,11 @@
     <string name="model_none">No model selected</string>
     <string name="select_model">Select model</string>
     <string name="enable_server">Run server</string>
+    <string name="allow_network">Allow other devices on the network</string>
+    <string name="allow_network_note">Off: only apps on this phone can reach the server. On: other devices on the same network can reach port 8080 with the token. Turn on only on a network you trust. If the server is running, changing it restarts the server.</string>
+    <string name="network_restarting">Restarting the server to apply the network setting.</string>
+    <string name="status_bind_failed">The server could not start listening. Is port 8080 in use? Use the button below, or switch the server on again.</string>
+    <string name="status_network_rebound">Ready. The network setting is applied.</string>
     <string name="test_inference">Test chat</string>
     <string name="test_multiturn">Test two turns</string>
     <string name="test_vision">Test vision</string>

@@ -31,6 +31,7 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
 import java.io.IOException
 import java.util.UUID
@@ -50,13 +51,33 @@ class OpenAIServer(
     private var server: NettyApplicationEngine? = null
     private val activeRequests = AtomicInteger(0)
 
-    fun start() {
+    /**
+     * Starts the listener: on 127.0.0.1 unless [allowNetwork] is set, then on every interface. A caller that forgets the
+     * argument gets loopback. A start while a listener is running keeps that listener: [stop] first to change the mode. [port] is for tests that bind an ephemeral port. A failed start leaves no half-created engine,
+     * so a retry creates a fresh one.
+     */
+    fun start(allowNetwork: Boolean = false, port: Int = PORT) {
         if (server != null) return
-        Log.i(TAG, "Starting OpenAI Server on port 8080...")
+        val host = hostFor(allowNetwork)
+        Log.i(TAG, "Starting OpenAI Server on $host:$port (${if (allowNetwork) "network allowed" else "loopback only"})")
 
-        server = embeddedServer(Netty, port = 8080) {
+        val engine = embeddedServer(Netty, port = port, host = host) {
             module()
-        }.start(wait = false)
+        }
+        try {
+            engine.start(wait = false)
+        } catch (e: Throwable) {
+            runCatching { engine.stop(0, 0) }
+                .onFailure { Log.w(TAG, "Could not stop the half-started server", it) }
+            throw e
+        }
+        server = engine
+    }
+
+    /** The host and port the listener is really bound to, or null when stopped. For tests. */
+    internal fun boundAddress(): Pair<String, Int>? {
+        val connector = runBlocking { server?.resolvedConnectors()?.firstOrNull() } ?: return null
+        return connector.host to connector.port
     }
 
     fun stop() {
@@ -433,6 +454,18 @@ class OpenAIServer(
 
     companion object {
         private const val TAG = "OpenAIServer"
+
+        /** The port the server listens on. */
+        const val PORT = 8080
+
+        /** The default bind: only apps on this phone can connect. */
+        const val LOOPBACK_HOST = "127.0.0.1"
+
+        /** The bind when "Allow other devices on the network" is on. */
+        const val ALL_INTERFACES_HOST = "0.0.0.0"
+
+        /** The address to bind for the network setting. */
+        fun hostFor(allowNetwork: Boolean): String = if (allowNetwork) ALL_INTERFACES_HOST else LOOPBACK_HOST
 
         /** Logged when a client disconnect cancels a generation. */
         private const val CLIENT_GONE_LOG = "Generation cancelled (client disconnected)"
