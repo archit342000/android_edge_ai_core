@@ -18,14 +18,16 @@ All sources are in `app/src/main/java/com/aanand/edgeaicore/`.
 
 | Class | Role |
 |-------|------|
-| `MainActivity` | The whole UI: Server, Backend and Tokens pages in one of three width frames, model picker, diagnostics (chat, two turns, vision, audio, health, load), token backup and restore. Reads the server status from `ServerStatusStore`; all control state comes from `ControlsPolicy` and is applied in `render()`. Talks to the server over HTTP like any client. |
-| `ServerStatusStore`, `ServerStatus` | The server status (off, starting, ready, error, plus a detail line), kept in one place. Only the service instance that handled the latest start may report, so a late load result after a stop is dropped. |
-| `ControlsPolicy`, `ExplainCardPolicy`, `ContextSizeInput` | Plain Kotlin decisions for the UI: every control's enabled, checked and busy state and its reason; which permission card to show; whether the context size box is valid. |
+| `MainActivity` | The whole UI: Server, Backend and Tokens pages in one of three width frames, model picker, diagnostics (chat, two turns, vision, audio, health, load, context probe), token backup and restore. Reads the server status from `ServerStatusStore`; all control state comes from `ControlsPolicy` and is applied in `render()`. Talks to the server over HTTP like any client. |
+| `ServerStatusStore`, `ServerStatus` | The server status (off, starting, ready, error, plus a detail line), kept in one place. Only the service instance that handled the latest start may report, so a late load result after a stop is dropped. A ready status carries the running model's `ContextReading`. |
+| `ControlsPolicy`, `ExplainCardPolicy`, `ContextSizeInput` | Plain Kotlin decisions for the UI: every control's enabled, checked and busy state and its reason; which permission card to show; whether the context size box is valid and the note for a value above the running model's maximum. |
+| `ContextLimit`, `ContextFit`, `ContextReading`, `ContextPanel` | The context rule in one place: `ContextLimit` clamps a requested size to the declared maximum (fixed models) or keeps it (dynamic), and gives a dynamic model with no size set `DYNAMIC_DEFAULT` (131072); `ContextReading` is the running model's declared maximum and effective context, built from `LoadedModel`; `ContextPanel` decides the Server tab lines. |
 | `DotSphereModel`, `DotSphereView`, `SphereFrostView`, `SphereFadeLayout`, `SphereFadePatches` | The Console at Rest background: the dot sphere's maths, its drawing, the frosted copy behind floating pieces (API 31+), and the fade behind words that sit on it. The sphere draws every frame, and 10 times a second while a reply is generated. |
 | `ConsoleUi`, `LoopFrames`, `SegmentFit`, `TickRuleDrawable` | UI pieces shown from code (brief message, confirming sheet, explain card, busy spinner, working movements), the keyframe maths of the looping movements, whether side-by-side choices must stack, and the tick rule. |
 | `GenerationTracker` | Whether the engine is generating a reply right now (`AiEngineManager` marks it under the inference lock), so the sphere can step aside for the model. |
-| `InferenceService` | Foreground service (`dataSync`). Owns `AiEngineManager`, `TokenManager`, `ConversationManager` and `OpenAIServer`. Loads the model, checks readiness (`AiEngineManager.verifyReady`, falling back from GPU to CPU), broadcasts status (`ACTION_STATUS_UPDATE`), and guards against crash loops during model load. |
-| `AiEngineManager` | Wraps an `LlmEngine` (the LiteRT-LM `Engine` in production), tracks the backend in use (`activeBackend`) and runs the readiness ping. Loads a model on CPU, GPU or NPU, keeps a small cache of idle engine `Conversation`s (`ConversationCache`), serialises inference with a `Mutex`, and streams tokens through callbacks. |
+| `InferenceService` | Foreground service (`dataSync`). Owns `AiEngineManager`, `TokenManager`, `ConversationManager` and `OpenAIServer`. Loads the model, checks readiness (`AiEngineManager.verifyReady`, falling back from GPU to CPU), broadcasts status (`ACTION_STATUS_UPDATE`), and guards against crash loops during model load. Handles `ACTION_PROBE_CONTEXT` (the context probe, see `ContextProbeRunner`) normally without touching the server status (a probe that cannot put the model back, or a killed probe, sets ERROR). |
+| `AiEngineManager` | Wraps an `LlmEngine` (the LiteRT-LM `Engine` in production), tracks the backend in use (`activeBackend`), publishes the loaded model for `/v1/models` as one `LoadedModel` snapshot (`loadedModel`, with the effective context) and runs the readiness ping. Loads a model on CPU, GPU or NPU, keeps a small cache of idle engine `Conversation`s (`ConversationCache`), serialises inference with a `Mutex`, and streams tokens through callbacks. `probeContext` holds that lock to load the model at a given size, measure it and restore the previous engine. |
+| `ContextProbeStore`, `ContextProbeRunner`, `ContextProbeResult`, `ProbeOutcome` | The context probe's plain Kotlin parts: the claim the Diagnostics button takes (a foreign intent finds none and does nothing), the refusal and failure rules around `AiEngineManager.probeContext`, and the result the activity logs. |
 | `ConversationCache` | LRU cache (2 entries, 10 minute idle limit, checked lazily) of idle engine conversations keyed by their settings and the exact messages they hold. A request whose earlier messages match reuses the conversation and prefills only its new message. |
 | `ModelInspector` | Reads a model file's metadata with LiteRT-LM `ModelInfo` before the engine is created and rejects files the app cannot serve (`UnsupportedModelException`); `AiEngineManager.modelCapabilities` keeps the result. |
 | `OpenAIToolMapper` | Pure conversion between the OpenAI wire types and LiteRT-LM: tools (never run on the device), tool calls and tool results, `response_format`, `reasoning_effort`. Invalid input becomes a fixed-message `IllegalArgumentException`, which `OpenAIServer` returns as a 400. |
@@ -34,9 +36,14 @@ All sources are in `app/src/main/java/com/aanand/edgeaicore/`.
 | `StopSequenceMatcher` | Pure matcher for the `stop` field: finds the earliest stop sequence in streamed answer text and holds back text that could still become one. |
 | `NettyDisconnect` | Tells the chat route when the client's connection closes (a Netty `closeFuture` listener), so the generation can be cancelled, streaming or not. |
 | `LlmEngine` | `LlmEngine` and `LlmConversation` interfaces over the LiteRT-LM `Engine` and `Conversation`, plus the thin adapters and `createLiteRtEngine`. The seam that lets `AiEngineManager` be tested with a fake engine. |
-| `OpenAIServer` | Ktor `embeddedServer(Netty, port = 8080)` with the `/v1` routes and a root `/health`. Authenticates every request through an `isValidToken` function (`TokenManager.isValidToken`); `module()` installs JSON and the routes so route tests can host it. |
-| `OpenAIModels` | Gson data classes for requests, responses and `ErrorResponse`. The streaming chunk and model-list classes live at the bottom of `OpenAIServer.kt`. |
-| `TokenManager` | Singleton (`getInstance`). Single-active-token store in SharedPreferences `edge_ai_core_tokens_v2`, mirrored to `filesDir/auth_tokens_backup.json`. |
+| `OpenAIServer` | Ktor `embeddedServer(Netty, port = 8080)` bound to `127.0.0.1`, or to all interfaces when `start(allowNetwork = true)`, with the `/v1` routes and a root `/health`. Authenticates every request through an `isValidToken` function (`TokenManager.isValidToken`); `module()` installs JSON and the routes so route tests can host it. |
+| `LoadedModel` | The immutable snapshot of the loaded model (file-name id, load time, effective context, capabilities, usable encoders) that `AiEngineManager` publishes at load and `GET /v1/models` reads once. |
+| `OpenAIModels` | Gson data classes for requests, responses, `ErrorResponse` and the `ErrorDetail` catalogue of every error. The model-list classes (`ModelListResponse`, `ModelInfo`) are there too; the streaming chunk classes live at the bottom of `OpenAIServer.kt`. |
+| `TokenManager` | Singleton (`getInstance`). Single-active-token store in SharedPreferences `edge_ai_core_tokens_v2`, mirrored to the encrypted `filesDir/auth_tokens_backup.json` (`TokenBackupStore`). |
+| `TokenBackupStore` | Plain Kotlin owner of the automatic backup file: seals the token JSON through a `BackupCipher` (version byte, IV, AES-GCM ciphertext), writes atomically, never writes plaintext, migrates a legacy plaintext file. |
+| `BackupCipher` | The cipher seam; `KeystoreBackupCipher` is the production AES-256-GCM implementation with an AndroidKeyStore key. |
+| `NetworkSetting` | The "Allow other devices on the network" value in its own prefs file `edge_ai_core_network`; the activity writes it, the service reads it (never an intent extra). |
+| `ServerBindPolicy` | Pure choice between starting, restarting or leaving the listener when the setting and the running bind differ; `InferenceService.bindServer` applies it and `ACTION_SET_NETWORK` triggers a rebind without reloading the model. |
 | `ConversationManager` | In-memory conversations with TTL and a cleanup task, persisted as files under `filesDir/conversations`. |
 
 ## Request flow
@@ -65,8 +72,9 @@ request builds a new conversation from `messages[:-1]`. A conversation that fail
 
 - `MainActivity` starts `InferenceService` with `EXTRA_MODEL_PATH` and `EXTRA_BACKEND`. Stop sends `ACTION_STOP`, which clears the service prefs, deletes all conversations and stops the server.
 - `InferenceService.onCreate` builds `TokenManager`, `ConversationManager` and `OpenAIServer`.
-  `onStartCommand` starts the server, goes foreground, loads the model and returns `START_STICKY`.
-  On a sticky restart it restores the model path from `inference_service_prefs`, and refuses to start if `crashed_during_init` is set (the flag spans the model load and the readiness check, including a GPU to CPU fallback). A model rejected as unsupported clears the saved path only when no model was running; otherwise the running model's settings are kept (pitfall 21).
+  `onStartCommand` goes foreground, binds the server per `NetworkSetting` (`bindServer`, after the crash-loop check), loads the model and returns `START_STICKY`.
+  On a sticky restart it restores the model path from `inference_service_prefs`, and refuses to start if `crashed_during_init` is set (the flag spans the model load and the readiness check, including a GPU to CPU fallback). A pending-probe marker (`probe_pending_tokens`, set with the flag around a probe's load) is checked first: a process that ended during a probe restarts into the "probe killed" ERROR status, not a reload. A model rejected as unsupported clears the saved path only when no model was running; otherwise the running model's settings are kept (pitfall 21).
+  `ACTION_SET_NETWORK` (no extras) only rebinds the HTTP server to the stored setting; the model and notification stay.
 - `InferenceService` alone owns `ConversationManager` (create, `deleteAllConversations`, `shutdown`).
 - `onDestroy` cancels coroutines, shuts down conversations, stops the server (which cancels running generations) and then closes the engine under the inference lock (`AiEngineManager.closeWhenIdle`, waits at most 2 s). Tokens survive restarts.
 
@@ -77,7 +85,8 @@ request builds a new conversation from `messages[:-1]`. A conversation that fail
 | Copied model file | `filesDir/<name>`, path in SharedPreferences `litertlm_prefs` (`MainActivity`) |
 | Engine cache written by LiteRT-LM | `cacheDir` (`EngineConfig.cacheDir`); Android may clear it |
 | Service restart state | SharedPreferences `inference_service_prefs` |
-| API tokens | SharedPreferences `edge_ai_core_tokens_v2` + `filesDir/auth_tokens_backup.json` |
+| API tokens | SharedPreferences `edge_ai_core_tokens_v2` + encrypted `filesDir/auth_tokens_backup.json` |
+| Network setting | SharedPreferences `edge_ai_core_network` |
 | Conversations | `filesDir/conversations/` |
 | What's New entries | `app/src/main/assets/changelog.json` |
 

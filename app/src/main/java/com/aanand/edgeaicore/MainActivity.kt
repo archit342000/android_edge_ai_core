@@ -20,6 +20,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationView
@@ -82,6 +83,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSelectModel: MaterialButton
     private lateinit var tvModelPath: TextView
     private lateinit var switchEnableServer: MaterialSwitch
+    private lateinit var switchAllowNetwork: MaterialSwitch
     private lateinit var tvStatus: TextView
     private lateinit var rgBackend: RadioGroup
     private lateinit var rgSpeculative: RadioGroup
@@ -94,6 +96,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTestMultiTurn: MaterialButton
     private lateinit var btnTestHealth: MaterialButton
     private lateinit var btnTestLoad: MaterialButton
+    private lateinit var btnProbeContext: MaterialButton
+    private lateinit var etProbeContext: EditText
+
+    /** The last probe result already written to the log, so a result that arrived while paused is logged once. */
+    private var loggedProbe: ContextProbeResult? = null
     private lateinit var tvLogs: TextView
     
     // API Token UI
@@ -134,6 +141,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvTestsReason: TextView
     private lateinit var tvTokenReason: TextView
     private lateinit var tvContextSizeReason: TextView
+    private lateinit var tvContextSizeNote: TextView
+    private lateinit var tvModelContext: TextView
     private lateinit var progressModelCopy: LinearProgressIndicator
     private lateinit var noticeError: View
     private lateinit var tvNoticeText: TextView
@@ -170,6 +179,10 @@ class MainActivity : AppCompatActivity() {
                 Log.d(TAG, "Received STATUS_UPDATE: ${status.kind}")
                 if (status.detail.isNotEmpty()) appendLog(getString(R.string.log_status, status.detail))
                 pendingAction = PendingAction.NONE
+                render()
+            }
+            if (intent.action == InferenceService.ACTION_PROBE_UPDATE) {
+                logProbeResult()
                 render()
             }
         }
@@ -223,10 +236,12 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         val filter = IntentFilter().apply {
             addAction(InferenceService.ACTION_STATUS_UPDATE)
+            addAction(InferenceService.ACTION_PROBE_UPDATE)
         }
         ContextCompat.registerReceiver(this, statusReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         // A status reached while the activity was in the background did not arrive as a broadcast; read it now.
         pendingAction = PendingAction.NONE
+        logProbeResult()
         render()
         sphere.start()
         ui.resume()
@@ -279,6 +294,7 @@ class MainActivity : AppCompatActivity() {
         btnSelectModel = findViewById(R.id.btn_select_model)
         tvModelPath = findViewById(R.id.tv_model_path)
         switchEnableServer = findViewById(R.id.switch_enable_server)
+        switchAllowNetwork = findViewById(R.id.switch_allow_network)
         tvStatus = findViewById(R.id.tv_status)
         rgBackend = findViewById(R.id.rg_backend)
         rgSpeculative = findViewById(R.id.rg_speculative)
@@ -291,6 +307,8 @@ class MainActivity : AppCompatActivity() {
         btnTestMultiTurn = findViewById(R.id.btn_test_multiturn)
         btnTestHealth = findViewById(R.id.btn_test_health)
         btnTestLoad = findViewById(R.id.btn_test_load)
+        btnProbeContext = findViewById(R.id.btn_probe_context)
+        etProbeContext = findViewById(R.id.et_probe_context)
         tvLogs = findViewById(R.id.tv_logs)
         sphere = findViewById(R.id.sphere)
         ui = ConsoleUi(this, findViewById(R.id.brief_host))
@@ -311,6 +329,8 @@ class MainActivity : AppCompatActivity() {
         tvTestsReason = findViewById(R.id.tv_tests_reason)
         tvTokenReason = findViewById(R.id.tv_token_reason)
         tvContextSizeReason = findViewById(R.id.tv_context_size_reason)
+        tvContextSizeNote = findViewById(R.id.tv_context_size_note)
+        tvModelContext = findViewById(R.id.tv_model_context)
         progressModelCopy = findViewById(R.id.progress_model_copy)
         noticeError = findViewById(R.id.notice_error)
         tvNoticeText = noticeError.findViewById(R.id.tv_notice_text)
@@ -321,6 +341,7 @@ class MainActivity : AppCompatActivity() {
             BusyTask.TEST_INFERENCE to btnTestInference, BusyTask.TEST_MULTI_TURN to btnTestMultiTurn,
             BusyTask.TEST_VISION to btnTestVision, BusyTask.TEST_AUDIO to btnTestAudio,
             BusyTask.TEST_HEALTH to btnTestHealth, BusyTask.TEST_LOAD to btnTestLoad,
+            BusyTask.PROBE_CONTEXT to btnProbeContext,
         )
         foldHeader = findViewById(R.id.fold_diagnostics)
         foldBody = findViewById(R.id.fold_diagnostics_body)
@@ -428,6 +449,10 @@ class MainActivity : AppCompatActivity() {
             if (switchEnableServer.isChecked) requestStart() else requestStop()
         }
 
+        // An ordinary setting: stored at once; a running listener (any status but off) is rebound by the service.
+        switchAllowNetwork.isChecked = NetworkSetting.get(this)
+        switchAllowNetwork.setOnClickListener { applyNetworkSetting(switchAllowNetwork.isChecked) }
+
         btnNoticeAction.setOnClickListener {
             when (errorAction) {
                 ErrorAction.TRY_AGAIN -> requestStart()
@@ -500,6 +525,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         
+        btnProbeContext.setOnClickListener { startProbe() }
+
         setFoldOpen(savedInstanceState?.getBoolean(STATE_FOLD_OPEN) == true, animate = false)
         showPage(savedInstanceState?.getInt(STATE_PAGE, R.id.nav_server) ?: R.id.nav_server, animate = false)
         render()
@@ -639,6 +666,8 @@ class MainActivity : AppCompatActivity() {
         rgAudioBackend.setOnCheckedChangeListener { _, id ->
             saveSetting { putString(KEY_AUDIO_BACKEND, encoderOption(id, R.id.rb_audio_cpu, R.id.rb_audio_gpu).name) }
         }
+        // The note about the running model's maximum follows the text as it is typed; the box itself is checked below.
+        etContextSize.doAfterTextChanged { renderContext(ServerStatusStore.current) }
         // Checked when the person leaves the box or presses Done, never while they type.
         etContextSize.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitContextSize() }
         etContextSize.setOnEditorActionListener { view, actionId, _ ->
@@ -790,6 +819,26 @@ class MainActivity : AppCompatActivity() {
         render()
     }
 
+    private fun applyNetworkSetting(allow: Boolean) {
+        NetworkSetting.set(this, allow)
+        if (ServerStatusStore.current.kind == ServerStatus.OFF) return
+        try {
+            startService(Intent(this, InferenceService::class.java).apply { action = InferenceService.ACTION_SET_NETWORK })
+            ui.brief(getString(R.string.network_restarting))
+        } catch (e: IllegalStateException) {
+            revertNetworkSetting(allow, e)
+        } catch (e: SecurityException) {
+            revertNetworkSetting(allow, e)
+        }
+    }
+
+    /** The service could not be told: keep the stored value and the switch in line with the listener that is still up. */
+    private fun revertNetworkSetting(attempted: Boolean, e: Exception) {
+        NetworkSetting.set(this, !attempted)
+        switchAllowNetwork.isChecked = !attempted
+        couldNotReachService(e)
+    }
+
     private fun requestStop() {
         pendingAction = PendingAction.STOP
         try {
@@ -807,6 +856,54 @@ class MainActivity : AppCompatActivity() {
         pendingAction = PendingAction.NONE
         Log.e(TAG, "Could not reach the inference service", e)
         ui.brief(getString(R.string.service_unreachable))
+    }
+
+    /**
+     * Claims the probe slot and asks the service to probe the size in the box; the claim makes the button busy at once and
+     * the service finishes it. An empty or invalid box sends nothing (an empty box would mean the model's default).
+     */
+    private fun startProbe() {
+        val size = (ContextSizeInput.parse(etProbeContext.text.toString()) as? ContextSizeInput.Tokens)?.count
+        if (size == null) {
+            ui.brief(getString(R.string.probe_size_invalid))
+            return
+        }
+        val claim = ContextProbeStore.tryBegin(size) ?: return
+        render()
+        val intent = Intent(this, InferenceService::class.java).apply {
+            action = InferenceService.ACTION_PROBE_CONTEXT
+            putExtra(InferenceService.EXTRA_PROBE_TOKENS, size)
+            putExtra(InferenceService.EXTRA_PROBE_CLAIM, claim)
+        }
+        try {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not start the context probe", e)
+            ContextProbeStore.abandon(claim)
+            ui.brief(getString(R.string.probe_start_failed))
+            render()
+        }
+    }
+
+    /** Writes the last probe result to the log once. */
+    private fun logProbeResult() {
+        val result = ContextProbeStore.last ?: return
+        if (result === loggedProbe) return
+        loggedProbe = result
+        val requested = result.requested
+        val line = when (result.outcome) {
+            ProbeOutcome.LOADED -> if (result.clamped) {
+                getString(R.string.log_probe_clamped, requested, result.effective, result.loadSeconds, result.backend, result.pssMb, result.deltaMb)
+            } else {
+                getString(R.string.log_probe_loaded, requested, result.loadSeconds, result.backend, result.pssMb, result.deltaMb)
+            }
+            ProbeOutcome.FAILED -> getString(if (result.restored) R.string.log_probe_failed else R.string.log_probe_not_restored, requested)
+            ProbeOutcome.FAILED_TIMEOUT -> getString(if (result.restored) R.string.log_probe_timeout else R.string.log_probe_not_restored, requested)
+            ProbeOutcome.REFUSED_BUSY -> getString(R.string.log_probe_busy)
+            ProbeOutcome.REFUSED_NO_MODEL -> getString(R.string.log_probe_no_model)
+            ProbeOutcome.KILLED -> getString(R.string.log_probe_killed, requested)
+        }
+        appendLog(line)
     }
 
     /** Marks [task] busy and redraws. Main thread. */
@@ -829,7 +926,8 @@ class MainActivity : AppCompatActivity() {
      */
     private fun render() {
         val status = ServerStatusStore.current
-        val c = ControlsPolicy.compute(ControlsState(status, pendingAction, selectedModelPath != null, currentToken != null, busy))
+        val probing = if (ContextProbeStore.running != null) setOf(BusyTask.PROBE_CONTEXT) else emptySet()
+        val c = ControlsPolicy.compute(ControlsState(status, pendingAction, selectedModelPath != null, currentToken != null, busy + probing))
         val word = getString(statusWordRes(c.kind))
         listOf(ivStatusLight to tvStatusWord, ivHeaderStatusLight to tvHeaderStatusWord).forEach { (light, label) ->
             light?.setImageLevel(c.kind.ordinal)
@@ -876,7 +974,32 @@ class MainActivity : AppCompatActivity() {
         btnNoticeAction.text = getString(if (c.errorAction == ErrorAction.SELECT_MODEL) R.string.select_model else R.string.try_again)
         btnNoticeAction.isEnabled = c.errorActionEnabled
 
+        renderContext(status)
         renderExplainCards(status.kind)
+    }
+
+    /** Maps the running model's context state (decided in [ContextPanel] and [ContextSizeInput.noteFor]) to the two context lines. */
+    private fun renderContext(status: ServerStatusSnapshot) {
+        val server = ContextPanel.server(status)
+        tvModelContext.visibility = if (server == null) View.GONE else View.VISIBLE
+        if (server != null) {
+            val model = when {
+                server.declared == null -> getString(R.string.context_server_model_undeclared, server.modelId)
+                server.dynamic -> getString(R.string.context_server_model_dynamic, server.modelId, server.declared)
+                else -> getString(R.string.context_server_model, server.modelId, server.declared)
+            }
+            val size = when (server.tokens) {
+                null -> getString(R.string.context_server_size_default)
+                else -> getString(R.string.context_server_size, server.tokens)
+            }
+            tvModelContext.text = getString(R.string.context_server_lines, model, size)
+        }
+        val note = ContextSizeInput.noteFor(etContextSize.text.toString(), ContextPanel.noteReading(status))
+        tvContextSizeNote.visibility = if (note == null) View.GONE else View.VISIBLE
+        if (note != null) {
+            val res = if (note.fit == ContextFit.ABOVE_DYNAMIC) R.string.context_note_dynamic else R.string.context_note_clamped
+            tvContextSizeNote.text = getString(res, note.modelId, note.declared)
+        }
     }
 
     private fun showReason(view: TextView, reason: OffReason?) {

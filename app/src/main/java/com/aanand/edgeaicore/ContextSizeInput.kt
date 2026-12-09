@@ -26,4 +26,20 @@ object ContextSizeInput {
         is Tokens -> result.count
         Invalid -> null
     }
+
+    /** A note about a typed value that the running model does not take as it is. */
+    data class Note(val fit: ContextFit, val modelId: String, val declared: Int)
+
+    /**
+     * The note for what is typed in the box, against the running model's [reading]: only for a value above the model's
+     * declared maximum (clamped for a fixed-context model, kept for a dynamic one). No note for an empty or invalid box,
+     * a value within the maximum, a model with no declared maximum, or when no model runs.
+     */
+    fun noteFor(text: String, reading: ContextReading?): Note? {
+        if (reading == null) return null
+        val typed = (parse(text) as? Tokens)?.count ?: return null
+        val declared = reading.declared ?: return null
+        val fit = reading.fitFor(typed)
+        return if (fit == ContextFit.CLAMPED || fit == ContextFit.ABOVE_DYNAMIC) Note(fit, reading.modelId, declared) else null
+    }
 }

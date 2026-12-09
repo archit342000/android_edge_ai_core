@@ -4,7 +4,7 @@ package com.aanand.edgeaicore
 enum class PendingAction { NONE, START, STOP }
 
 /** Work started from the UI that keeps its control busy until it ends. */
-enum class BusyTask { MODEL_COPY, TEST_INFERENCE, TEST_VISION, TEST_AUDIO, TEST_MULTI_TURN, TEST_HEALTH, TEST_LOAD, BACKUP, RESTORE }
+enum class BusyTask { MODEL_COPY, TEST_INFERENCE, TEST_VISION, TEST_AUDIO, TEST_MULTI_TURN, TEST_HEALTH, TEST_LOAD, PROBE_CONTEXT, BACKUP, RESTORE }
 
 /** Why a control is switched off, when the person can change it (rule book 7.1). */
 enum class OffReason { SELECT_MODEL_FIRST, WAIT_FOR_COPY, START_SERVER_FIRST, GENERATE_TOKEN_FIRST }
@@ -67,12 +67,15 @@ object ControlsPolicy {
         }
         val ready = kind == ServerStatus.READY
         val testBusy = TESTS.any { it in state.busy }
+        val probeBusy = BusyTask.PROBE_CONTEXT in state.busy
         return Controls(
             kind = kind,
             switchChecked = kind == ServerStatus.STARTING || ready,
             switchEnabled = switchEnabled,
             switchReason = switchReason,
-            tests = TESTS.associateWith { ControlState(enabled = ready && it !in state.busy, busy = it in state.busy) },
+            // The probe is refused while a request runs, so it waits for every test; and it empties the engine, so they wait for it.
+            tests = TESTS.associateWith { ControlState(enabled = ready && !probeBusy && it !in state.busy, busy = it in state.busy) } +
+                (BusyTask.PROBE_CONTEXT to ControlState(enabled = ready && !probeBusy && !testBusy, busy = probeBusy)),
             testsReason = if (ready) null else OffReason.START_SERVER_FIRST,
             selectModel = ControlState(enabled = !copying, busy = copying),
             copyToken = ControlState(enabled = state.tokenExists),
@@ -80,7 +83,7 @@ object ControlsPolicy {
             tokenReason = if (state.tokenExists) null else OffReason.GENERATE_TOKEN_FIRST,
             backup = ControlState(enabled = BusyTask.BACKUP !in state.busy, busy = BusyTask.BACKUP in state.busy),
             restore = ControlState(enabled = BusyTask.RESTORE !in state.busy, busy = BusyTask.RESTORE in state.busy),
-            working = kind == ServerStatus.STARTING || testBusy || copying,
+            working = kind == ServerStatus.STARTING || testBusy || probeBusy || copying,
             errorAction = when {
                 kind != ServerStatus.ERROR -> null
                 state.modelSelected -> ErrorAction.TRY_AGAIN
