@@ -1,0 +1,35 @@
+<resources>
+    <!-- Strings of the server service (InferenceService): its status detail lines and its notification. -->
+
+    <!-- Status detail lines for the network listener -->
+    <string name="status_bind_failed">The server could not start listening. Is port 8080 in use? Use the button below, or switch the server on again.</string>
+    <string name="status_network_rebound">Ready. The network setting is applied.</string>
+
+    <!-- Status detail lines sent by the service -->
+    <string name="status_service_starting">Starting the service…</string>
+    <string name="status_crash_loop">The last start crashed, so the server stopped. Try another backend or model, then start again.</string>
+    <string name="status_restoring">Restoring the last model…</string>
+    <string name="status_loading_model">Loading %1$s…</string>
+    <string name="status_model_missing">The model file is missing. Select the model again.</string>
+    <string name="status_no_model">There is no model to load. Select a model, then start the server.</string>
+    <string name="status_initializing">Starting the engine…</string>
+    <string name="status_verifying">Checking that the model answers…</string>
+    <string name="status_gpu_fallback">The GPU is unavailable. Loading on the CPU…</string>
+    <string name="status_loaded">Running on %1$s</string>
+    <string name="status_loaded_gpu_unavailable_part">, GPU unavailable</string>
+    <string name="status_loaded_mtp_part">, MTP %1$s</string>
+    <string name="status_loaded_context_part">, context limit %1$d</string>
+    <string name="status_verification_failed">The model didn\'t answer its check. Try another backend or model.</string>
+    <string name="status_unsupported_model">The app can\'t run this file. Select a .litertlm model.</string>
+    <string name="status_unsupported_model_kept">The app can\'t run that file. The previous model is still running.</string>
+    <string name="status_load_failed">The model couldn\'t load. Try another backend or model, or a smaller context size (Probe context in Diagnostics shows what fits).</string>
+    <string name="status_probe_killed">The app was stopped while probing the context size. Start the server again, with a smaller context size if it happens again.</string>
+    <string name="status_ping_success">Model answered the check</string>
+    <string name="status_ping_failed">Model did not answer the check yet; trying again</string>
+
+    <!-- Foreground notification (its look is out of scope; only its words follow Part 9) -->
+    <string name="notification_channel_id" translatable="false">inference_channel</string>
+    <string name="notification_channel_name">Server</string>
+    <string name="notification_title">Edge AI Core is serving</string>
+    <string name="notification_content">Apps on this phone can use the model.</string>
+</resources>

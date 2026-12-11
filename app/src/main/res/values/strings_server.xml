@@ -1,0 +1,47 @@
+<resources>
+    <!-- Strings of the Server tab (ServerTab). -->
+
+    <!-- Section labels -->
+    <string name="section_model">Model</string>
+    <string name="section_server">Server</string>
+
+    <!-- Server page -->
+    <string name="model_none">No model selected</string>
+    <string name="select_model">Select model</string>
+    <string name="enable_server">Run server</string>
+    <string name="allow_network">Allow other devices on the network</string>
+    <string name="allow_network_note">Off: only apps on this phone can reach the server. On: other devices on the same network can reach port 8080 with the token. Turn on only on a network you trust. If the server is running, changing it restarts the server.</string>
+    <string name="network_restarting">Restarting the server to apply the network setting.</string>
+    <string name="try_again">Try again</string>
+
+    <!-- Busy button -->
+    <string name="busy_copying">Copying…</string>
+
+    <!-- The context size check when the server is switched on -->
+    <string name="context_size_check_backend">Check the context size on the Backend page.</string>
+
+    <!-- Explain cards and brief messages -->
+    <string name="explain_notifications_title">Show a notification while the server runs?</string>
+    <string name="explain_notifications_body">Android shows a notification so the server can keep running after you leave the app.</string>
+    <string name="explain_notifications_allow">Allow notifications</string>
+    <string name="explain_battery_title">Let the server run in the background?</string>
+    <string name="explain_battery_body">Android may stop the server to save battery. Allowing this keeps it running while other apps use it.</string>
+    <string name="explain_battery_allow">Allow background use</string>
+    <string name="service_unreachable">Couldn\'t reach the server service. Try again.</string>
+
+    <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
+    <string name="log_model_restored">Model: %1$s</string>
+    <string name="log_starting">Starting the server…</string>
+    <string name="log_stopping">Stopping the server…</string>
+    <string name="log_copying_model">Copying the model…</string>
+    <string name="log_model_copied">Model copied to %1$s</string>
+    <string name="log_copy_failed">Couldn\'t copy the model: %1$s</string>
+
+    <!-- Context of the running model (the Server lines) -->
+    <string name="context_server_model">Running %1$s. Model maximum in tokens: %2$d</string>
+    <string name="context_server_model_dynamic">Running %1$s. Model maximum in tokens: %2$d; its context can go above it</string>
+    <string name="context_server_model_undeclared">Running %1$s: the model declares no maximum</string>
+    <string name="context_server_lines">%1$s\n%2$s</string>
+    <string name="context_server_size">Context in tokens: %1$d</string>
+    <string name="context_server_size_default">Context: model default</string>
+</resources>

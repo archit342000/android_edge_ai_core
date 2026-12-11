@@ -1,0 +1,67 @@
+<resources>
+    <!-- Strings of the Tests and logs fold on the Server tab (TestsAndLogs). -->
+
+    <!-- The fold's title, its spoken state and the log label -->
+    <string name="section_logs">Logs</string>
+    <string name="fold_diagnostics_title">Diagnostics</string>
+    <string name="fold_diagnostics_summary">Tests and logs</string>
+    <string name="state_expanded">Open</string>
+    <string name="state_collapsed">Shut</string>
+
+    <!-- Test buttons -->
+    <string name="test_inference">Test chat</string>
+    <string name="test_multiturn">Test two turns</string>
+    <string name="test_vision">Test vision</string>
+    <string name="test_audio">Test audio</string>
+    <string name="test_health">Check health</string>
+    <string name="test_load">Check load</string>
+
+    <!-- Busy buttons -->
+    <string name="busy_running">Running…</string>
+    <string name="busy_recording">Recording…</string>
+
+    <!-- Microphone card and brief message -->
+    <string name="explain_microphone_title">Use the microphone for the audio test?</string>
+    <string name="explain_microphone_body">The test records 5 s of sound and sends it to the server on this phone. Nothing leaves the device.</string>
+    <string name="explain_microphone_allow">Allow microphone</string>
+    <string name="microphone_off">The microphone is off for this app. Turn it on in system settings to run the audio test.</string>
+
+    <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
+    <string name="log_mic_denied">Microphone permission denied.</string>
+    <string name="log_mic_missing">The microphone permission is missing.</string>
+    <string name="log_health">Health check: %1$s</string>
+    <string name="log_health_failed">Health check failed: %1$s</string>
+    <string name="log_load">Requests running: %1$d</string>
+    <string name="log_load_failed">Load check failed: %1$s</string>
+    <string name="log_recording">Recording for 5 s…</string>
+    <string name="log_recording_done">Recording finished.</string>
+    <string name="log_recording_failed">Recording failed: %1$s</string>
+    <string name="log_image_unreadable">Couldn\'t read that image. Pick another one.</string>
+    <string name="log_test_started">%1$s: started</string>
+    <string name="log_test_finished">%1$s: finished</string>
+    <string name="log_test_failed">%1$s: failed. %2$s</string>
+    <string name="log_user">You: %1$s</string>
+    <string name="log_assistant">"Model: "</string>
+    <string name="log_error_unreadable">No error details</string>
+
+    <!-- What the diagnostics tests send to the model -->
+    <string name="test_prompt_hello">Hello!</string>
+    <string name="test_prompt_first">Hello! Who are you?</string>
+    <string name="test_prompt_second">What was my first message to you? Quote it.</string>
+    <string name="test_prompt_image">What is in this image?</string>
+    <string name="test_prompt_audio">What is in this audio?</string>
+
+    <!-- Context probe (Diagnostics) -->
+    <string name="probe_hint">Probe size (tokens)</string>
+    <string name="probe_button">Probe context</string>
+    <string name="probe_size_invalid">Enter a whole number above 0.</string>
+    <string name="probe_start_failed">The probe could not be started.</string>
+    <string name="log_probe_loaded">Probe at %1$d: loaded in %2$.1f s on %3$s. Memory %4$d MB (the model added %5$d MB). The model is back as it was.</string>
+    <string name="log_probe_clamped">Probe at %1$d: the model\'s maximum is %2$d, which it used. Loaded in %3$.1f s on %4$s. Memory %5$d MB (the model added %6$d MB). The model is back as it was.</string>
+    <string name="log_probe_failed">Probe at %1$d: did not load. The model is back as it was.</string>
+    <string name="log_probe_timeout">Probe at %1$d: did not finish loading in time. The model is back as it was.</string>
+    <string name="log_probe_not_restored">Probe at %1$d: did not load, and the model could not be put back. Start the server again.</string>
+    <string name="log_probe_busy">Probe refused: a request or a model load is running.</string>
+    <string name="log_probe_no_model">Probe refused: no model is running.</string>
+    <string name="log_probe_killed">Probe at %1$d: the app was stopped while loading. The size may be too large for this phone.</string>
+</resources>

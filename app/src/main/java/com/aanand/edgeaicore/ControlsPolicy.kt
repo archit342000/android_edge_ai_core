@@ -24,7 +24,7 @@ data class ControlsState(
 /** One pressable control: whether it can be pressed, and whether it is showing its busy state. */
 data class ControlState(val enabled: Boolean, val busy: Boolean = false)
 
-/** What every control shows. `MainActivity.render` applies it and nothing else sets these. */
+/** What every control shows. `MainActivity.render` computes it once and hands it to each tab; nothing else sets these. */
 data class Controls(
     val kind: ServerStatus,
     val switchChecked: Boolean,

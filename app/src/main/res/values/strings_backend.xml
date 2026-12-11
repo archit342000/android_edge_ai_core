@@ -1,0 +1,35 @@
+<resources>
+    <!-- Strings of the Backend tab (BackendTab). -->
+
+    <!-- Section labels -->
+    <string name="section_engine">Engine</string>
+    <string name="section_encoders">Encoders</string>
+
+    <!-- Backend page -->
+    <string name="backend_title">Backend</string>
+    <string name="backend_help">The chip that runs the model. Some models only work on one of them.</string>
+    <string name="backend_cpu">CPU</string>
+    <string name="backend_gpu">GPU</string>
+    <string name="backend_npu">NPU</string>
+    <string name="context_size_title">Context size (tokens)</string>
+    <string name="optional">Optional</string>
+    <string name="context_size_hint">4096</string>
+    <string name="context_size_help">Memory for the conversation, input and output together. Leave it empty for the model\'s default (a model with a dynamic context, such as Gemma 4, then runs at 131072 tokens); smaller uses less memory. A model with a fixed context clamps a larger value to its maximum when the server starts; a model with a dynamic context keeps it.</string>
+    <string name="context_size_invalid">Enter a whole number above 0, or leave it empty.</string>
+    <string name="speculative_title">Speculative decoding</string>
+    <string name="speculative_help">Faster replies for models that include a drafter, such as Gemma 4. Adaptive uses it only while it is faster.</string>
+    <string name="speculative_off">Off</string>
+    <string name="speculative_on">On</string>
+    <string name="speculative_adaptive">Adaptive</string>
+    <string name="encoder_vision_title">Vision encoder</string>
+    <string name="encoder_audio_title">Audio encoder</string>
+    <string name="encoder_help">Where the image and sound parts of a model run. Auto follows the backend above; models without them ignore this.</string>
+    <string name="encoder_auto">Auto</string>
+    <string name="settings_saving">Saving</string>
+    <string name="settings_saved">Saved</string>
+    <string name="settings_note">Applies the next time the server starts.</string>
+
+    <!-- The note about the running model's maximum -->
+    <string name="context_note_clamped">The running model (%1$s) allows a context of up to %2$d.</string>
+    <string name="context_note_dynamic">The running model (%1$s) declares a maximum of %2$d; its context can go above it.</string>
+</resources>

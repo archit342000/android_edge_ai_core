@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The body of the Tests and logs fold on the Server page (included from page_server.xml): the tests, trying a context size, the microphone card and the log. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/fold_diagnostics_body"
+    style="@style/Widget.Console.FoldBody"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:visibility="gone">
+
+    <TextView
+        android:id="@+id/tv_tests_reason"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="@dimen/console_space_12"
+        android:textAppearance="@style/TextAppearance.Console.Small"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_test_inference"
+            style="@style/Widget.Console.Button.Outline"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="@dimen/console_space_8"
+            android:enabled="false"
+            android:text="@string/test_inference" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_test_multiturn"
+            style="@style/Widget.Console.Button.Outline"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:enabled="false"
+            android:text="@string/test_multiturn" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/console_space_12"
+        android:clipChildren="false"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_test_vision"
+            style="@style/Widget.Console.Button.Outline"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="@dimen/console_space_8"
+            android:enabled="false"
+            android:text="@string/test_vision" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_test_audio"
+            style="@style/Widget.Console.Button.Outline"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:enabled="false"
+            android:text="@string/test_audio" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/console_space_12"
+        android:clipChildren="false"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_test_health"
+            style="@style/Widget.Console.Button.Outline"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="@dimen/console_space_8"
+            android:enabled="false"
+            android:text="@string/test_health" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_test_load"
+            style="@style/Widget.Console.Button.Outline"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:enabled="false"
+            android:text="@string/test_load" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/console_space_12"
+        android:clipChildren="false"
+        android:orientation="horizontal">
+
+        <EditText
+            android:id="@+id/et_probe_context"
+            style="@style/Widget.Console.TextBox"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="@dimen/console_space_8"
+            android:hint="@string/probe_hint"
+            android:importantForAutofill="no"
+            android:imeOptions="actionDone"
+            android:inputType="number"
+            android:maxLength="7" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_probe_context"
+            style="@style/Widget.Console.Button.Outline"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:enabled="false"
+            android:text="@string/probe_button" />
+    </LinearLayout>
+
+    <include
+        android:id="@+id/card_explain_mic"
+        layout="@layout/view_explain_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/console_space_16"
+        android:visibility="gone" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/console_space_24"
+        android:text="@string/section_logs"
+        android:textAppearance="@style/TextAppearance.Console.Label" />
+
+    <!-- The box clips the scrolled log to its rectangle (the body above lets focus rings spill, which would let the log spill too); the log's own padding keeps it off the rounded corners. -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/code_box_height"
+        android:layout_marginTop="@dimen/console_space_8"
+        android:background="@drawable/code_box">
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/scroll_logs"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fadeScrollbars="false"
+            android:scrollbars="vertical">
+
+            <TextView
+                android:id="@+id/tv_logs"
+                style="@style/Widget.Console.CodeBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@null"
+                android:textIsSelectable="true"
+                tools:text="Status update" />
+        </androidx.core.widget.NestedScrollView>
+    </FrameLayout>
+</LinearLayout>

@@ -24,8 +24,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 
 /**
- * The Console at Rest pieces `MainActivity` shows from code: the brief message, the confirming sheet, the explain card, the
- * busy spinner on buttons and the working movements (pulsing status light, working dots). With the system's animations
+ * The Console at Rest pieces `MainActivity` and its tabs show from code: the brief message, the confirming sheet, the
+ * explain card, the busy spinner on buttons and the working movements (pulsing status light, working dots). With the system's animations
  * off, looping movements draw their first frame and stay still. Main thread only.
  */
 class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) {
