@@ -18,7 +18,7 @@ compatibility, a bare token. Missing or unknown tokens get `401` with code `inva
 | Method and path | Success | Errors |
 |-----------------|---------|--------|
 | `POST /v1/chat/completions` | `200` JSON `ChatCompletionResponse`, or an SSE stream when `stream: true` | `400`, `401`, `500`, `503`, `504` |
-| `GET /v1/models` | `200 {"object": "list", "data": [<model>]}`, `data` empty with no model loaded (see Models) | `401` |
+| `GET /v1/models` | `200 {"object": "list", "data": [<model>]}`, `data` empty while a model loads (see Models) | `401` |
 | `GET /v1/health` | `200 {"status": "ok", "backend": "<CPU|GPU|NPU>"}` | `401`, `503` `model_not_loaded` |
 | `GET /v1/load` | `200 {"load": N}` (active chat requests) | `401`, `503` |
 | `GET /health` | same as `/v1/health` | same |
@@ -114,7 +114,7 @@ The context size set in the app is clamped to the model's maximum when the model
 | `dynamic_context` | true when the maximum is not a hard limit (`context_length` may exceed it) |
 | `capabilities` | `vision` and `audio`: a usable encoder exists, so image or audio input is accepted (not the file's metadata); `tools` and `thinking`: the model's metadata, informational (Gemma 4 reports tools false yet supports them) |
 
-With no model loaded, also while a model reloads, the answer is `200` with `"data": []`, so a client can tell it from a server error. Not yet observed on a device: that a model loaded with no context size runs at its declared maximum.
+While a model loads or reloads, the answer is `200` with `"data": []`, so a client can tell it from a server error; with no model to load the server is not running (see Errors). Not yet observed on a device: that a model loaded with no context size runs at its declared maximum.
 
 ## Errors
 
@@ -123,8 +123,14 @@ With no model loaded, also while a model reloads, the answer is `200` with `"dat
 | `400` | body cannot be read (malformed JSON, wrong types, missing `messages` or `role`, empty body, wrong content type): fixed message `Invalid request body`, never the input or an exception text; a field is out of range (see Chat request), an `image_url` part for a model without a vision encoder or an `audio_url` part for a model without an audio encoder (`Model does not support image input` / `... audio input`), the request has no non-system message (only `system`/`developer` messages, or an empty `messages` array), or any other exception before or during a non-streaming generation: `Model not loaded` when no model is loaded, otherwise the fixed `Bad request` (never the exception text) |
 | `401` | missing or invalid token |
 | `500` | the engine reported an error (fixed message `Inference failed`, never the exception text), returned no text (`Empty response from model`, non-streaming), or its token usage could not be read (`Token usage unavailable`) |
-| `503` | model not loaded (`/health`, `/v1/health`, `/v1/load`); or `Server busy` on chat (more than 4 requests held at once, refused at once, or a request waited more than 120 s for the engine), with `Retry-After: 5`; on a stream only the refused-at-once case is a real 503, a queue-wait timeout arrives as a `server_busy` error event without `[DONE]` (the 200 had already started) |
+| `503` | model not loaded (`/health`, `/v1/health`, `/v1/load`) while a model loads, copies or reloads (see below); or `Server busy` on chat (more than 4 requests held at once, refused at once, or a request waited more than 120 s for the engine), with `Retry-After: 5`; on a stream only the refused-at-once case is a real 503, a queue-wait timeout arrives as a `server_busy` error event without `[DONE]` (the 200 had already started) |
 | `504` | `Generation timed out`: one generation ran for 10 minutes and was stopped (on a stream: an error event without `[DONE]`) |
+
+A 503 `model_not_loaded` comes only from a running server while a model loads, copies or reloads (trying a context size reloads it): the app is starting the server, or putting a model back. A server with no model to load is not running: the app publishes Off ("No model yet") and nothing listens on port 8080, on any interface, whatever the network setting; the same after a start that failed with no model left (Couldn't start). What a client sees:
+
+- **Running, model loading:** `/health`, `/v1/health` and `/v1/load` answer `503 model_not_loaded`, `/v1/models` answers `200` with `"data": []`, chat answers `400 Model not loaded`. Retry shortly. The Android chatbot says "The engine has no model loaded. Load one in the engine, then try again."
+- **Not running (no model, off, or a start that failed with no model left):** the connection is refused. The Android chatbot says "The engine could not be reached. Check that it is running, then try again."
+- **Port 8080 taken by another app (Couldn't start, "Couldn't open port 8080"):** nothing of Edge AI Core listens, even when its model stays loaded; a client reaches whatever holds the port, or is refused once that app lets it go.
 
 Every error body, and every SSE error event, is OpenAI's nested shape (`ErrorResponse`):
 
@@ -141,10 +147,10 @@ Every error body, and every SSE error event, is OpenAI's nested shape (`ErrorRes
 | field out of range, tool or format input | 400 | `invalid_request_error` | `invalid_request` | the fixed validator text |
 | no non-system message | 400 | `invalid_request_error` | `invalid_request` | messages must include a non-system message |
 | image or audio part, no encoder | 400 | `invalid_request_error` | `unsupported_input` | Model does not support image input / audio input |
-| chat with no model loaded | 400 | `server_error` | `model_not_loaded` | Model not loaded |
+| chat while a model loads | 400 | `server_error` | `model_not_loaded` | Model not loaded |
 | any other failure before generation | 400 | `invalid_request_error` | `bad_request` | Bad request |
 | busy | 503 | `server_error` | `server_busy` | Server busy |
-| health or load with no model | 503 | `server_error` | `model_not_loaded` | Model not loaded |
+| health or load while a model loads | 503 | `server_error` | `model_not_loaded` | Model not loaded |
 | generation timed out | 504 | `server_error` | `generation_timeout` | Generation timed out |
 | engine failure | 500 | `server_error` | `inference_failed` | Inference failed |
 | usage unavailable | 500 | `server_error` | `usage_unavailable` | Token usage unavailable |

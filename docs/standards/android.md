@@ -5,14 +5,14 @@
 | Component | Rules |
 |-----------|-------|
 | `MainActivity` and its tabs | UI only. `ServerTab` starts and stops `InferenceService` through intents; `TestsAndLogs` talks to the server over HTTP. No inference or token logic beyond calling `TokenManager`. |
-| `InferenceService` | Foreground service of type `dataSync` (manifest and `startForeground`). Owns the engine, server, tokens and conversations. Returns `START_STICKY`, except the stop, the crash-loop and probe-killed restarts and a failed bind with no model in use, which return `START_NOT_STICKY` (`onStartCommand` is the source of truth). |
+| `InferenceService` | Foreground service of type `dataSync` (manifest and `startForeground`). Owns the engine, server, tokens and conversations. Returns `START_STICKY`, except the stop and a start with no model to load, a crash loop or a killed probe, which return `START_NOT_STICKY` and stop before anything listens; when a failed start stops the service is in `docs/architecture.md` (Ownership and lifecycle) (`onStartCommand` is the source of truth). |
 
 - Extras and actions are the constants in `InferenceService.companion` (`EXTRA_MODEL_PATH`, `EXTRA_BACKEND`, `ACTION_STOP`, `ACTION_SET_NETWORK`, `ACTION_STATUS_UPDATE`, `EXTRA_STATUS`, `ACTION_PROBE_CONTEXT`, `ACTION_PROBE_UPDATE`). Add new ones there.
-- The service reports status to `ServerStatusStore`, the one owner of the server status (`sendStatusBroadcast`), and then tells the activity by an app-private broadcast (`broadcastStatus` with `setPackage`); the activity reads the kind and detail from the store, never from the broadcast text. `MainActivity` registers its receiver `RECEIVER_NOT_EXPORTED` in `onResume` and unregisters it in `onPause`; follow that pairing.
+- The service reports status to `ServerStatusStore`, the one owner of the server status (`sendStatusBroadcast`), and then tells the activity by an app-private broadcast (`broadcastStatus` with `setPackage`); the activity reads the reason (and from it the kind) and the detail from the store, never from the broadcast text, and decides on the reason, never on the words. `MainActivity` registers its receiver `RECEIVER_NOT_EXPORTED` in `onResume` and unregisters it in `onPause`; follow that pairing.
 
 ## Lifecycle
 
-- The service must survive sticky restarts: anything needed to resume goes in `inference_service_prefs` before the work starts.
+- The service must survive sticky restarts: anything needed to resume goes in `inference_service_prefs` before the work starts. A sticky restart with no saved model has nothing to resume: it publishes Off (no model) and stops.
 - Keep the crash-loop guard: set `crashed_during_init` before loading a native model, clear it after success or a handled failure.
 - Release native resources (`AiEngineManager.close`, `ConversationManager.shutdown`, `OpenAIServer.stop`) in `onDestroy`.
 - Start the service with `startForegroundService` on API 26+ and call `startForeground` promptly in `onStartCommand`.
