@@ -45,6 +45,7 @@ All sources are in `app/src/main/java/com/aanand/edgeaicore/`.
 | `TokenBackupStore` | Plain Kotlin owner of the automatic backup file: seals the token JSON through a `BackupCipher` (version byte, IV, AES-GCM ciphertext), writes atomically, never writes plaintext, migrates a legacy plaintext file. |
 | `BackupCipher` | The cipher seam; `KeystoreBackupCipher` is the production AES-256-GCM implementation with an AndroidKeyStore key. |
 | `NetworkSetting` | The "Allow other devices on the network" value in its own prefs file `edge_ai_core_network`; the activity writes it, the service reads it (never an intent extra). |
+| `ServingNotification` | Plain Kotlin: the serving notification's line for the network setting, and the action its press sends (`MainActivity.ACTION_SHOW_SERVER`, handled in `MainActivity.onNewIntent`, which shows the Server tab). |
 | `ServerBindPolicy` | Pure choice between starting, restarting or leaving the listener when the setting and the running bind differ; `InferenceService.bindServer` applies it and `ACTION_SET_NETWORK` triggers a rebind without reloading the model. |
 | `ConversationManager` | In-memory conversations with TTL and a cleanup task, persisted as files under `filesDir/conversations`. |
 
@@ -76,7 +77,7 @@ request builds a new conversation from `messages[:-1]`. A conversation that fail
 - `InferenceService.onCreate` builds `TokenManager`, `ConversationManager` and `OpenAIServer`.
   `onStartCommand` goes foreground, binds the server per `NetworkSetting` (`bindServer`, after the crash-loop check), loads the model and returns `START_STICKY`.
   On a sticky restart it restores the model path from `inference_service_prefs`, and refuses to start if `crashed_during_init` is set (the flag spans the model load and the readiness check, including a GPU to CPU fallback). A pending-probe marker (`probe_pending_tokens`, set with the flag around a probe's load) is checked first: a process that ended during a probe restarts into the "probe killed" ERROR status, not a reload. A model rejected as unsupported clears the saved path only when no model was running; otherwise the running model's settings are kept (pitfall 21).
-  `ACTION_SET_NETWORK` (no extras) only rebinds the HTTP server to the stored setting; the model and notification stay.
+  `ACTION_SET_NETWORK` (no extras) only rebinds the HTTP server to the stored setting; the model and notification stay, and the notification's line follows the setting. Pressing the notification opens `MainActivity` on the Server tab.
 - `InferenceService` alone owns `ConversationManager` (create, `deleteAllConversations`, `shutdown`).
 - `onDestroy` cancels coroutines, shuts down conversations, stops the server (which cancels running generations) and then closes the engine under the inference lock (`AiEngineManager.closeWhenIdle`, waits at most 2 s). Tokens survive restarts.
 
