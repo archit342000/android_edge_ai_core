@@ -31,10 +31,12 @@
 - The UI follows the Console at Rest design system (the `console-at-rest` repo: rule book, `tokens.json`, reference page). Shared values come
   from its `views` library (`@color/console_*`, `@dimen/console_space_*`, `console_radius_*`, `console_text_*`, `@integer/console_time_*`;
   built from the design checkout, `docs/standards/dependencies.md`). Never define a library name again in the app. Shared values the library
-  lacks (type weights, tracking and line heights, breakpoints, `measure`, `rail`, `side_panel`, glass, the sphere's numbers) live once in
+  lacks (type weights, tracking and line heights, breakpoints, `measure`, `rail`, `side_panel`, glass) live once in
   `type.xml` or `pieces.xml`, each naming its `tokens.json` key; a piece's own numbers live in `pieces.xml` with the reference selector they
   come from. `ConsoleTokensTest` checks all of them against `ConsoleTokens`. Kotlin reads library values through `dev.architanand.console.views.R`
-  (imported as `ConsoleR`; R classes are not transitive). No raw colour, size, corner, shadow or duration anywhere else.
+  (imported as `ConsoleR`; R classes are not transitive). The sphere's numbers come from the design libraries in Kotlin (the `sphere`
+  library's classes, such as `SphereRules`, `SphereValues`, `SphereLayout`, `SphereStrength`, `SphereYield`, `SphereRest`, and
+  `ConsoleTokens.Sphere` for the open-until-scroll threshold), never from app resources. No raw colour, size, corner, shadow or duration anywhere else.
 - Three width frames share three page layouts: `layout/` (bottom bar), `layout-w600dp/` (rail), `layout-w1024dp/` (navigation panel).
 - Control state is decided by `ControlsPolicy` and applied only from `MainActivity.render()`, which computes it once and hands each tab class (`ServerTab`, `TestsAndLogs`, `BackendTab`, `TokensTab`) its part; the server status is read from `ServerStatusStore`.
 - Tabs are pages whose `visibility` is toggled in `MainActivity`; each has its own class binding its views (the Tests and logs fold body is its own layout, `fold_diagnostics_body.xml`); follow that pattern for a new page.
