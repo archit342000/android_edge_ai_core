@@ -20,7 +20,7 @@
 - A git worktree that is not next to a checkout reaches it with a `console-at-rest` symlink beside the worktree, or with
   `-PconsoleAtRest.dir=<absolute path>` on the command line.
 - To take a newer design release: update the checkout, change `consoleAtRest.commit` and the `1.7.3` versions in `app/build.gradle.kts`,
-  then run `./gradlew testDebugUnitTest lintDebug` (`ConsoleTokensTest` compares the values with `ConsoleTokens`).
+  then run `./gradlew testDebugUnitTest lintDebug` (`ConsoleTokensTest` compares the values that have a `tokens.json` key with `ConsoleTokens`).
 
 ## Rules
 

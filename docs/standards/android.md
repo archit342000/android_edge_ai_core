@@ -33,8 +33,10 @@
   built from the design checkout, `docs/standards/dependencies.md`). Never define a library name again in the app. Shared values the library
   lacks (type weights, tracking and line heights, breakpoints, `measure`, `rail`, `side_panel`, glass, the sphere's numbers) live once in
   `type.xml` or `pieces.xml`, each naming its `tokens.json` key; a piece's own numbers live in `pieces.xml` with the reference selector they
-  come from. `ConsoleTokensTest` checks all of them against `ConsoleTokens`. Kotlin reads library values through `dev.architanand.console.views.R`
-  (imported as `ConsoleR`; R classes are not transitive). No raw colour, size, corner, shadow or duration anywhere else.
+  come from. `ConsoleTokensTest` checks every value with a `tokens.json` key against `ConsoleTokens`, and a piece number with none against the source it names. Kotlin reads library values through `dev.architanand.console.views.R`
+  (imported as `ConsoleR`; R classes are not transitive). No raw colour, size, corner, shadow or duration anywhere else; the one exception is `@android:color/white` as the fill of a drawable that only gives a shape to a tint (`thumbTint`, `trackTint`, a compound drawable tint, a vector's `android:tint`), which shows none of its own colour.
+- A switched-off control is the solid off look, the well with muted words, set in the first item of its `res/color` selector; nothing is dimmed with alpha (rule book 7.1, 3.3 rule 7; `OffLookTest`). A busy button keeps its resting look (`ConsoleUi.setBusy`, called after `isEnabled`).
+- Pieces shown from code go through `ConsoleUi`: a notice only through `showNotice` / `hideNotice` with its `NoticeKind`, a brief message through `brief` with its `BriefKind`, the confirming sheet through `confirm`, an explain card through `bindExplainCard`.
 - Three width frames share three page layouts: `layout/` (bottom bar), `layout-w600dp/` (rail), `layout-w1024dp/` (navigation panel).
 - Control state is decided by `ControlsPolicy` and applied only from `MainActivity.render()`, which computes it once and hands each tab class (`ServerTab`, `TestsAndLogs`, `BackendTab`, `TokensTab`) its part; the server status is read from `ServerStatusStore`.
 - Tabs are pages whose `visibility` is toggled in `MainActivity`; each has its own class binding its views (the Tests and logs fold body is its own layout, `fold_diagnostics_body.xml`); follow that pattern for a new page.
