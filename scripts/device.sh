@@ -103,10 +103,19 @@ cmd_start() {
 cmd_stop_service() { adb shell am start-foreground-service -n "$PKG/.InferenceService" -a STOP >/dev/null; echo "service stopped"; }
 
 cmd_token() {
+  # The UI dumps on the Tokens tab (tap_id's and the screen read below) hold the token in shared storage: remove
+  # /sdcard/ui.xml however the script ends, including Ctrl-C.
+  trap 'adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM
   adb shell am start -n "$PKG/.MainActivity" >/dev/null; sleep 2
   tap_id nav_tokens; sleep 1; tap_id btn_generate_token; sleep 1
-  adb shell run-as "$PKG" cat shared_prefs/edge_ai_core_tokens_v2.xml |
-    grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n 1 > "$STATE_DIR/token"
+  local uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+  # Debug build: read the saved token. Release build (no run-as): read the new token from the screen. The Tokens tab
+  # shows it whole today; once it shows the token in a secret box, this path must press the eye first.
+  # The screen dump holds the token in shared storage, so it is removed before the dump and after reading.
+  { adb shell run-as "$PKG" cat shared_prefs/edge_ai_core_tokens_v2.xml 2>/dev/null ||
+    { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb shell cat /sdcard/ui.xml; }; } |
+    grep -oE "$uuid" | head -n 1 > "$STATE_DIR/token" || true
+  adb shell rm -f /sdcard/ui.xml
   chmod 600 "$STATE_DIR/token"; [ -s "$STATE_DIR/token" ] || die "no token found after Generate"
   echo "token saved to $STATE_DIR/token (not printed)"
 }

@@ -40,7 +40,7 @@ boot about 30 s, build and install a few seconds, model copy about 70 s for 3.6 
 | Install | `install` | `adb install -r`, grants runtime permissions and whitelists the app from battery optimisation, so the Server page shows no explain card |
 | Model | `model [FILE]` | `adb push` to `/data/local/tmp`, then `run-as` copies it into the app's `files/` (debug builds only), and seeds `litertlm_prefs` `model_path` so the UI flow needs no file picker |
 | Start | `start [CPU\|GPU\|NPU]` | `am start-foreground-service` with `MODEL_PATH` and `BACKEND` extras (and `SPECULATIVE_DECODING` from `SPEC`, if set); waits for `Model loaded successfully (<backend in use>)` in logcat; `Ping failed` lines are retries, not errors |
-| Token | `token` | Taps Generate token in the Tokens tab, reads the token with `run-as` into `~/.cache/edgeaicore-device/token` (mode 600). Never print it. |
+| Token | `token` | Taps Generate token in the Tokens tab, reads the token with `run-as` (a release build: from the screen) into `~/.cache/edgeaicore-device/token` (mode 600). Never print it. |
 | Forward | `forward` | `adb forward tcp:18080 tcp:8080`; the API is then `http://127.0.0.1:18080` |
 | Stop | `stop-service` | Sends `ACTION_STOP` |
 
@@ -108,7 +108,9 @@ Context probe (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug build;
 ## Using a phone
 
 Connect over USB, or pair with `adb pair` for wireless debugging, find the serial with `adb devices`, then run the same commands with `SERIAL=<serial>`
-(skip `boot` and `down`). `model` and `token` use `run-as`, so they need the debug build. A debug build cannot update a release install (different signing keys);
+(skip `boot` and `down`). `model` uses `run-as`, so it needs the debug build, and `start` points at the copy in `files/`. On a release build (a test-only path; delete the file afterwards),
+`adb push` the model to `/data/local/tmp`, `adb shell chmod 644` it, and start the service with that path:
+`adb shell am start-foreground-service -n com.aanand.edgeaicore/.InferenceService --es MODEL_PATH /data/local/tmp/<file> --es BACKEND CPU`. A debug build cannot update a release install (different signing keys);
 uninstall the release first, which deletes its tokens and models.
 
 ## Installable APKs
@@ -116,7 +118,7 @@ uninstall the release first, which deletes its tokens and models.
 | APK | Command | Output | Installs over the release app? |
 |-----|---------|--------|-------------------------------|
 | Debug | `./gradlew assembleDebug` | `app/build/outputs/apk/debug/app-debug.apk` | no (debug key) |
-| Release | see `docs/release.md` (Android Studio or CLI signing) | `app/release/` or `app/build/outputs/apk/release/` | yes, if signed with the release key |
+| Release | `./gradlew assembleRelease`, signed once the machine is set up (`docs/release.md`) | `app/release/` or `app/build/outputs/apk/release/` | yes, if signed with the release key |
 
 Install with `adb install -r <apk>` (USB or wireless debugging), or copy the APK to the phone and open it.
 
