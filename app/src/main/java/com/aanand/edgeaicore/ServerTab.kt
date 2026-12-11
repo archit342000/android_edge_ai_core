@@ -72,7 +72,11 @@ class ServerTab(
 
     init {
         noticeError.findViewById<ImageView>(R.id.iv_notice_light).setImageLevel(ServerStatus.ERROR.ordinal)
-        activity.findViewById<TextView>(R.id.tv_server_address).text = MainActivity.SERVER_ADDRESS
+        val tvServerAddress = activity.findViewById<TextView>(R.id.tv_server_address)
+        tvServerAddress.text = MainActivity.SERVER_ADDRESS
+        // The top block stands bare on the open sphere (rule book 3.3): its dots give way to each line and to the light.
+        DotSphereView.markBare(DotSphereView.Bare.WORDS, tvStatusWord, activity.findViewById(R.id.tv_headline), tvServerAddress)
+        DotSphereView.markBare(DotSphereView.Bare.SHAPE, ivStatusLight, workingDots)
     }
 
     /**

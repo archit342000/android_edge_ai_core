@@ -2,51 +2,59 @@ package com.aanand.edgeaicore
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.content.res.Resources
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.os.SystemClock
 import android.util.AttributeSet
+import android.util.Log
 import android.view.Choreographer
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.withScale
-import java.util.Random
+import dev.architanand.console.sphere.SphereKinds
+import dev.architanand.console.sphere.SphereLines
+import dev.architanand.console.sphere.SphereMaths
+import dev.architanand.console.sphere.SphereYield
 import dev.architanand.console.views.R as ConsoleR
 
 /**
- * The background of every screen: the dot sphere (rule book Part 3) and, at night, the still stars. Draws what
- * [DotSphereModel] projects, at open or reading strength, and hands the same dots to the [SphereFrostView]s that frost the
- * floating pieces. The frame loop runs only between [start] and [stop] (the activity's resume and pause); when the system
- * turns animations off it draws one still frame.
+ * The background of every screen: the dot sphere (rule book Part 3) and, at night, the still stars, drawn with the Console
+ * at Rest `sphere` library through a [DotSphereEngine]. Dots give way under every view marked bare with [markBare] (rule 3.3):
+ * one box per line of words and one per shape, measured again before every draw. Left alone it comes to rest and asks for no
+ * more frames until something wakes it (rule 3.1). It hands the same dots to the [SphereFrostView]s that frost the floating
+ * pieces. The frame loop runs only between [start] and [stop] (the activity's resume and pause); when the system turns
+ * animations off it draws one still frame.
  */
 class DotSphereView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs),
     Choreographer.FrameCallback {
 
+    /** What a bare view reports to the sphere: each line of its words, or its own bounds as one shape. */
+    enum class Bare { WORDS, SHAPE }
+
     private val density = resources.displayMetrics.density
-    private val model = DotSphereModel(specFrom(resources), SEED)
+    private val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private val engine = DotSphereEngine()
     private val palette = DOT_COLOURS.map { ContextCompat.getColor(context, it) }.toIntArray()
     private val starColour = ContextCompat.getColor(context, ConsoleR.color.console_fg)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val frosts = mutableListOf<SphereFrostView>()
-    private val showStars = resources.getBoolean(R.bool.sphere_stars)
-    private val strengthOpen = ResourcesCompat.getFloat(resources, R.dimen.sphere_strength_open)
-    private val strengthRead = ResourcesCompat.getFloat(resources, R.dimen.sphere_strength_read)
-    private val phoneFactor = ResourcesCompat.getFloat(resources, R.dimen.sphere_phone_factor)
-    private val starReadingDim = ResourcesCompat.getFloat(resources, R.dimen.sphere_star_reading_dim)
-    private val tabletMinWidth = resources.getInteger(R.integer.breakpoint_tablet)
     private val generatingIntervalMs = resources.getInteger(R.integer.sphere_frame_interval_ms)
     private val activeIntervalMs = resources.getInteger(R.integer.sphere_frame_interval_active_ms)
     private val activeAfterTouchMs = resources.getInteger(R.integer.sphere_active_after_touch_ms)
     private var lastTouchMs = 0L
+    private var lastDrawnNanos = 0L
 
     private val location = IntArray(2)
-    private var dots: List<ProjectedDot> = emptyList()
-    private var stars = FloatArray(0)
-    private var running = false
     /** Between start() and stop(): the activity is showing, so the sphere moves whenever the system allows it. */
     private var wanted = false
+    /** A frame callback is waiting: every request for a frame goes through [postFrame], so there is never a second one. */
+    private var framePosted = false
+    private var resting = false
     private val motionCheckMs = resources.getInteger(R.integer.motion_setting_check_ms).toLong()
     /** While still because animations are off, looks again now and then: they can be turned back on while showing. */
     private val motionCheck = object : Runnable {
@@ -55,33 +63,30 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (ValueAnimator.areAnimatorsEnabled()) start() else postDelayed(this, motionCheckMs)
         }
     }
-    private var lastFrameNanos = 0L
-    private var open = true
-    private var strength = strengthOpen
-    private var strengthAnimator: ValueAnimator? = null
 
-    /** The sphere's current strength (0..1), including the phone factor. */
-    val currentStrength: Float get() = strength * if (isPhone()) phoneFactor else 1f
+    // The bare views of the window (rescanned on each layout) and the boxes they report (measured before each draw).
+    private var bareViews: List<View> = emptyList()
+    private var boxes: List<SphereYield.Box> = emptyList()
+    private val visible = Rect()
+    private val bareLines = ArrayList<SphereLines.Line>()
+    private val scanBare = ViewTreeObserver.OnGlobalLayoutListener { bareViews = collectBare(rootView) }
+    private val measureBare = ViewTreeObserver.OnPreDrawListener {
+        measureBoxes()
+        true
+    }
+
+    private val still: Boolean get() = !engine.motionEnabled
+
+    /** The sphere's current strength (0..1): the library's open or reading strength for the mode, with the phone factor. */
+    val currentStrength: Float get() = engine.strength(still)
 
     /** Open screens show the sphere at full strength; reading screens dim it (rule book 3.2). */
     fun setOpen(isOpen: Boolean) {
-        if (open == isOpen) return
-        open = isOpen
-        val target = if (isOpen) strengthOpen else strengthRead
-        strengthAnimator?.cancel()
-        if (!ValueAnimator.areAnimatorsEnabled()) {
-            strength = target
-            invalidateAll()
-            return
-        }
-        val animator = ValueAnimator.ofFloat(strength, target)
-        animator.duration = resources.getInteger(R.integer.sphere_strength_change_ms).toLong()
-        animator.addUpdateListener {
-            strength = it.animatedValue as Float
-            if (!running) invalidateAll()
-        }
-        strengthAnimator = animator
-        animator.start()
+        val kind = if (isOpen) SphereKinds.Kind.OPEN else SphereKinds.Kind.READING
+        if (engine.kind == kind) return
+        engine.kind = kind
+        wake()
+        if (!framePosted) invalidateAll()
     }
 
     /**
@@ -91,45 +96,64 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
     fun start() {
         wanted = true
         removeCallbacks(motionCheck)
-        model.motionEnabled = ValueAnimator.areAnimatorsEnabled()
-        Choreographer.getInstance().removeFrameCallback(this)
-        if (!model.motionEnabled) {
-            running = false
-            strengthAnimator?.end()
-            dots = model.project()
+        engine.motionEnabled = ValueAnimator.areAnimatorsEnabled()
+        if (!engine.motionEnabled) {
+            cancelFrame()
+            engine.stop()
+            engine.project()
             invalidateAll()
             postDelayed(motionCheck, motionCheckMs)
             return
         }
-        running = true
-        lastFrameNanos = 0L
-        Choreographer.getInstance().postFrameCallback(this)
+        engine.start()
+        resting = false
+        postFrame()
     }
 
     /** Stops the frame loop. Call from `onPause`. */
     fun stop() {
         wanted = false
         removeCallbacks(motionCheck)
-        running = false
-        Choreographer.getInstance().removeFrameCallback(this)
+        cancelFrame()
+        engine.stop()
+    }
+
+    /** Something happened (a touch, a change of tab, a commit, work starting): a resting sphere moves again. */
+    fun wake() {
+        engine.wake()
+        if (!wanted || !engine.motionEnabled) return
+        if (resting) {
+            resting = false
+            Log.d(TAG, "Sphere woke")
+        }
+        postFrame()
     }
 
     /** A ripple through the sphere for a commit (server switched on, token generated). */
-    fun ripple() = model.ripple(ResourcesCompat.getFloat(resources, R.dimen.sphere_ripple_commit))
-
-    /** Pulses while the app works (a model loading, a test running). */
-    fun setWorking(working: Boolean) = model.setWorking(working)
-
-    /** The touch ended: the smoother frame rate runs on while the sphere settles where it was touched. */
-    fun touchEnded() {
-        lastTouchMs = SystemClock.uptimeMillis()
+    fun ripple() {
+        engine.ripple()
+        wake()
     }
 
-    /** Leans toward a touch at window coordinates ([x], [y]) in pixels. Ripples are kept for commits (rule book 3.1). */
+    /** Pulses while the app works (a model loading, a test running); work keeps it from resting. */
+    fun setWorking(working: Boolean) {
+        val started = working && !engine.working
+        engine.working = working
+        if (started) wake()
+    }
+
+    /** The touch ended: the smoother frame rate runs on while the sphere settles, and the finger no longer keeps it moving. */
+    fun touchEnded() {
+        lastTouchMs = SystemClock.uptimeMillis()
+        engine.release()
+    }
+
+    /** Leans toward a finger at window coordinates ([x], [y]) in pixels. Ripples are kept for commits. */
     fun leanToward(x: Float, y: Float) {
         getLocationInWindow(location)
-        model.leanToward((x - location[0]) / density, (y - location[1]) / density)
+        engine.pointer((x - location[0]) / density, (y - location[1]) / density)
         lastTouchMs = SystemClock.uptimeMillis()
+        wake()
     }
 
     internal fun addFrost(frost: SphereFrostView) {
@@ -141,7 +165,8 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     override fun doFrame(frameTimeNanos: Long) {
-        if (!running) return
+        framePosted = false
+        if (!wanted) return
         // Animations can be turned off while the activity stays showing (quick settings): draw the still frame and stop.
         if (!ValueAnimator.areAnimatorsEnabled()) {
             start()
@@ -149,78 +174,146 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
         // Every frame, as in the script, except while a reply is generated: then the model gets the CPU and the sphere
         // draws slowly, with a smoother rate for a moment after a touch or while a ripple runs.
-        val touched = model.rippleLevel > 0f || SystemClock.uptimeMillis() - lastTouchMs < activeAfterTouchMs
+        val touched = engine.maths.rippleStrength > 0.0 || SystemClock.uptimeMillis() - lastTouchMs < activeAfterTouchMs
         val interval = GenerationTracker.sphereFrameIntervalMs(GenerationTracker.active, touched, generatingIntervalMs, activeIntervalMs)
-        if (interval > 0 && lastFrameNanos != 0L && (frameTimeNanos - lastFrameNanos) / NANOS_PER_MS < interval) {
-            Choreographer.getInstance().postFrameCallback(this)
+        if (interval > 0 && lastDrawnNanos != 0L && (frameTimeNanos - lastDrawnNanos) / NANOS_PER_MS < interval) {
+            postFrame()
             return
         }
-        val dtMs = if (lastFrameNanos == 0L) 0f else (frameTimeNanos - lastFrameNanos) / NANOS_PER_MS
-        lastFrameNanos = frameTimeNanos
-        model.advance(dtMs)
-        dots = model.project()
+        // No size yet: nothing to move; onSizeChanged starts the loop again once there is one.
+        if (engine.layout.isEmpty) {
+            resting = true
+            return
+        }
+        lastDrawnNanos = frameTimeNanos
+        engine.frame(frameTimeNanos)
         invalidateAll()
-        Choreographer.getInstance().postFrameCallback(this)
+        if (engine.asleep) {
+            resting = true
+            Log.d(TAG, "Sphere at rest")
+        } else {
+            postFrame()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        viewTreeObserver.addOnGlobalLayoutListener(scanBare)
+        viewTreeObserver.addOnPreDrawListener(measureBare)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        model.layout(w / density, h / density)
-        dots = model.project()
-        if (showStars) placeStars(w / density, h / density)
+        engine.configure(w / density, h / density, dark)
+        engine.project()
+        wake()
     }
 
     override fun onDetachedFromWindow() {
         stop()
-        strengthAnimator?.cancel()
+        viewTreeObserver.removeOnGlobalLayoutListener(scanBare)
+        viewTreeObserver.removeOnPreDrawListener(measureBare)
         super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.withScale(density, density) {
-            if (showStars) drawStars(this)
+            drawStars(this)
             drawDots(this, currentStrength)
         }
     }
 
-    /** Draws the current dots at [alphaScale] onto [canvas], whose units are dp relative to this view. */
+    /**
+     * Draws the current dots at [alphaScale] onto [canvas], whose units are dp relative to this view. Each dot gives way
+     * under the bare boxes (rule book 3.3): it shrinks and fades near one and is not drawn inside it.
+     */
     internal fun drawDots(canvas: Canvas, alphaScale: Float) {
-        for (d in dots) {
-            paint.color = palette[d.colour]
-            paint.alpha = (d.alpha * alphaScale * FULL_ALPHA).toInt().coerceIn(0, FULL_ALPHA)
-            canvas.drawCircle(d.x, d.y, d.radius, paint)
+        if (alphaScale <= 0f) return
+        val maths = engine.maths
+        for (k in 0 until maths.count) {
+            val i = maths.order[k]
+            if (maths.alpha[i] == SphereMaths.SKIPPED_ALPHA) continue
+            val show = if (boxes.isEmpty()) 1f else SphereYield.at(boxes, maths.x[i], maths.y[i])
+            if (show < SphereYield.hideBelow) continue
+            paint.color = palette[maths.colour[i]]
+            paint.alpha = (maths.alpha[i] * alphaScale * show * FULL_ALPHA).toInt().coerceIn(0, FULL_ALPHA)
+            canvas.drawCircle(maths.x[i], maths.y[i], SphereYield.size(maths.size[i], show), paint)
         }
     }
 
     private fun drawStars(canvas: Canvas) {
-        val dim = if (open) 1f else starReadingDim
+        val layer = engine.starsAlpha(still)
+        if (layer <= 0f) return
+        val stars = engine.stars
         paint.color = starColour
-        for (i in stars.indices step STAR_FIELDS) {
-            paint.alpha = (stars[i + 3] * dim * FULL_ALPHA).toInt()
-            canvas.drawCircle(stars[i], stars[i + 1], stars[i + 2], paint)
+        for (i in 0 until stars.count) {
+            paint.alpha = (stars.alpha[i] * layer * FULL_ALPHA).toInt().coerceIn(0, FULL_ALPHA)
+            canvas.drawCircle(stars.x[i], stars.y[i], stars.radius[i], paint)
         }
     }
 
-    /** Still stars, the same every time for a given size (the script's fixed seed). */
-    private fun placeStars(width: Float, height: Float) {
-        val r = resources
-        val random = Random(r.getInteger(R.integer.sphere_star_seed).toLong())
-        val count = (width * height / ResourcesCompat.getFloat(r, R.dimen.sphere_star_area)).toInt()
-        val radiusMin = ResourcesCompat.getFloat(r, R.dimen.sphere_star_radius_min)
-        val radiusRange = ResourcesCompat.getFloat(r, R.dimen.sphere_star_radius_range)
-        val alphaMin = ResourcesCompat.getFloat(r, R.dimen.sphere_star_alpha_min)
-        val alphaRange = ResourcesCompat.getFloat(r, R.dimen.sphere_star_alpha_range)
-        stars = FloatArray(count * STAR_FIELDS)
-        for (i in 0 until count) {
-            stars[i * STAR_FIELDS] = random.nextFloat() * width
-            stars[i * STAR_FIELDS + 1] = random.nextFloat() * height
-            stars[i * STAR_FIELDS + 2] = radiusMin + random.nextFloat() * radiusRange
-            stars[i * STAR_FIELDS + 3] = alphaMin + random.nextFloat() * alphaRange
-        }
+    private fun postFrame() {
+        if (framePosted) return
+        framePosted = true
+        Choreographer.getInstance().postFrameCallback(this)
     }
 
-    private fun isPhone() = width / density < tabletMinWidth
+    private fun cancelFrame() {
+        Choreographer.getInstance().removeFrameCallback(this)
+        framePosted = false
+    }
+
+    /** Every view under [view] (itself included) marked with [markBare]. */
+    private fun collectBare(view: View, out: MutableList<View> = ArrayList()): List<View> {
+        if (view.getTag(R.id.sphere_bare) is Bare) out.add(view)
+        if (view is ViewGroup) for (i in 0 until view.childCount) collectBare(view.getChildAt(i), out)
+        return out
+    }
+
+    /** Measures the box of every bare view that shows, relative to this view; redraws when they changed. */
+    private fun measureBoxes() {
+        getLocationInWindow(location)
+        val sphereX = location[0].toFloat()
+        val sphereY = location[1].toFloat()
+        val measured = ArrayList<SphereYield.Box>()
+        for (view in bareViews) {
+            // A view on a hidden page keeps its old bounds; only one that is shown, and only the part that shows, counts.
+            if (!view.isShown || !view.getGlobalVisibleRect(visible)) continue
+            val clip = SphereBareBoxes.Clip(
+                visible.left - sphereX, visible.top - sphereY, visible.right - sphereX, visible.bottom - sphereY,
+            )
+            view.getLocationInWindow(location)
+            val x = location[0] - sphereX
+            val y = location[1] - sphereY
+            if (view.getTag(R.id.sphere_bare) == Bare.WORDS) {
+                // Words report their lines, never their view's rectangle; until the text is laid out they report nothing.
+                val layout = (view as? TextView)?.layout ?: continue
+                bareLines.clear()
+                for (line in 0 until layout.lineCount) {
+                    bareLines.add(
+                        SphereLines.Line(
+                            layout.getLineLeft(line), layout.getLineTop(line).toFloat(),
+                            layout.getLineRight(line), layout.getLineBottom(line).toFloat(),
+                        )
+                    )
+                }
+                val originX = x + view.totalPaddingLeft - view.scrollX
+                val originY = y + view.totalPaddingTop - view.scrollY
+                measured.addAll(SphereBareBoxes.words(bareLines, view.textSize, originX, originY, clip, density))
+            } else {
+                SphereBareBoxes.shape(x, y, x + view.width, y + view.height, clip, density)?.let(measured::add)
+            }
+        }
+        if (SphereBareBoxes.same(measured, boxes)) return
+        boxes = measured
+        // A diagnostic for the device check of rule 3.3 (lit dots inside the boxes), off unless
+        // `adb shell setprop log.tag.DotSphereView DEBUG`.
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(TAG, "Bare boxes (dp): " + measured.joinToString { "[%.1f,%.1f %.1fx%.1f]".format(it.left, it.top, it.width, it.height) })
+        }
+        invalidateAll()
+    }
 
     private fun invalidateAll() {
         invalidate()
@@ -228,66 +321,21 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     companion object {
-        private const val SEED = 20261110L
+        private const val TAG = "DotSphereView"
         private const val NANOS_PER_MS = 1_000_000f
         private const val FULL_ALPHA = 255
-        private const val STAR_FIELDS = 4
         private val DOT_COLOURS = intArrayOf(
             ConsoleR.color.console_dot_1, ConsoleR.color.console_dot_2, ConsoleR.color.console_dot_3,
             ConsoleR.color.console_dot_4, ConsoleR.color.console_dot_5,
         )
 
-        private fun specFrom(r: Resources): DotSphereSpec {
-            fun f(id: Int) = ResourcesCompat.getFloat(r, id)
-            val density = r.displayMetrics.density
-            return DotSphereSpec(
-                dotsPhone = r.getInteger(R.integer.sphere_dots_phone),
-                dotsComputer = r.getInteger(R.integer.sphere_dots_computer),
-                tabletMinWidth = r.getInteger(R.integer.breakpoint_tablet).toFloat(),
-                computerMinWidth = r.getInteger(R.integer.breakpoint_computer).toFloat(),
-                sizeFactor = f(R.dimen.sphere_size_factor),
-                radiusPhone = f(R.dimen.sphere_radius_phone),
-                radiusComputer = f(R.dimen.sphere_radius_computer),
-                radiusComputerMin = r.getDimension(R.dimen.sphere_radius_computer_min) / density,
-                stretchFactor = f(R.dimen.sphere_stretch_factor),
-                stretchCap = f(R.dimen.sphere_stretch_cap),
-                goldenAngle = f(R.dimen.sphere_golden_angle).toDouble(),
-                perspective = f(R.dimen.sphere_perspective),
-                spinPerMs = f(R.dimen.sphere_spin_per_ms),
-                spinPulseGain = f(R.dimen.sphere_spin_pulse_gain),
-                driftX = f(R.dimen.sphere_drift_x),
-                driftXPerMs = f(R.dimen.sphere_drift_x_per_ms),
-                driftY = f(R.dimen.sphere_drift_y),
-                driftYPerMs = f(R.dimen.sphere_drift_y_per_ms),
-                breathe = f(R.dimen.sphere_breathe),
-                breathePerMs = f(R.dimen.sphere_breathe_per_ms),
-                wave = f(R.dimen.sphere_wave),
-                wavePerMs = f(R.dimen.sphere_wave_per_ms),
-                waveSpread = f(R.dimen.sphere_wave_spread),
-                rippleDecay = f(R.dimen.sphere_ripple_decay),
-                rippleSpeed = f(R.dimen.sphere_ripple_speed),
-                rippleReach = f(R.dimen.sphere_ripple_reach),
-                rippleWidth = f(R.dimen.sphere_ripple_width),
-                ripplePush = f(R.dimen.sphere_ripple_push),
-                rippleStart = f(R.dimen.sphere_ripple_start),
-                rippleFloor = f(R.dimen.sphere_ripple_floor),
-                distanceSpread = f(R.dimen.sphere_dot_distance_spread),
-                dotSizeMin = f(R.dimen.sphere_dot_size_min),
-                dotSizeRange = f(R.dimen.sphere_dot_size_range),
-                dotSizeBase = f(R.dimen.sphere_dot_size_base),
-                dotSizeUser = f(R.dimen.sphere_dot_size_user),
-                alphaFloor = f(R.dimen.sphere_alpha_floor),
-                alphaOffset = f(R.dimen.sphere_alpha_offset),
-                alphaCap = f(R.dimen.sphere_alpha_cap),
-                follow = f(R.dimen.sphere_follow),
-                lean = f(R.dimen.sphere_lean),
-                leanX = f(R.dimen.sphere_lean_x),
-                leanY = f(R.dimen.sphere_lean_y),
-                ease = f(R.dimen.sphere_ease),
-                frameCapMs = f(R.dimen.sphere_frame_cap_ms),
-                scriptFrameMs = f(R.dimen.sphere_script_frame_ms),
-                colours = DOT_COLOURS.size,
-            )
+        /**
+         * Marks [views] as bare on the open sphere (rule book 3.3): the dots give way under each line of their words
+         * ([Bare.WORDS], for a TextView) or under each one's bounds ([Bare.SHAPE]: a status light with its ring, the working
+         * dots, a button with no fill). Solid things are not marked. The sphere finds marked views in its window by itself.
+         */
+        fun markBare(kind: Bare, vararg views: View) {
+            for (view in views) view.setTag(R.id.sphere_bare, kind)
         }
     }
 }

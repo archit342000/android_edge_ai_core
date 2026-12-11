@@ -30,6 +30,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import dev.architanand.console.tokens.ConsoleTokens
 import dev.architanand.console.views.R as ConsoleR
 
 /**
@@ -218,7 +219,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
         }
         onBackPressedDispatcher.addCallback(this, backToServer)
-        val openUntilScroll = resources.getDimensionPixelSize(R.dimen.sphere_open_until_scroll)
+        // Open only at the top of Server (rule book 3.2): the threshold is `sphere.openUntilScroll` (dp), the scroll in pixels.
+        val openUntilScroll = ConsoleTokens.Sphere.openUntilScroll * resources.displayMetrics.density
         (pageServer as androidx.core.widget.NestedScrollView).setOnScrollChangeListener { _: androidx.core.widget.NestedScrollView, _: Int, y: Int, _: Int, _: Int ->
             serverScrolledPastOpen = y > openUntilScroll
             updateSphereStrength()
@@ -303,6 +305,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (itemId == R.id.nav_tokens) tokensTab.updateAuthorizedAppsUI()
         backToServer.isEnabled = itemId != R.id.nav_server
         updateSphereStrength()
+        // A change of tab wakes a resting sphere (rule book 3.1).
+        if (changed) sphere.wake()
         if (animate && changed && ValueAnimator.areAnimatorsEnabled()) {
             AnimatorInflater.loadAnimator(this, R.animator.fade_scale).apply { setTarget(page) }.start()
         }
