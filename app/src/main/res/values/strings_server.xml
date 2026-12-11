@@ -11,7 +11,7 @@
     <string name="enable_server">Run server</string>
     <string name="allow_network">Allow other devices on the network</string>
     <string name="allow_network_note">Off: only apps on this phone can reach the server. On: other devices on the same network can reach port 8080 with the token. Turn on only on a network you trust. If the server is running, changing it restarts the server.</string>
-    <string name="network_restarting">Restarting the server to apply the network setting.</string>
+    <string name="server_port_model_kept">The model is loaded, but nothing can reach it.</string>
     <string name="try_again">Try again</string>
 
     <!-- Busy button -->

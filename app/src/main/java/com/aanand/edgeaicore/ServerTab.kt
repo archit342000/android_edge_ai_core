@@ -131,8 +131,11 @@ class ServerTab(
         ivStatusLight.setImageLevel(c.kind.ordinal)
         host.ui.setLightPulsing(ivStatusLight, c.working)
         tvStatusWord.text = word
-        // An error's detail is in the notice strip, so it is not repeated above it.
-        tvStatus.text = if (c.kind == status.kind && c.kind != ServerStatus.ERROR) status.detail else ""
+        tvStatus.text = when (ControlsPolicy.statusLine(c.kind, status, hasModel)) {
+            StatusLine.NONE -> ""
+            StatusLine.DETAIL -> status.detail
+            StatusLine.PORT_MODEL_KEPT -> activity.getString(R.string.server_port_model_kept)
+        }
         tvStatus.visibility = if (tvStatus.text.isEmpty()) View.GONE else View.VISIBLE
         host.ui.setDotsWorking(workingDots, c.working)
 
@@ -264,8 +267,8 @@ class ServerTab(
         NetworkSetting.set(activity, allow)
         if (ServerStatusStore.current.kind == ServerStatus.OFF) return
         try {
+            // The service shows the restart as its status (Starting, then Ready), so no brief message is needed.
             activity.startService(Intent(activity, InferenceService::class.java).apply { action = InferenceService.ACTION_SET_NETWORK })
-            host.ui.brief(activity.getString(R.string.network_restarting))
         } catch (e: IllegalStateException) {
             revertNetworkSetting(allow, e)
         } catch (e: SecurityException) {

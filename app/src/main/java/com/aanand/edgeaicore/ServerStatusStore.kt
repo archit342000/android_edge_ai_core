@@ -26,11 +26,24 @@ object ServerStatusStore {
      * Stores the status (and the running model's [context], if any) if [reporter] is the current one; returns whether it
      * was stored. A publish replaces the whole snapshot, so a status without a context clears the previous one.
      */
-    fun publish(reporter: Any, kind: ServerStatus, detail: String, context: ContextReading? = null): Boolean = synchronized(lock) {
+    fun publish(reporter: Any, reason: StatusReason, detail: String, context: ContextReading? = null): Boolean = synchronized(lock) {
         if (this.reporter !== reporter) return false
-        snapshot = ServerStatusSnapshot(kind, detail, context)
+        snapshot = ServerStatusSnapshot(reason, detail, context)
         true
     }
+
+    /**
+     * As [publish], but only while the current status's reason is still [expected], checked and stored in one step: a status
+     * published by someone else in between is never overwritten.
+     */
+    fun publishIfStill(
+        reporter: Any, expected: StatusReason, reason: StatusReason, detail: String, context: ContextReading? = null,
+    ): Boolean =
+        synchronized(lock) {
+            if (this.reporter !== reporter || snapshot.reason != expected) return false
+            snapshot = ServerStatusSnapshot(reason, detail, context)
+            true
+        }
 
     /** A stop was asked for: nobody may report until the next start, and the server is off. */
     fun stop() {
@@ -41,8 +54,8 @@ object ServerStatusStore {
     }
 
     /**
-     * [reporter] is being destroyed. For the current reporter, a starting or ready status becomes off and an error stays;
-     * any other reporter is ignored. Returns whether off was stored.
+     * [reporter] is being destroyed. For the current reporter, a starting or ready status becomes off; an off or error
+     * status stays with its reason (no model, a failure); any other reporter is ignored. Returns whether off was stored.
      */
     fun end(reporter: Any): Boolean = synchronized(lock) {
         if (this.reporter !== reporter) return false
