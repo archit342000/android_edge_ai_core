@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- .notice -->
+<!-- .ui-notice: solid (rule book 3.3 rule 2), with the panel edge. A warn notice keeps this edge; only a bad one is coloured. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
         <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
-        <solid android:color="?attr/consoleGlassStrong" />
+        <solid android:color="?attr/consolePop" />
         <stroke android:width="@dimen/rule_thickness" android:color="@color/console_edge" />
     </shape>

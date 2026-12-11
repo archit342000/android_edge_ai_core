@@ -115,7 +115,7 @@ class TokensTab(
                 val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val clip = ClipData.newPlainText(activity.getString(R.string.section_api_token), token)
                 clipboard.setPrimaryClip(clip)
-                host.ui.brief(activity.getString(R.string.token_copied))
+                host.ui.brief(activity.getString(R.string.token_copied), BriefKind.DONE)
                 host.appendLog(activity.getString(R.string.token_copied))
             }
         }
@@ -127,7 +127,7 @@ class TokensTab(
                     currentToken = null
                     updateTokenUI()
                     updateAuthorizedAppsUI()
-                    host.ui.brief(activity.getString(R.string.token_deleted))
+                    host.ui.brief(activity.getString(R.string.token_deleted), BriefKind.DONE)
                     host.appendLog(activity.getString(R.string.token_deleted))
                 }
             }
@@ -157,7 +157,7 @@ class TokensTab(
                     outputStream.write(json.toByteArray())
                 }
                 withContext(Dispatchers.Main) {
-                    host.ui.brief(activity.getString(R.string.tokens_backed_up))
+                    host.ui.brief(activity.getString(R.string.tokens_backed_up), BriefKind.DONE)
                     host.appendLog(activity.getString(R.string.log_backed_up, uri.toString()))
                 }
             } catch (e: Exception) {
@@ -189,7 +189,7 @@ class TokensTab(
                             updateTokenUI()
                         }
                         updateAuthorizedAppsUI()
-                        host.ui.brief(activity.getString(R.string.tokens_restored))
+                        host.ui.brief(activity.getString(R.string.tokens_restored), BriefKind.DONE)
                         host.appendLog(activity.getString(R.string.log_restored, uri.toString()))
                     }
                 }
@@ -209,7 +209,7 @@ class TokensTab(
         currentToken = tokenManager.generateToken()
         updateTokenUI()
         updateAuthorizedAppsUI()
-        host.ui.brief(activity.getString(R.string.token_generated))
+        host.ui.brief(activity.getString(R.string.token_generated), BriefKind.DONE)
         host.appendLog(activity.getString(R.string.token_generated))
         host.ripple()
     }

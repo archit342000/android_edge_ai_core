@@ -1,6 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- .input: edge-strong at rest; blue edge and soft halo when focused; red edge in error (shown with the activated state) -->
+<!-- .ui-input: the control edge at rest (rule book 2.1); the well when switched off; blue edge and soft halo when focused; red edge in error (shown with the activated state) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <layer-list>
+            <item>
+            <shape>
+                    <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
+                    <solid android:color="@android:color/transparent" />
+                </shape>
+            </item>
+            <item android:left="@dimen/input_focus_halo" android:top="@dimen/input_focus_halo" android:right="@dimen/input_focus_halo" android:bottom="@dimen/input_focus_halo">
+            <shape>
+                    <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
+                    <solid android:color="@color/console_well" />
+                    <stroke android:width="@dimen/input_stroke" android:color="@color/console_edge_control" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
     <item android:state_activated="true">
         <layer-list>
             <item>
@@ -47,7 +64,7 @@
             <shape>
                     <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
                     <solid android:color="?attr/consoleGlassStrong" />
-                    <stroke android:width="@dimen/input_stroke" android:color="@color/console_edge_strong" />
+                    <stroke android:width="@dimen/input_stroke" android:color="@color/console_edge_control" />
                 </shape>
             </item>
         </layer-list>

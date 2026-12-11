@@ -55,12 +55,9 @@ class ServerTab(
     private val tvModelContext: TextView = activity.findViewById(R.id.tv_model_context)
     private val progressModelCopy: LinearProgressIndicator = activity.findViewById(R.id.progress_model_copy)
     private val noticeError: View = activity.findViewById(R.id.notice_error)
-    private val tvNoticeText: TextView = noticeError.findViewById(R.id.tv_notice_text)
-    private val btnNoticeAction: MaterialButton = noticeError.findViewById(R.id.btn_notice_action)
     private val cardExplain: View = activity.findViewById(R.id.card_explain)
     private val labels = mapOf(btnSelectModel to btnSelectModel.text)
     private var selectedModelPath: String? = null
-    private var errorAction: ErrorAction? = null
     private var awaitingCard: ExplainCard? = null
 
     /** What the person asked the service for that it has not answered yet; read by [MainActivity.render]. */
@@ -71,7 +68,6 @@ class ServerTab(
     val hasModel: Boolean get() = selectedModelPath != null
 
     init {
-        noticeError.findViewById<ImageView>(R.id.iv_notice_light).setImageLevel(ServerStatus.ERROR.ordinal)
         activity.findViewById<TextView>(R.id.tv_server_address).text = MainActivity.SERVER_ADDRESS
     }
 
@@ -108,14 +104,6 @@ class ServerTab(
         // An ordinary setting: stored at once; a running listener (any status but off) is rebound by the service.
         switchAllowNetwork.isChecked = NetworkSetting.get(activity)
         switchAllowNetwork.setOnClickListener { applyNetworkSetting(switchAllowNetwork.isChecked) }
-
-        btnNoticeAction.setOnClickListener {
-            when (errorAction) {
-                ErrorAction.TRY_AGAIN -> requestStart()
-                ErrorAction.SELECT_MODEL -> openModelPicker()
-                null -> Unit
-            }
-        }
     }
 
     /** The service answered (or the activity came back): nothing is pending any more. */
@@ -143,16 +131,25 @@ class ServerTab(
         host.ui.setBusy(btnSelectModel, c.selectModel.busy, labels.getValue(btnSelectModel), activity.getString(R.string.busy_copying))
         progressModelCopy.visibility = if (c.selectModel.busy) View.VISIBLE else View.GONE
 
-        errorAction = c.errorAction
-        val noticeArriving = c.errorAction != null && noticeError.visibility != View.VISIBLE
-        noticeError.visibility = if (c.errorAction == null) View.GONE else View.VISIBLE
-        if (noticeArriving) host.ui.arrive(noticeError)
-        tvNoticeText.text = status.detail
-        btnNoticeAction.text = activity.getString(if (c.errorAction == ErrorAction.SELECT_MODEL) R.string.select_model else R.string.try_again)
-        btnNoticeAction.isEnabled = c.errorActionEnabled
+        renderErrorNotice(c, status)
 
         renderContext(status)
         renderExplainCards(status.kind)
+    }
+
+    /** The error strip: a bad notice with the status detail and its one action, Try again or Select model. */
+    private fun renderErrorNotice(c: Controls, status: ServerStatusSnapshot) {
+        val action = c.errorAction ?: return host.ui.hideNotice(noticeError)
+        host.ui.showNotice(
+            noticeError, status.detail, NoticeKind.BAD,
+            activity.getString(if (action == ErrorAction.SELECT_MODEL) R.string.select_model else R.string.try_again),
+            c.errorActionEnabled,
+        ) {
+            when (action) {
+                ErrorAction.TRY_AGAIN -> requestStart()
+                ErrorAction.SELECT_MODEL -> openModelPicker()
+            }
+        }
     }
 
     /** The model file the person picked: copied into the app's files. */

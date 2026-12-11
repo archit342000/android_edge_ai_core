@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- .ui-toggle__track: the 1px edge over the track (trackDecoration), tinted by console_switch_track_edge -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+        <corners android:topLeftRadius="@dimen/switch_track_radius" android:topRightRadius="@dimen/switch_track_radius" android:bottomRightRadius="@dimen/switch_track_radius" android:bottomLeftRadius="@dimen/switch_track_radius_bottom_left" />
+        <solid android:color="@android:color/transparent" />
+        <stroke android:width="@dimen/input_stroke" android:color="@android:color/white" />
+        <size android:width="@dimen/switch_track_width" android:height="@dimen/switch_track_height" />
+    </shape>

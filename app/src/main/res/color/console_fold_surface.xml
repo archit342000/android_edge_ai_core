@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The fold-open box is solid (rule book 3.3 rule 6): nothing on the open screen is partly see-through. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="?attr/consoleGlassStrong" android:alpha="@dimen/fold_surface_mix" />
+    <item android:color="?attr/consolePop" />
 </selector>

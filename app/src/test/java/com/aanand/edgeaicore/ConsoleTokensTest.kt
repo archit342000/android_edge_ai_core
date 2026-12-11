@@ -167,6 +167,39 @@ class ConsoleTokensTest {
         assertNumber(day, "sphere_panel_under_open_mix", words.panelUnderOpenMix)
     }
 
+    /**
+     * A piece's own numbers in `pieces.xml`: those with a `tokens.json` key against `ConsoleTokens`, the others against the
+     * number their source gives (the hand-off's drawings in `design-review/apps/edge.mjs`, the library's CSS, the rule book).
+     */
+    @Test
+    fun pieceNumbersMatchTheirSources() {
+        assertNumber(day, "piece_touch", ConsoleTokens.Piece.Height.Control.phone.toDouble())
+        assertNumber(day, "button_stroke", ConsoleTokens.Piece.outlineWidth.toDouble())
+        assertNumber(day, "button_icon_size", ConsoleTokens.Piece.Icon.row.toDouble())
+        assertNumber(day, "brief_icon_size", ConsoleTokens.Piece.Icon.row.toDouble())
+        assertNumber(day, "brief_duration_ms", ConsoleTokens.Piece.BriefMessage.ms.toDouble())
+        assertNumber(day, "switch_track_width", ConsoleTokens.Piece.Switch.width.toDouble())
+        assertNumber(day, "switch_track_height", ConsoleTokens.Piece.Switch.height.toDouble())
+        val knob = day.number("switch_track_height") - 2 * day.number("switch_thumb_inset")
+        assertEquals("switch knob", ConsoleTokens.Piece.Switch.knob.toDouble(), knob, 0.0)
+        assertNumber(day, "switch_track_radius", ConsoleTokens.Piece.Switch.Radius.topLeft.toDouble())
+        assertNumber(day, "switch_track_radius_bottom_left", ConsoleTokens.Piece.Switch.Radius.bottomLeft.toDouble())
+        // .ui-notice: the action sits under the words, in line with them: indented by the light and the gap.
+        val indent = day.number("console_status_light") + day.number("console_space_12")
+        assertEquals("notice action indent", indent, day.number("notice_action_indent"), 0.0)
+        val fromTheirSources = mapOf(
+            "notice_action_padding_top" to 2.0, "notice_action_padding_bottom" to 4.0, // edge.mjs fail()
+            "notice_bad_edge_mix" to 0.45, // .ui-notice--bad: color-mix(bad 45%)
+            "sheet_padding_top" to 10.0, "sheet_padding_bottom" to 28.0, // edge.mjs sheet(): padding 10 16 28
+            "sheet_handle_width" to 36.0, "sheet_handle_height" to 4.0, "sheet_handle_radius" to 2.0, // rule book Part 6
+            "explain_card_padding" to 14.0, "explain_card_gap" to 10.0, "explain_button_padding" to 6.0, // edge.mjs explain()
+            "drawing_size" to 44.0, // edge.mjs tokens-empty, drawing('empty', 44)
+        )
+        for ((name, value) in fromTheirSources) assertNumber(day, name, value)
+        val drawing = day.number("drawing_size")
+        assertTrue("a small drawing is 44 to 60 across (rule book 2.7)", drawing in 44.0..60.0)
+    }
+
     @Test
     fun sphereNumbersFromTheReferencePageAgreeWithTheFormulasInWords() {
         assertInFormula(Sphere.Radius.computer, "sphere_radius_computer")
@@ -213,6 +246,9 @@ class ConsoleTokensTest {
                 "well on glassOpen" to panel.map { over(argb(palette.well), it) },
                 "accentSoft on solid glassOpen" to listOf(over(argb(palette.accentSoft), argb(palette.solidGlassOpen))),
                 "well on solid glassOpen" to listOf(over(argb(palette.well), argb(palette.solidGlassOpen))),
+                // A switched-off control in a card, a notice or a sheet, and the chosen side-by-side pick there (rule book 3.3 rule 24).
+                "well on pop" to listOf(over(argb(palette.well), argb(palette.pop))),
+                "accentSoft on pop" to listOf(over(argb(palette.accentSoft), argb(palette.pop))),
             )
             // Words on the open sphere sit on a fade patch: the page colour at fade strength over a full-strength dot.
             val open = res.number("sphere_strength_open") * res.number("sphere_alpha_cap")

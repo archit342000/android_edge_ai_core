@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A card inside the panel that is itself a control (the explain card) -->
+<!-- The explain card (.cardx): solid on the open screen (rule book 3.3 rule 2), panel corners, the panel edge -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
         <corners android:topLeftRadius="@dimen/console_radius_panel_top_left" android:topRightRadius="@dimen/console_radius_panel_top_right" android:bottomRightRadius="@dimen/console_radius_panel_bottom_right" android:bottomLeftRadius="@dimen/console_radius_panel_bottom_left" />
-        <solid android:color="?attr/consoleGlassStrong" />
+        <solid android:color="?attr/consolePop" />
         <stroke android:width="@dimen/rule_thickness" android:color="@color/console_edge" />
     </shape>

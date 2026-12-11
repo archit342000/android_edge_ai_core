@@ -15,10 +15,15 @@
         <item name="android:paddingEnd">@dimen/button_padding_horizontal</item>
         <item name="iconPadding">@dimen/button_icon_gap</item>
         <item name="iconSize">@dimen/button_icon_size</item>
+        <!-- The icon (the busy spinner) sits just before the words, the two centred together (.ui-button: gap 8, centred). -->
+        <item name="iconGravity">textStart</item>
         <item name="android:stateListAnimator">@animator/button_lift</item>
         <item name="rippleColor">@android:color/transparent</item>
         <item name="strokeWidth">@dimen/button_stroke_none</item>
         <item name="android:foreground">@drawable/focus_ring_control</item>
+        <!-- Words never wrap (rule book 7.1). -->
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
     </style>
 
     <!-- Quiet: blue tint, blue text. A helpful second action. -->
@@ -32,7 +37,7 @@
 
     <!-- Outline: thin edge. Neutral actions. -->
     <style name="Widget.Console.Button.Outline">
-        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="backgroundTint">@color/console_btn_clear_bg</item>
         <item name="strokeColor">@color/console_btn_outline_stroke</item>
         <item name="strokeWidth">@dimen/button_stroke</item>
         <item name="android:textColor">@color/console_btn_outline_fg</item>
@@ -43,7 +48,7 @@
 
     <!-- Plain: text only. The least important action; Cancel. -->
     <style name="Widget.Console.Button.Plain">
-        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="backgroundTint">@color/console_btn_clear_bg</item>
         <item name="android:textColor">@color/console_btn_plain_fg</item>
         <item name="iconTint">@color/console_btn_plain_fg</item>
         <item name="rippleColor">@color/console_well_ripple</item>
@@ -61,7 +66,9 @@
         <item name="track">@drawable/switch_track</item>
         <item name="thumbTint">@color/console_switch_thumb</item>
         <item name="trackTint">@color/console_switch_track</item>
-        <item name="trackDecorationTint">@android:color/transparent</item>
+        <!-- The edge: the control edge when off, none when switched off for good (rule book 2.1, 7.3). -->
+        <item name="trackDecoration">@drawable/switch_track_edge</item>
+        <item name="trackDecorationTint">@color/console_switch_track_edge</item>
         <item name="thumbIcon">@null</item>
         <item name="android:textAppearance">@style/TextAppearance.Console.Strong</item>
         <item name="android:textColor">@color/console_btn_outline_fg</item>
@@ -222,29 +229,33 @@
         <item name="android:textAppearance">@style/TextAppearance.Console.Code</item>
     </style>
 
-    <!-- Notice strip (7.11): a problem with this screen, with one action. -->
+    <!-- Notice strip (7.11): a problem with this screen, with one action under the words. Solid; ConsoleUi.showNotice sets its kind. -->
     <style name="Widget.Console.Notice" parent="">
         <item name="android:background">@drawable/notice_background</item>
-        <item name="android:orientation">horizontal</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:minHeight">@dimen/piece_touch</item>
         <item name="android:gravity">center_vertical</item>
-        <item name="android:paddingStart">@dimen/notice_padding_start</item>
-        <item name="android:paddingEnd">@dimen/notice_padding</item>
-        <item name="android:paddingTop">@dimen/notice_padding</item>
-        <item name="android:paddingBottom">@dimen/notice_padding</item>
+        <item name="android:paddingStart">@dimen/console_space_16</item>
+        <!-- The notice's 8 and the words' own 8 (.ui-notice__text padding-right). -->
+        <item name="android:paddingEnd">@dimen/console_space_16</item>
+        <item name="android:paddingTop">@dimen/console_space_8</item>
+        <item name="android:paddingBottom">@dimen/console_space_8</item>
     </style>
 
-    <!-- Explain card (7.11): before the phone's own "Allow?" box, with "Not now" as an equal choice. -->
+    <!-- Explain card (7.11): before the phone's own "Allow?" box, with "Not now" as an equal choice. Solid and flat. -->
     <style name="Widget.Console.ExplainCard" parent="">
         <item name="android:background">@drawable/card_background</item>
-        <item name="android:elevation">@dimen/console_elevation_rest</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:padding">@dimen/console_space_16</item>
+        <item name="android:padding">@dimen/explain_card_padding</item>
     </style>
 
-    <!-- Brief message (7.11): bottom centre, 2.6 s. -->
+    <!-- Brief message (7.11): bottom centre, 2.6 s; its kind's mark before the words (ConsoleUi.brief). -->
     <style name="Widget.Console.Brief" parent="">
         <item name="android:background">@drawable/brief_background</item>
         <item name="android:elevation">@dimen/console_elevation_lift</item>
+        <item name="android:minHeight">@dimen/piece_touch</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:drawablePadding">@dimen/console_space_12</item>
         <item name="android:paddingStart">@dimen/brief_padding_horizontal</item>
         <item name="android:paddingEnd">@dimen/brief_padding_horizontal</item>
         <item name="android:paddingTop">@dimen/brief_padding_vertical</item>
@@ -261,6 +272,8 @@
 
     <style name="ThemeOverlay.Console.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Widget.Console.BottomSheet</item>
+        <!-- The scrim is the library's console_scrim, laid on the dialog's container by ConsoleUi.confirm, not the window's black dim. -->
+        <item name="android:backgroundDimEnabled">false</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="enableEdgeToEdge">true</item>
     </style>

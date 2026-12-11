@@ -57,8 +57,6 @@
     <!-- The hover lift as a translation (upward is negative). -->
     <dimen name="button_hover_rise">-1dp</dimen>
     <item name="button_press_scale" format="float" type="dimen">0.96</item>
-    <!-- .btn:disabled, .switch:disabled, .menu button:disabled: opacity 0.45 -->
-    <item name="switched_off_alpha" format="float" type="dimen">0.45</item>
     <!-- .spin: 14px, 2px border, holdSpin 0.8s linear -->
     <dimen name="spinner_size">14dp</dimen>
     <dimen name="spinner_stroke">2dp</dimen>
@@ -80,13 +78,12 @@
     <dimen name="segment_radius_bottom_left">2dp</dimen>
     <dimen name="segment_padding_horizontal">12dp</dimen>
 
-    <!-- .input: padding 0 14px, 1px edge; :focus 3px halo; .field gap 6px; :disabled opacity 0.5 -->
+    <!-- .input: padding 0 14px, 1px edge; :focus 3px halo; .field gap 6px -->
     <dimen name="input_stroke">1dp</dimen>
     <dimen name="input_focus_halo">3dp</dimen>
     <!-- Text inset from the view edge: the halo plus the input's own padding -->
     <dimen name="text_box_padding">17dp</dimen>
     <dimen name="field_gap">6dp</dimen>
-    <item name="input_switched_off_alpha" format="float" type="dimen">0.5</item>
 
     <!-- .lrow: min-height 60px, padding 8px 16px, gap 14px; .row gap 12px -->
     <dimen name="row_two_line_min_height">60dp</dimen>
@@ -115,26 +112,43 @@
     <dimen name="fold_body_padding_bottom">16dp</dimen>
     <dimen name="fold_body_padding_start">18dp</dimen>
     <integer name="fold_chevron_open_degrees">90</integer>
-    <item name="fold_surface_mix" format="float" type="dimen">0.55</item>
 
     <!-- .codebox pre: padding 14px 16px, line-height 1.65; height of the log box -->
     <dimen name="code_padding_vertical">14dp</dimen>
     <dimen name="code_padding_horizontal">16dp</dimen>
     <dimen name="code_box_height">300dp</dimen>
 
-    <!-- .notice: padding 8 8 8 14, gap 10px -->
-    <dimen name="notice_padding">8dp</dimen>
-    <dimen name="notice_padding_start">14dp</dimen>
-    <dimen name="notice_gap">10dp</dimen>
+    <!-- .ui-notice: padding 8 8 8 16 and gap 12 (console_space_*), light 7 (console_status_light), text padding-right 8.
+         edge.mjs fail(): the one action sits under the words, indented by the light and the gap (7 + 12), padding 2 above and 4 below.
+         .ui-notice bad kind: the edge is the bad colour at 45%. -->
+    <dimen name="notice_action_indent">19dp</dimen>
+    <dimen name="notice_action_padding_top">2dp</dimen>
+    <dimen name="notice_action_padding_bottom">4dp</dimen>
+    <item name="notice_bad_edge_mix" format="float" type="dimen">0.45</item>
 
-    <!-- .toast: padding 12px 16px, gap 10px, bottom 24px; rule book 7.11: 2.6 s, 6 s with Undo -->
+    <!-- .ui-toast: min-height 48 (touch), padding 0 16 with the words' own 12 above and below, gap 12 (console_space_12), icon 18
+         (edge.mjs toast(); 16 in Toast.tsx, 18 in the drawing); bottom 24px; rule book 7.11: 2.6 s, 6 s with Undo -->
     <dimen name="brief_padding_vertical">12dp</dimen>
     <dimen name="brief_padding_horizontal">16dp</dimen>
     <dimen name="brief_bottom_offset">24dp</dimen>
+    <dimen name="brief_icon_size">18dp</dimen>
     <integer name="brief_duration_ms">2600</integer>
 
-    <!-- rule book 2.3: padding inside pop-ups is 24 -->
-    <dimen name="sheet_padding">24dp</dimen>
+    <!-- edge.mjs sheet() (.sheet): padding 10 16 28 (the sides are console_page_padding_phone), gap 16 (console_space_16);
+         rule book Part 6: a sheet that can be dragged shows a handle 36 by 4 in edge-strong (.sheet::before, radius 2) -->
+    <dimen name="sheet_padding_top">10dp</dimen>
+    <dimen name="sheet_padding_bottom">28dp</dimen>
+    <dimen name="sheet_handle_width">36dp</dimen>
+    <dimen name="sheet_handle_height">4dp</dimen>
+    <dimen name="sheet_handle_radius">2dp</dimen>
+
+    <!-- edge.mjs explain() (.cardx flat): padding 14, gap 10; its two buttons side by side, gap 8 (console_space_8), inline padding 6 -->
+    <dimen name="explain_card_padding">14dp</dimen>
+    <dimen name="explain_card_gap">10dp</dimen>
+    <dimen name="explain_button_padding">6dp</dimen>
+
+    <!-- rule book 2.7: a small dotted drawing is 44 to 60 across; edge.mjs tokens-empty draws it at 44 -->
+    <dimen name="drawing_size">44dp</dimen>
 
     <!-- .led: 7px, halo 3px at 25%; led keyframe: 1 s loop to opacity 0.5 -->
     <dimen name="status_light_halo">3dp</dimen>

@@ -26,7 +26,7 @@
     <string name="explain_notifications_allow">Allow notifications</string>
     <string name="explain_battery_title">Let the server run in the background?</string>
     <string name="explain_battery_body">Android may stop the server to save battery. Allowing this keeps it running while other apps use it.</string>
-    <string name="explain_battery_allow">Allow background use</string>
+    <string name="explain_battery_allow">Allow in background</string>
     <string name="service_unreachable">Couldn\'t reach the server service. Try again.</string>
 
     <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->

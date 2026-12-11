@@ -62,13 +62,17 @@ kotlin {
     }
 }
 
-// ConsoleTokensTest reads the app's and the views library's resource files from disk, so a change to either must
-// re-run the unit tests. The library's directory comes from the included design build (settings.gradle.kts).
+// ConsoleTokensTest reads the app's and the views library's resource files from disk, and DottedDrawingTest the compose
+// library's drawing data, so a change to any of them must re-run the unit tests. The directories come from the included
+// design build (settings.gradle.kts).
 val consoleViewsRes = gradle.includedBuild("android").projectDir.resolve("views/src/main/res")
+val consoleComposeSrc = gradle.includedBuild("android").projectDir.resolve("compose/src/main/kotlin")
 tasks.withType<Test>().configureEach {
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(consoleViewsRes).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(consoleComposeSrc).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("consoleViewsRes", consoleViewsRes.path)
+    systemProperty("consoleComposeSrc", consoleComposeSrc.path)
 }
 
 configurations.all {

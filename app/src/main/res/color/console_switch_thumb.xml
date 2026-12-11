@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Switch knob (rule book 7.3): off a grey knob, on white on blue; switched off for good the paler edge-strong knob. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_enabled="false" android:color="@color/console_accent_fg" android:alpha="@dimen/switched_off_alpha" />
-    <item android:color="@color/console_accent_fg" />
+    <item android:state_enabled="false" android:color="@color/console_edge_strong" />
+    <item android:state_checked="true" android:color="@color/console_accent_fg" />
+    <item android:color="@color/console_muted" />
 </selector>
