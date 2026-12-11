@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Console at Rest pieces (rule book Part 7), one style per piece the layouts use. Numbers come from tokens_*.xml and pieces.xml. -->
+<!-- Console at Rest pieces (rule book Part 7), one style per piece the layouts use. Numbers come from the Console at Rest views library (@dimen/console_*), type.xml and pieces.xml. -->
 <resources>
     <!-- Buttons (7.1). Main: filled blue, at most one per screen. -->
     <style name="Widget.Console.Button" parent="Widget.Material3.Button">
@@ -112,7 +112,7 @@
         <item name="titleTextAppearance">@style/TextAppearance.Console.Heading</item>
         <item name="titleTextColor">@color/console_fg</item>
         <item name="android:minHeight">@dimen/top_bar_height</item>
-        <item name="contentInsetStart">@dimen/page_padding_phone</item>
+        <item name="contentInsetStart">@dimen/console_page_padding_phone</item>
     </style>
 
     <!-- Navigation: bottom bar (phone), rail (600 to 1023), navigation panel (1024 and over). -->
@@ -144,7 +144,7 @@
     <style name="Widget.Console.Rail" parent="Widget.Material3.NavigationRailView">
         <item name="android:background">@drawable/float_background</item>
         <item name="backgroundTint">@null</item>
-        <item name="elevation">@dimen/elevation_rest</item>
+        <item name="elevation">@dimen/console_elevation_rest</item>
         <item name="android:minWidth">@dimen/rail</item>
         <item name="itemIconTint">@color/console_nav_item</item>
         <item name="itemTextColor">@color/console_nav_item</item>
@@ -159,7 +159,7 @@
 
     <style name="Widget.Console.NavPanel" parent="Widget.Material3.NavigationView">
         <item name="android:background">@drawable/float_background</item>
-        <item name="elevation">@dimen/elevation_rest</item>
+        <item name="elevation">@dimen/console_elevation_rest</item>
         <item name="itemBackground">@drawable/nav_panel_item_background</item>
         <item name="itemTextColor">@color/console_nav_item</item>
         <item name="itemIconTint">@color/console_nav_item</item>
@@ -236,15 +236,15 @@
     <!-- Explain card (7.11): before the phone's own "Allow?" box, with "Not now" as an equal choice. -->
     <style name="Widget.Console.ExplainCard" parent="">
         <item name="android:background">@drawable/card_background</item>
-        <item name="android:elevation">@dimen/elevation_rest</item>
+        <item name="android:elevation">@dimen/console_elevation_rest</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:padding">@dimen/space_4</item>
+        <item name="android:padding">@dimen/console_space_16</item>
     </style>
 
     <!-- Brief message (7.11): bottom centre, 2.6 s. -->
     <style name="Widget.Console.Brief" parent="">
         <item name="android:background">@drawable/brief_background</item>
-        <item name="android:elevation">@dimen/elevation_lift</item>
+        <item name="android:elevation">@dimen/console_elevation_lift</item>
         <item name="android:paddingStart">@dimen/brief_padding_horizontal</item>
         <item name="android:paddingEnd">@dimen/brief_padding_horizontal</item>
         <item name="android:paddingTop">@dimen/brief_padding_vertical</item>
@@ -256,7 +256,7 @@
     <style name="Widget.Console.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
         <item name="backgroundTint">?attr/consolePop</item>
         <item name="shapeAppearance">@style/ShapeAppearance.Console.Sheet</item>
-        <item name="android:elevation">@dimen/elevation_lift</item>
+        <item name="android:elevation">@dimen/console_elevation_lift</item>
     </style>
 
     <style name="ThemeOverlay.Console.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Piece numbers that change at night (reference page sphere script: alpha cap 0.98 when dark; stars at night). -->
 <resources>
+    <!-- sphere.opacity.open.night, sphere.opacity.read.night -->
+    <item name="sphere_strength_open" format="float" type="dimen">1</item>
+    <item name="sphere_strength_read" format="float" type="dimen">0.6</item>
     <item name="sphere_alpha_cap" format="float" type="dimen">0.98</item>
     <bool name="sphere_stars">true</bool>
 </resources>

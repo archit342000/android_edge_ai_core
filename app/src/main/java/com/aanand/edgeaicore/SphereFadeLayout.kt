@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import dev.architanand.console.views.R as ConsoleR
 
 /**
  * A short block of words that sits straight on the sphere (rule book 3.3). Behind each line of text and each control it draws
@@ -29,7 +30,7 @@ class SphereFadeLayout @JvmOverloads constructor(context: Context, attrs: Attrib
     )
     private val patchRadius = r.getDimension(R.dimen.sphere_fade_patch_radius)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ContextCompat.getColor(context, R.color.console_bg)
+        color = ContextCompat.getColor(context, ConsoleR.color.console_bg)
         alpha = (ResourcesCompat.getFloat(r, R.dimen.sphere_fade_strength) * FULL_ALPHA).toInt()
         maskFilter = BlurMaskFilter(r.getDimension(R.dimen.sphere_fade_blur), BlurMaskFilter.Blur.NORMAL)
     }

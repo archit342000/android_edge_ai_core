@@ -11,8 +11,8 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Every number the dot sphere uses, filled by `DotSphereView` from `tokens_*.xml` and `pieces.xml` (the reference page's
- * sphere script). Lengths are in dp; per-frame coefficients are per frame of [scriptFrameMs], as in the script.
+ * Every number the dot sphere uses, filled by `DotSphereView` from `pieces.xml` (the shared sphere values and the reference
+ * page's sphere script). Lengths are in dp; per-frame coefficients are per frame of [scriptFrameMs], as in the script.
  */
 data class DotSphereSpec(
     val dotsPhone: Int,

@@ -2,11 +2,48 @@
 <!--
     Console at Rest piece numbers: a piece's own geometry and movement, which the design system keeps as plain
     numbers in reference/console-at-rest.html (the rule book says that page wins on how a piece looks and behaves).
-    Each value names the selector, keyframe or script line it was copied from. Shared values live in tokens_*.xml.
+    Each value names the selector, keyframe or script line it was copied from. Shared values come from the
+    Console at Rest views library (@color/console_*, @dimen/console_*, @integer/console_time_*); the first block
+    holds the shared values that library does not have.
 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+        Shared values the Console at Rest views library does not hold. Each names its tokens.json key;
+        ConsoleTokensTest checks them against ConsoleTokens.
+    -->
+    <!-- size.measure, size.sidePanel, size.rail -->
+    <dimen name="measure">704dp</dimen>
+    <dimen name="side_panel">252dp</dimen>
+    <dimen name="rail">70dp</dimen>
+    <!-- breakpoint.tablet[0], breakpoint.computer[0]: the widths (dp) where the layout changes; the frames use the same numbers as qualifiers -->
+    <integer name="breakpoint_tablet">600</integer>
+    <integer name="breakpoint_computer">1024</integer>
+    <!-- glass.frost, glass.floatBlur, glass.panelBlur, glass.saturate -->
+    <item name="glass_frost" format="float" type="dimen" tools:ignore="UnusedResources">0.9</item>
+    <dimen name="glass_float_blur">14dp</dimen>
+    <dimen name="glass_panel_blur" tools:ignore="UnusedResources">3.6dp</dimen>
+    <item name="glass_saturate" format="float" type="dimen">1.4</item>
+    <!-- sphere.dots.computer, sphere.dots.phone, sphere.sizeFactor, sphere.openUntilScroll -->
+    <integer name="sphere_dots_computer">600</integer>
+    <integer name="sphere_dots_phone">250</integer>
+    <item name="sphere_size_factor" format="float" type="dimen">0.75</item>
+    <dimen name="sphere_open_until_scroll">120dp</dimen>
+    <!-- sphere.opacity.open.day, sphere.opacity.read.day (night in values-night/pieces.xml), sphere.opacity.phoneFactor -->
+    <item name="sphere_strength_open" format="float" type="dimen">0.95</item>
+    <item name="sphere_strength_read" format="float" type="dimen">0.5</item>
+    <item name="sphere_phone_factor" format="float" type="dimen">0.6</item>
+    <!-- sphere.wordsOnSphere: fadeStrength, fadeBlur, padX, padY, patchRadius, panelUnderOpenMix -->
+    <item name="sphere_fade_strength" format="float" type="dimen">0.92</item>
+    <dimen name="sphere_fade_blur">10dp</dimen>
+    <dimen name="sphere_fade_pad_x_min">8dp</dimen>
+    <dimen name="sphere_fade_pad_x_max">14dp</dimen>
+    <dimen name="sphere_fade_pad_y_min">4dp</dimen>
+    <dimen name="sphere_fade_pad_y_max">8dp</dimen>
+    <dimen name="sphere_fade_patch_radius">12dp</dimen>
+    <item name="sphere_panel_under_open_mix" format="float" type="dimen" tools:ignore="UnusedResources">0.45</item>
+
     <!-- Every pressable piece is at least 48 tall at every width (rule book Part 6). -->
-    <dimen name="piece_touch">@dimen/touch_phone</dimen>
+    <dimen name="piece_touch">@dimen/console_touch_phone</dimen>
 
     <!-- .btn: padding 0 18px, gap 8px, 1px edge; .btn-solid:hover translateY(-1px); .btn:active scale(0.96) -->
     <dimen name="button_padding_horizontal">18dp</dimen>

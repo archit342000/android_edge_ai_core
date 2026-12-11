@@ -5,7 +5,8 @@ plugins {
 
 android {
     namespace = "com.aanand.edgeaicore"
-    compileSdk = 34
+    // 36 because the Console at Rest views library requires it (checkDebugAarMetadata); targetSdk stays 34.
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.aanand.edgeaicore"
@@ -61,9 +62,13 @@ kotlin {
     }
 }
 
-// ConsoleTokensTest reads the resource files from disk, so a resource change must re-run the unit tests.
+// ConsoleTokensTest reads the app's and the views library's resource files from disk, so a change to either must
+// re-run the unit tests. The library's directory comes from the included design build (settings.gradle.kts).
+val consoleViewsRes = gradle.includedBuild("android").projectDir.resolve("views/src/main/res")
 tasks.withType<Test>().configureEach {
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(consoleViewsRes).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("consoleViewsRes", consoleViewsRes.path)
 }
 
 configurations.all {
@@ -76,6 +81,11 @@ configurations.all {
 }
 
 dependencies {
+
+    // Console at Rest, built from the design checkout (settings.gradle.kts, docs/standards/dependencies.md).
+    implementation("dev.architanand.console:views:1.7.3")
+    implementation("dev.architanand.console:sphere:1.7.3")
+    implementation("dev.architanand.console:tokens:1.7.3")
 
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")

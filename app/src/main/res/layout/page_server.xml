@@ -21,8 +21,8 @@
             android:orientation="vertical"
             android:paddingStart="@dimen/page_padding"
             android:paddingEnd="@dimen/page_padding"
-            android:paddingTop="@dimen/space_6"
-            android:paddingBottom="@dimen/space_6"
+            android:paddingTop="@dimen/console_space_36"
+            android:paddingBottom="@dimen/console_space_36"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
@@ -85,7 +85,7 @@
                 android:id="@+id/tv_headline"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_3"
+                android:layout_marginTop="@dimen/console_space_12"
                 android:text="@string/app_name"
                 android:textAppearance="@style/TextAppearance.Console.Greeting" />
 
@@ -93,7 +93,7 @@
                 android:id="@+id/tv_server_address"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:textAppearance="@style/TextAppearance.Console.Body"
                 android:textIsSelectable="true" />
 
@@ -114,15 +114,15 @@
             android:orientation="vertical"
             android:paddingStart="@dimen/page_padding"
             android:paddingEnd="@dimen/page_padding"
-            android:paddingTop="@dimen/space_5"
-            android:paddingBottom="@dimen/space_7">
+            android:paddingTop="@dimen/console_space_24"
+            android:paddingBottom="@dimen/console_space_48">
 
             <!-- The status detail can run to several lines, so it opens the panel rather than sitting on the sphere (rule book 3.3). -->
             <TextView
                 android:id="@+id/tv_status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/space_5"
+                android:layout_marginBottom="@dimen/console_space_24"
                 android:textAppearance="@style/TextAppearance.Console.Body" />
 
             <include
@@ -130,7 +130,7 @@
                 layout="@layout/view_notice"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/space_5"
+                android:layout_marginBottom="@dimen/console_space_24"
                 android:visibility="gone" />
 
             <include
@@ -138,7 +138,7 @@
                 layout="@layout/view_explain_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/space_5"
+                android:layout_marginBottom="@dimen/console_space_24"
                 android:visibility="gone" />
 
             <TextView
@@ -150,13 +150,13 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/tick_rule_height"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:background="@drawable/tick_rule" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_3"
+                android:layout_marginTop="@dimen/console_space_12"
                 android:clipChildren="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
@@ -166,7 +166,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginEnd="@dimen/space_3"
+                    android:layout_marginEnd="@dimen/console_space_12"
                     android:ellipsize="middle"
                     android:singleLine="true"
                     android:text="@string/model_none"
@@ -184,7 +184,7 @@
                 android:id="@+id/tv_model_context"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:textAppearance="@style/TextAppearance.Console.Small"
                 android:visibility="gone" />
 
@@ -192,27 +192,27 @@
                 android:id="@+id/progress_model_copy"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:visibility="gone" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_6"
+                android:layout_marginTop="@dimen/console_space_36"
                 android:text="@string/section_server"
                 android:textAppearance="@style/TextAppearance.Console.Label" />
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/tick_rule_height"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:background="@drawable/tick_rule" />
 
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/switch_enable_server"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:enabled="false"
                 android:text="@string/enable_server" />
 
@@ -227,7 +227,7 @@
                 android:id="@+id/switch_allow_network"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_4"
+                android:layout_marginTop="@dimen/console_space_16"
                 android:text="@string/allow_network" />
 
             <TextView
@@ -241,7 +241,7 @@
                 style="@style/Widget.Console.Fold"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_6"
+                android:layout_marginTop="@dimen/console_space_36"
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
@@ -290,7 +290,7 @@
                         android:id="@+id/tv_tests_reason"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="@dimen/space_3"
+                        android:layout_marginBottom="@dimen/console_space_12"
                         android:textAppearance="@style/TextAppearance.Console.Small"
                         android:visibility="gone" />
 
@@ -306,7 +306,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginEnd="@dimen/space_2"
+                            android:layout_marginEnd="@dimen/console_space_8"
                             android:enabled="false"
                             android:text="@string/test_inference" />
 
@@ -323,7 +323,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_3"
+                        android:layout_marginTop="@dimen/console_space_12"
                         android:clipChildren="false"
                         android:orientation="horizontal">
 
@@ -333,7 +333,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginEnd="@dimen/space_2"
+                            android:layout_marginEnd="@dimen/console_space_8"
                             android:enabled="false"
                             android:text="@string/test_vision" />
 
@@ -350,7 +350,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_3"
+                        android:layout_marginTop="@dimen/console_space_12"
                         android:clipChildren="false"
                         android:orientation="horizontal">
 
@@ -360,7 +360,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginEnd="@dimen/space_2"
+                            android:layout_marginEnd="@dimen/console_space_8"
                             android:enabled="false"
                             android:text="@string/test_health" />
 
@@ -377,7 +377,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_3"
+                        android:layout_marginTop="@dimen/console_space_12"
                         android:clipChildren="false"
                         android:orientation="horizontal">
 
@@ -387,7 +387,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginEnd="@dimen/space_2"
+                            android:layout_marginEnd="@dimen/console_space_8"
                             android:hint="@string/probe_hint"
                             android:importantForAutofill="no"
                             android:imeOptions="actionDone"
@@ -409,13 +409,13 @@
                         layout="@layout/view_explain_card"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_4"
+                        android:layout_marginTop="@dimen/console_space_16"
                         android:visibility="gone" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_5"
+                        android:layout_marginTop="@dimen/console_space_24"
                         android:text="@string/section_logs"
                         android:textAppearance="@style/TextAppearance.Console.Label" />
 
@@ -423,7 +423,7 @@
                     <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="@dimen/code_box_height"
-                        android:layout_marginTop="@dimen/space_2"
+                        android:layout_marginTop="@dimen/console_space_8"
                         android:background="@drawable/code_box">
 
                         <androidx.core.widget.NestedScrollView

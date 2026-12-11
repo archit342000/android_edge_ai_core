@@ -1,16 +1,13 @@
 package com.aanand.edgeaicore
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonElement
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
+import dev.architanand.console.tokens.ConsoleTokens
+import dev.architanand.console.tokens.ConsoleTokens.Sphere
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
-import java.io.InputStreamReader
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.abs
 import kotlin.math.max
@@ -18,71 +15,97 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * Checks the app's Console at Rest resources against a snapshot of the design system's `tokens.json`
- * (`src/test/resources/console-at-rest/tokens.json`): every shared value has a resource with the same value,
- * text stays readable on every surface it is drawn on, and the sphere numbers copied from the reference page
- * agree with the formulas `tokens.json` gives in words.
+ * Checks the Console at Rest values the app draws with against `ConsoleTokens` (the design system's generated Kotlin
+ * object): the views library's resources (`@color/console_*`, `@dimen/console_*`, `@integer/console_time_*`), the
+ * values the library does not hold, which the app keeps in `type.xml` and `pieces.xml`, and that the app never defines
+ * a library name again. Text stays readable on every surface it is drawn on, and the sphere numbers copied from the
+ * reference page agree with the formulas `ConsoleTokens` gives in words.
  */
 class ConsoleTokensTest {
 
-    private val tokens: JsonObject = javaClass.classLoader!!.getResourceAsStream("console-at-rest/tokens.json")!!.use {
-        JsonParser.parseReader(InputStreamReader(it)).asJsonObject
-    }
-    private val day = Resources(File(RES_DIR, "values"), null)
-    private val night = Resources(File(RES_DIR, "values-night"), day)
+    private val libraryDir: File = System.getProperty(LIBRARY_RES_PROPERTY)?.let(::File)?.takeIf { it.isDirectory }
+        ?: error("System property $LIBRARY_RES_PROPERTY must name the views library's res directory (set in app/build.gradle.kts)")
+    private val libraryDay = Resources(File(libraryDir, "values"))
+    private val libraryNight = Resources(File(libraryDir, "values-night"))
+    private val appDay = Resources(File(RES_DIR, "values"))
+    private val appNight = Resources(File(RES_DIR, "values-night"))
+
+    /** Android's lookup order: a night value before a day one, the app's before the library's. */
+    private val day = Lookup(listOf(appDay, libraryDay))
+    private val night = Lookup(listOf(appNight, libraryNight, appDay, libraryDay))
 
     @Test
     fun everyColourMatchesForDayAndNight() {
-        val colour = tokens.obj("colour")
-        for ((mode, res) in listOf("day" to day, "night" to night)) {
-            for ((key, value) in colour.obj(mode).entrySet()) {
-                when (key) {
-                    "dots" -> value.asJsonArray.forEachIndexed { i, v -> assertColour(res, "console_dot_${i + 1}", v.asString) }
-                    "solid" -> value.asJsonObject.entrySet().forEach { (k, v) -> assertColour(res, "console_solid_${snake(k)}", v.asString) }
-                    else -> assertColour(res, "console_${snake(key)}", value.asString)
+        for ((palette, res) in listOf(ConsoleTokens.day to day, ConsoleTokens.night to night)) {
+            for (field in ConsoleTokens.Palette::class.java.declaredFields) {
+                field.isAccessible = true
+                val value = field.get(palette)
+                when {
+                    field.name == "dots" ->
+                        (value as List<*>).forEachIndexed { i, v -> assertColour(res, "console_dot_${i + 1}", v as Long) }
+                    value is Long -> assertColour(res, "console_${snake(field.name)}", value)
+                    value is String -> Unit // the CSS shadows; Android uses the elevations instead
+                    else -> fail("Unexpected Palette field ${field.name}")
                 }
             }
         }
-        for ((key, value) in colour.obj("code").entrySet()) assertColour(day, "console_code_${snake(key)}", value.asString)
+        assertColour(day, "console_code_keyword", ConsoleTokens.Code.keyword)
+        assertColour(day, "console_code_string", ConsoleTokens.Code.string)
+        assertColour(day, "console_code_comment", ConsoleTokens.Code.comment)
+        assertColour(day, "console_code_line_number", ConsoleTokens.Code.lineNumber)
+    }
+
+    @Test
+    fun theAppDefinesNoLibraryValueAgain() {
+        for (app in listOf(appDay, appNight)) {
+            for (library in listOf(libraryDay, libraryNight)) {
+                val again = app.names() intersect library.names()
+                assertTrue("The app defines library values again: $again", again.isEmpty())
+            }
+        }
     }
 
     @Test
     fun spacingSizesAndCornersMatch() {
-        tokens.getAsJsonArray("space").forEachIndexed { i, v -> assertNumber(day, "space_${i + 1}", v.asDouble) }
-        assertNumber(day, "page_padding_phone", tokens.obj("pagePadding")["phone"].asDouble)
-        assertNumber(day, "page_padding_other", tokens.obj("pagePadding")["other"].asDouble)
-        val size = tokens.obj("size")
-        assertNumber(day, "touch_phone", size.obj("touch")["phone"].asDouble)
-        assertNumber(day, "touch_other", size.obj("touch")["other"].asDouble)
-        for (key in listOf("measure", "sidePanel", "rail", "statusLight")) assertNumber(day, snake(key), size[key].asDouble)
-        for ((name, corners) in tokens.obj("radius").entrySet()) {
-            for ((corner, v) in corners.asJsonObject.entrySet()) assertNumber(day, "radius_${name}_${snake(corner)}", v.asDouble)
+        ConsoleTokens.space.forEach { assertNumber(day, "console_space_$it", it.toDouble()) }
+        assertNumber(day, "console_page_padding_phone", ConsoleTokens.PagePadding.phone.toDouble())
+        assertNumber(day, "console_page_padding", ConsoleTokens.PagePadding.other.toDouble())
+        assertNumber(day, "console_touch_phone", ConsoleTokens.Size.Touch.phone.toDouble())
+        assertNumber(day, "console_touch", ConsoleTokens.Size.Touch.other.toDouble())
+        assertNumber(day, "console_status_light", ConsoleTokens.Size.statusLight.toDouble())
+        assertNumber(day, "measure", ConsoleTokens.Size.measure.toDouble())
+        assertNumber(day, "side_panel", ConsoleTokens.Size.sidePanel.toDouble())
+        assertNumber(day, "rail", ConsoleTokens.Size.rail.toDouble())
+        for ((name, corners) in listOf(
+            "small" to ConsoleTokens.Radius.small, "control" to ConsoleTokens.Radius.control,
+            "panel" to ConsoleTokens.Radius.panel, "sheet" to ConsoleTokens.Radius.sheet,
+        )) {
+            assertNumber(day, "console_radius_${name}_top_left", corners.topLeft.toDouble())
+            assertNumber(day, "console_radius_${name}_top_right", corners.topRight.toDouble())
+            assertNumber(day, "console_radius_${name}_bottom_right", corners.bottomRight.toDouble())
+            assertNumber(day, "console_radius_${name}_bottom_left", corners.bottomLeft.toDouble())
         }
     }
 
     @Test
     fun lettering() {
-        for ((name, style) in tokens.obj("text").entrySet()) {
-            val s = style.asJsonObject
-            val size = s["size"]
-            if (size.isJsonArray) {
-                assertNumber(day, "text_${name}_size_min", size.asJsonArray[0].asDouble)
-                assertNumber(day, "text_${name}_size_max", size.asJsonArray[1].asDouble)
-            } else {
-                assertNumber(day, "text_${name}_size", size.asDouble)
-            }
-            assertNumber(day, "text_${name}_weight", s["weight"].asDouble)
-            s["tracking"]?.let { assertNumber(day, "text_${name}_tracking", it.asDouble) }
-            s["lineHeight"]?.let { assertNumber(day, "text_${name}_line_height", it.asDouble) }
+        for ((name, style) in TEXT_STYLES) {
+            assertNumber(day, "console_text_$name", style.sizeMin.toDouble())
+            if (style.sizeMax != style.sizeMin) assertNumber(day, "text_${name}_size_max", style.sizeMax.toDouble())
+            assertNumber(day, "text_${name}_weight", style.weight.toDouble())
+            if (style.tracking != 0.0) assertNumber(day, "text_${name}_tracking", style.tracking)
+            style.lineHeight?.let { assertNumber(day, "text_${name}_line_height", it) }
         }
         val fontFiles = mapOf(
-            "display" to mapOf(600 to "sora_semibold", 700 to "sora_bold"),
-            "text" to mapOf(400 to "instrument_sans_regular", 500 to "instrument_sans_medium", 600 to "instrument_sans_semibold"),
-            "mono" to mapOf(400 to "jetbrains_mono_regular", 500 to "jetbrains_mono_medium"),
+            ConsoleTokens.Font.DISPLAY to mapOf(600 to "sora_semibold", 700 to "sora_bold"),
+            ConsoleTokens.Font.TEXT to mapOf(
+                400 to "instrument_sans_regular", 500 to "instrument_sans_medium", 600 to "instrument_sans_semibold",
+            ),
+            ConsoleTokens.Font.MONO to mapOf(400 to "jetbrains_mono_regular", 500 to "jetbrains_mono_medium"),
         )
-        for ((role, weights) in tokens.obj("font").obj("weights").entrySet()) {
-            for (w in weights.asJsonArray) {
-                val file = fontFiles.getValue(role)[w.asInt] ?: error("No font file mapped for $role $w")
+        for (font in ConsoleTokens.Font.entries) {
+            for (w in font.weights) {
+                val file = fontFiles.getValue(font)[w] ?: error("No font file mapped for $font $w")
                 assertTrue("$file.ttf is missing", File(RES_DIR, "font/$file.ttf").isFile)
             }
         }
@@ -90,65 +113,69 @@ class ConsoleTokensTest {
 
     @Test
     fun theThreeCurvesMatch() {
-        for ((name, points) in tokens.obj("motion").obj("curve").entrySet()) {
+        val curves = ConsoleTokens.Motion.Curve
+        for ((name, points) in listOf("spring" to curves.spring, "liquid" to curves.liquid, "pop" to curves.pop)) {
             val file = File(RES_DIR, "interpolator/ease_$name.xml")
             val e = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
             val actual = listOf("controlX1", "controlY1", "controlX2", "controlY2").map { e.getAttribute("android:$it").toDouble() }
-            assertEquals("curve $name", points.asJsonArray.map { it.asDouble }, actual)
+            assertEquals("curve $name", points, actual)
         }
     }
 
     @Test
     fun lineHeightsAreTheTextSizeTimesTheTokenFactor() {
-        for ((style, size) in listOf("greeting" to "text_greeting_size_min", "page" to "text_page_size_min", "body" to "text_body_size", "code" to "text_code_size")) {
-            assertNumber(day, "line_height_$style", day.number(size) * day.number("text_${style}_line_height"))
+        for (style in listOf("greeting", "page", "body", "code")) {
+            assertNumber(day, "line_height_$style", day.number("console_text_$style") * day.number("text_${style}_line_height"))
         }
     }
 
     @Test
     fun motionShadowsGlassAndSphereNumbers() {
-        for ((key, v) in tokens.obj("motion").obj("duration").entrySet()) assertNumber(day, "duration_$key", v.asDouble)
-        assertNumber(day, "breakpoint_tablet", tokens.obj("breakpoint").getAsJsonArray("tablet")[0].asDouble)
-        assertNumber(day, "breakpoint_computer", tokens.obj("breakpoint").getAsJsonArray("computer")[0].asDouble)
-        val elevation = tokens.obj("shadow").obj("androidElevation")
-        assertNumber(day, "elevation_rest", elevation["rest"].asDouble)
-        assertNumber(day, "elevation_lift", elevation["lift"].asDouble)
-        val glass = tokens.obj("glass")
-        for (key in listOf("frost", "floatBlur", "panelBlur", "saturate")) assertNumber(day, "glass_${snake(key)}", glass[key].asDouble)
-
-        val sphere = tokens.obj("sphere")
-        assertNumber(day, "sphere_dots_computer", sphere.obj("dots")["computer"].asDouble)
-        assertNumber(day, "sphere_dots_phone", sphere.obj("dots")["phone"].asDouble)
-        assertNumber(day, "sphere_size_factor", sphere["sizeFactor"].asDouble)
-        assertNumber(day, "sphere_open_until_scroll", sphere["openUntilScroll"].asDouble)
-        val opacity = sphere.obj("opacity")
-        for ((mode, res) in listOf("day" to day, "night" to night)) {
-            assertNumber(res, "sphere_strength_open", opacity.obj("open")[mode].asDouble)
-            assertNumber(res, "sphere_strength_read", opacity.obj("read")[mode].asDouble)
+        val duration = ConsoleTokens.Motion.Duration
+        val durations = listOf(
+            "fast" to duration.fast, "base" to duration.base, "slow" to duration.slow, "enter" to duration.enter, "greet" to duration.greet,
+        )
+        for ((key, ms) in durations) {
+            assertNumber(day, "console_time_$key", ms.toDouble())
         }
-        assertNumber(day, "sphere_phone_factor", opacity["phoneFactor"].asDouble)
-        val words = sphere.obj("wordsOnSphere")
-        assertNumber(day, "sphere_fade_strength", words["fadeStrength"].asDouble)
-        assertNumber(day, "sphere_fade_blur", words["fadeBlur"].asDouble)
-        assertNumber(day, "sphere_fade_pad_x_min", words.getAsJsonArray("padX")[0].asDouble)
-        assertNumber(day, "sphere_fade_pad_x_max", words.getAsJsonArray("padX")[1].asDouble)
-        assertNumber(day, "sphere_fade_pad_y_min", words.getAsJsonArray("padY")[0].asDouble)
-        assertNumber(day, "sphere_fade_pad_y_max", words.getAsJsonArray("padY")[1].asDouble)
-        assertNumber(day, "sphere_fade_patch_radius", words["patchRadius"].asDouble)
-        assertNumber(day, "sphere_panel_under_open_mix", words["panelUnderOpenMix"].asDouble)
+        assertNumber(day, "breakpoint_tablet", ConsoleTokens.Breakpoint.tablet[0].toDouble())
+        assertNumber(day, "breakpoint_computer", ConsoleTokens.Breakpoint.computer[0].toDouble())
+        assertNumber(day, "console_elevation_rest", ConsoleTokens.Elevation.rest.toDouble())
+        assertNumber(day, "console_elevation_lift", ConsoleTokens.Elevation.lift.toDouble())
+        assertNumber(day, "glass_frost", ConsoleTokens.Glass.frost)
+        assertNumber(day, "glass_float_blur", ConsoleTokens.Glass.floatBlur.toDouble())
+        assertNumber(day, "glass_panel_blur", ConsoleTokens.Glass.panelBlur)
+        assertNumber(day, "glass_saturate", ConsoleTokens.Glass.saturate)
+
+        assertNumber(day, "sphere_dots_computer", Sphere.Dots.computer.toDouble())
+        assertNumber(day, "sphere_dots_phone", Sphere.Dots.phone.toDouble())
+        assertNumber(day, "sphere_size_factor", Sphere.sizeFactor)
+        assertNumber(day, "sphere_open_until_scroll", Sphere.openUntilScroll.toDouble())
+        assertNumber(day, "sphere_strength_open", Sphere.Opacity.Open.day)
+        assertNumber(night, "sphere_strength_open", Sphere.Opacity.Open.night.toDouble())
+        assertNumber(day, "sphere_strength_read", Sphere.Opacity.Read.day)
+        assertNumber(night, "sphere_strength_read", Sphere.Opacity.Read.night)
+        assertNumber(day, "sphere_phone_factor", Sphere.Opacity.phoneFactor)
+        val words = Sphere.WordsOnSphere
+        assertNumber(day, "sphere_fade_strength", words.fadeStrength)
+        assertNumber(day, "sphere_fade_blur", words.fadeBlur.toDouble())
+        assertNumber(day, "sphere_fade_pad_x_min", words.padX[0].toDouble())
+        assertNumber(day, "sphere_fade_pad_x_max", words.padX[1].toDouble())
+        assertNumber(day, "sphere_fade_pad_y_min", words.padY[0].toDouble())
+        assertNumber(day, "sphere_fade_pad_y_max", words.padY[1].toDouble())
+        assertNumber(day, "sphere_fade_patch_radius", words.patchRadius.toDouble())
+        assertNumber(day, "sphere_panel_under_open_mix", words.panelUnderOpenMix)
     }
 
     @Test
     fun sphereNumbersFromTheReferencePageAgreeWithTheFormulasInWords() {
-        val sphere = tokens.obj("sphere")
-        val radius = sphere.obj("radius")
-        assertInFormula(radius["computer"].asString, "sphere_radius_computer")
-        assertInFormula(radius["computer"].asString, "sphere_radius_computer_min")
-        assertInFormula(radius["phone"].asString, "sphere_radius_phone")
-        assertInFormula(sphere["stretch"].asString, "sphere_stretch_factor")
-        assertInFormula(sphere["stretch"].asString, "sphere_stretch_cap")
-        assertInFormula(sphere["spacing"].asString, "sphere_golden_angle")
-        val padRule = sphere.obj("wordsOnSphere")["padRule"].asString
+        assertInFormula(Sphere.Radius.computer, "sphere_radius_computer")
+        assertInFormula(Sphere.Radius.computer, "sphere_radius_computer_min")
+        assertInFormula(Sphere.Radius.phone, "sphere_radius_phone")
+        assertInFormula(Sphere.stretch, "sphere_stretch_factor")
+        assertInFormula(Sphere.stretch, "sphere_stretch_cap")
+        assertInFormula(Sphere.spacing, "sphere_golden_angle")
+        val padRule = Sphere.WordsOnSphere.padRule
         assertTrue(padRule, padRule.contains("${pct(day.number("sphere_fade_pad_x_factor"))}%"))
         assertTrue(padRule, padRule.contains("${pct(day.number("sphere_fade_pad_y_factor"))}%"))
     }
@@ -161,49 +188,53 @@ class ConsoleTokensTest {
      */
     @Test
     fun textContrastOnEverySurface() {
-        val colour = tokens.obj("colour")
         val maxDot = (day.number("sphere_dot_size_min") + day.number("sphere_dot_size_range")) *
             (day.number("sphere_dot_size_base") + day.number("sphere_dot_size_user") * day.number("sphere_size_factor"))
-        val panelBlur = tokens.obj("glass")["panelBlur"].asDouble
-        val floatBlur = tokens.obj("glass")["floatBlur"].asDouble
-        for ((mode, res) in listOf("day" to day, "night" to night)) {
-            val c = colour.obj(mode)
-            fun col(key: String) = rgba(c[key].asString)
-            val bg = col("bg")
+        val panelBlur = ConsoleTokens.Glass.panelBlur
+        val floatBlur = ConsoleTokens.Glass.floatBlur.toDouble()
+        for ((mode, palette, res) in listOf(Triple("day", ConsoleTokens.day, day), Triple("night", ConsoleTokens.night, night))) {
+            val bg = argb(palette.bg)
+            val dots = palette.dots.map(::argb)
             val read = res.number("sphere_strength_read") * res.number("sphere_alpha_cap")
-            fun under(blur: Double) = c.getAsJsonArray("dots").map { over(rgba(it.asString), bg, read * (maxDot / (maxDot + blur)).pow(2)) }
-            val panel = under(panelBlur).map { over(col("glassOpen"), it) }
-            val solid = c.obj("solid")
+            fun under(blur: Double) = dots.map { over(it, bg, read * (maxDot / (maxDot + blur)).pow(2)) }
+            val panel = under(panelBlur).map { over(argb(palette.glassOpen), it) }
             val surfaces = mapOf(
                 "glassOpen" to panel,
-                "glassStrong on glassOpen" to panel.map { over(col("glassStrong"), it) },
-                "glass" to under(floatBlur).map { over(col("glass"), it) },
-                "pop" to under(floatBlur).map { over(col("pop"), it) },
-                "solid glassOpen" to listOf(rgba(solid["glassOpen"].asString)),
-                "solid glassStrong" to listOf(rgba(solid["glassStrong"].asString)),
-                "solid glass" to listOf(rgba(solid["glass"].asString)),
-                "solid pop" to listOf(rgba(solid["pop"].asString)),
+                "glassStrong on glassOpen" to panel.map { over(argb(palette.glassStrong), it) },
+                "glass" to under(floatBlur).map { over(argb(palette.glass), it) },
+                "pop" to under(floatBlur).map { over(argb(palette.pop), it) },
+                "solid glassOpen" to listOf(argb(palette.solidGlassOpen)),
+                "solid glassStrong" to listOf(argb(palette.solidGlassStrong)),
+                "solid glass" to listOf(argb(palette.solidGlass)),
+                "solid pop" to listOf(argb(palette.solidPop)),
             )
             val tints = mapOf(
-                "accentSoft on glassOpen" to panel.map { over(col("accentSoft"), it) },
-                "well on glassOpen" to panel.map { over(col("well"), it) },
-                "accentSoft on solid glassOpen" to listOf(over(col("accentSoft"), rgba(solid["glassOpen"].asString))),
-                "well on solid glassOpen" to listOf(over(col("well"), rgba(solid["glassOpen"].asString))),
+                "accentSoft on glassOpen" to panel.map { over(argb(palette.accentSoft), it) },
+                "well on glassOpen" to panel.map { over(argb(palette.well), it) },
+                "accentSoft on solid glassOpen" to listOf(over(argb(palette.accentSoft), argb(palette.solidGlassOpen))),
+                "well on solid glassOpen" to listOf(over(argb(palette.well), argb(palette.solidGlassOpen))),
             )
             // Words on the open sphere sit on a fade patch: the page colour at fade strength over a full-strength dot.
             val open = res.number("sphere_strength_open") * res.number("sphere_alpha_cap")
-            val fade = c.getAsJsonArray("dots").map { over(bg, over(rgba(it.asString), bg, open), day.number("sphere_fade_strength")) }
+            val fade = dots.map { over(bg, over(it, bg, open), day.number("sphere_fade_strength")) }
 
-            for (text in listOf("fg", "muted", "accentText", "ok", "warn", "bad")) {
-                for ((name, under) in surfaces) assertReadable("$mode $text on $name", col(text), under)
+            val texts = mapOf(
+                "fg" to palette.fg, "muted" to palette.muted, "accentText" to palette.accentText,
+                "ok" to palette.ok, "warn" to palette.warn, "bad" to palette.bad,
+            )
+            for ((text, colour) in texts) {
+                for ((name, under) in surfaces) assertReadable("$mode $text on $name", argb(colour), under)
             }
             for (text in listOf("fg", "muted", "accentText")) {
-                for ((name, under) in tints) assertReadable("$mode $text on $name", col(text), under)
+                for ((name, under) in tints) assertReadable("$mode $text on $name", argb(texts.getValue(text)), under)
             }
-            for (text in listOf("fg", "muted")) assertReadable("$mode $text on the fade", col(text), fade)
-            assertReadable("$mode accentFg on accent", col("accentFg"), listOf(col("accent")))
-            assertReadable("$mode accentFg on badSolid", col("accentFg"), listOf(col("badSolid")))
-            assertReadable("$mode codeFg on codeBg", col("codeFg"), (surfaces.getValue("glassOpen") + surfaces.getValue("solid glassOpen")).map { over(col("codeBg"), it) })
+            for (text in listOf("fg", "muted")) assertReadable("$mode $text on the fade", argb(texts.getValue(text)), fade)
+            assertReadable("$mode accentFg on accent", argb(palette.accentFg), listOf(argb(palette.accent)))
+            assertReadable("$mode accentFg on badSolid", argb(palette.accentFg), listOf(argb(palette.badSolid)))
+            assertReadable(
+                "$mode codeFg on codeBg", argb(palette.codeFg),
+                (surfaces.getValue("glassOpen") + surfaces.getValue("solid glassOpen")).map { over(argb(palette.codeBg), it) },
+            )
         }
     }
 
@@ -219,21 +250,20 @@ class ConsoleTokensTest {
         assertTrue("$resource ($raw) is not in \"$formula\"", formula.contains(raw))
     }
 
-    private fun assertColour(res: Resources, name: String, token: String) {
-        val expected = rgba(token)
+    private fun assertColour(res: Lookup, name: String, token: Long) {
+        val expected = argb(token)
         val actual = argb(res.raw(name))
-        for (i in 0..2) assertEquals("$name channel $i", expected[i], actual[i], 0.0)
-        assertEquals("$name alpha", (expected[3] * 255).let { Math.round(it).toDouble() }, actual[3] * 255, 0.01)
+        for (i in 0..3) assertEquals("$name channel $i", expected[i], actual[i], 0.0)
     }
 
-    private fun assertNumber(res: Resources, name: String, expected: Double) {
+    private fun assertNumber(res: Lookup, name: String, expected: Double) {
         val actual = res.number(name)
-        assertTrue("$name is $actual, tokens.json says $expected", abs(actual - expected) <= 1e-6 * max(1.0, abs(expected)))
+        assertTrue("$name is $actual, ConsoleTokens says $expected", abs(actual - expected) <= 1e-6 * max(1.0, abs(expected)))
     }
 
-    /** One resource directory, falling back to the default directory as Android does for night resources. */
-    private class Resources(dir: File, private val fallback: Resources?) {
-        private val values = HashMap<String, String>()
+    /** The named values of one resource directory (empty when the directory does not exist). */
+    private class Resources(dir: File) {
+        val values = HashMap<String, String>()
 
         init {
             dir.listFiles { f -> f.extension == "xml" }?.forEach { file ->
@@ -247,28 +277,27 @@ class ConsoleTokensTest {
             }
         }
 
+        fun names(): Set<String> = values.keys
+    }
+
+    /** Resource directories searched in order, as Android resolves a name; `@type/name` references are followed. */
+    private class Lookup(private val order: List<Resources>) {
         fun raw(name: String): String {
-            val v = values[name] ?: fallback?.raw(name) ?: error("No resource named $name")
+            val v = order.firstNotNullOfOrNull { it.values[name] } ?: error("No resource named $name")
             return if (v.startsWith("@")) raw(v.substringAfter('/')) else v
         }
 
         fun number(name: String): Double = raw(name).removeSuffix("dp").removeSuffix("sp").toDouble()
     }
 
-    private fun JsonObject.obj(key: String): JsonObject = getAsJsonObject(key)
-
-    private fun JsonArray.forEachIndexed(block: (Int, JsonElement) -> Unit) = toList().forEachIndexed(block)
-
     private fun snake(key: String) = key.replace(Regex("([A-Z])")) { "_" + it.value.lowercase() }
 
     private fun pct(fraction: Double) = Math.round(fraction * 100).toString()
 
-    /** `#RRGGBB` or `rgba(r,g,b,a)` as r, g, b in 0..255 and a in 0..1. */
-    private fun rgba(v: String): DoubleArray {
-        if (v.startsWith("#")) return doubleArrayOf(hex(v, 1), hex(v, 3), hex(v, 5), 1.0)
-        val parts = v.substringAfter('(').substringBefore(')').split(',').map { it.trim().toDouble() }
-        return doubleArrayOf(parts[0], parts[1], parts[2], parts[3])
-    }
+    /** A `ConsoleTokens` colour (0xAARRGGBB) as r, g, b in 0..255 and a in 0..1. */
+    private fun argb(v: Long): DoubleArray = doubleArrayOf(
+        ((v shr 16) and 0xFF).toDouble(), ((v shr 8) and 0xFF).toDouble(), (v and 0xFF).toDouble(), ((v shr 24) and 0xFF) / 255.0,
+    )
 
     /** Android `#AARRGGBB` as r, g, b in 0..255 and a in 0..1. */
     private fun argb(v: String): DoubleArray {
@@ -295,6 +324,15 @@ class ConsoleTokensTest {
     companion object {
         /** Gradle runs unit tests from the module directory. */
         private val RES_DIR = File("src/main/res")
+
+        /** Set by app/build.gradle.kts to the views library's `src/main/res` in the design checkout. */
+        private const val LIBRARY_RES_PROPERTY = "consoleViewsRes"
         private const val MIN_CONTRAST = 4.5
+        private val TEXT_STYLES = listOf(
+            "hero" to ConsoleTokens.Text.hero, "greeting" to ConsoleTokens.Text.greeting, "page" to ConsoleTokens.Text.page,
+            "popup" to ConsoleTokens.Text.popup, "section" to ConsoleTokens.Text.section, "heading" to ConsoleTokens.Text.heading,
+            "body" to ConsoleTokens.Text.body, "strong" to ConsoleTokens.Text.strong, "small" to ConsoleTokens.Text.small,
+            "label" to ConsoleTokens.Text.label, "code" to ConsoleTokens.Text.code,
+        )
     }
 }

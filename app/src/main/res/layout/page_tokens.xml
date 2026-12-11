@@ -28,8 +28,8 @@
             android:orientation="vertical"
             android:paddingStart="@dimen/page_padding"
             android:paddingEnd="@dimen/page_padding"
-            android:paddingTop="@dimen/space_5"
-            android:paddingBottom="@dimen/space_7">
+            android:paddingTop="@dimen/console_space_24"
+            android:paddingBottom="@dimen/console_space_48">
 
             <TextView
                 android:layout_width="wrap_content"
@@ -40,7 +40,7 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/tick_rule_height"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:background="@drawable/tick_rule" />
 
             <TextView
@@ -48,14 +48,14 @@
                 style="@style/Widget.Console.CodeBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_3"
+                android:layout_marginTop="@dimen/console_space_12"
                 android:text="@string/no_token_generated"
                 android:textIsSelectable="true" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_3"
+                android:layout_marginTop="@dimen/console_space_12"
                 android:clipChildren="false"
                 android:orientation="horizontal">
 
@@ -65,7 +65,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginEnd="@dimen/space_2"
+                    android:layout_marginEnd="@dimen/console_space_8"
                     android:text="@string/generate_token" />
 
                 <com.google.android.material.button.MaterialButton
@@ -83,7 +83,7 @@
                 style="@style/Widget.Console.Button.Plain"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:enabled="false"
                 android:text="@string/delete_token" />
 
@@ -97,20 +97,20 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_6"
+                android:layout_marginTop="@dimen/console_space_36"
                 android:text="@string/section_backup"
                 android:textAppearance="@style/TextAppearance.Console.Label" />
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/tick_rule_height"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:background="@drawable/tick_rule" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_3"
+                android:layout_marginTop="@dimen/console_space_12"
                 android:clipChildren="false"
                 android:orientation="horizontal">
 
@@ -120,7 +120,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginEnd="@dimen/space_2"
+                    android:layout_marginEnd="@dimen/console_space_8"
                     android:text="@string/backup_tokens" />
 
                 <com.google.android.material.button.MaterialButton
@@ -135,7 +135,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:text="@string/backup_secret"
                 android:textAppearance="@style/TextAppearance.Console.Small" />
 
@@ -143,21 +143,21 @@
                 android:id="@+id/tv_authorized_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_6"
+                android:layout_marginTop="@dimen/console_space_36"
                 android:text="@string/section_authorized_apps"
                 android:textAppearance="@style/TextAppearance.Console.Label" />
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/tick_rule_height"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:background="@drawable/tick_rule" />
 
             <TextView
                 android:id="@+id/tv_no_authorized_apps"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_3"
+                android:layout_marginTop="@dimen/console_space_12"
                 android:text="@string/no_authorized_apps"
                 android:textAppearance="@style/TextAppearance.Console.Body"
                 android:textColor="@color/console_muted" />
@@ -166,7 +166,7 @@
                 android:id="@+id/ll_authorized_apps"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginTop="@dimen/console_space_8"
                 android:clipChildren="false"
                 android:orientation="vertical" />
         </LinearLayout>

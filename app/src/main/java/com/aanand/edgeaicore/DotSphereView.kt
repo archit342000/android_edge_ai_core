@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.withScale
 import java.util.Random
+import dev.architanand.console.views.R as ConsoleR
 
 /**
  * The background of every screen: the dot sphere (rule book Part 3) and, at night, the still stars. Draws what
@@ -26,7 +27,7 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val density = resources.displayMetrics.density
     private val model = DotSphereModel(specFrom(resources), SEED)
     private val palette = DOT_COLOURS.map { ContextCompat.getColor(context, it) }.toIntArray()
-    private val starColour = ContextCompat.getColor(context, R.color.console_fg)
+    private val starColour = ContextCompat.getColor(context, ConsoleR.color.console_fg)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val frosts = mutableListOf<SphereFrostView>()
     private val showStars = resources.getBoolean(R.bool.sphere_stars)
@@ -232,7 +233,8 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
         private const val FULL_ALPHA = 255
         private const val STAR_FIELDS = 4
         private val DOT_COLOURS = intArrayOf(
-            R.color.console_dot_1, R.color.console_dot_2, R.color.console_dot_3, R.color.console_dot_4, R.color.console_dot_5,
+            ConsoleR.color.console_dot_1, ConsoleR.color.console_dot_2, ConsoleR.color.console_dot_3,
+            ConsoleR.color.console_dot_4, ConsoleR.color.console_dot_5,
         )
 
         private fun specFrom(r: Resources): DotSphereSpec {

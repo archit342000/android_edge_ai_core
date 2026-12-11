@@ -77,6 +77,7 @@ import com.google.gson.JsonPrimitive
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import org.json.JSONObject
+import dev.architanand.console.views.R as ConsoleR
 
 class MainActivity : AppCompatActivity() {
 
@@ -577,7 +578,7 @@ class MainActivity : AppCompatActivity() {
         foldChevron.animate().cancel()
         if (animate && ValueAnimator.areAnimatorsEnabled()) {
             foldChevron.animate().rotation(angle)
-                .setDuration(resources.getInteger(R.integer.duration_base).toLong())
+                .setDuration(resources.getInteger(ConsoleR.integer.console_time_base).toLong())
                 .setInterpolator(AnimationUtils.loadInterpolator(this, R.interpolator.ease_spring))
                 .start()
         } else {
@@ -650,8 +651,10 @@ class MainActivity : AppCompatActivity() {
         if (solid || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val r = resources
         val panel = floatArrayOf(
-            r.getDimension(R.dimen.radius_panel_top_left), r.getDimension(R.dimen.radius_panel_top_right),
-            r.getDimension(R.dimen.radius_panel_bottom_right), r.getDimension(R.dimen.radius_panel_bottom_left),
+            r.getDimension(ConsoleR.dimen.console_radius_panel_top_left),
+            r.getDimension(ConsoleR.dimen.console_radius_panel_top_right),
+            r.getDimension(ConsoleR.dimen.console_radius_panel_bottom_right),
+            r.getDimension(ConsoleR.dimen.console_radius_panel_bottom_left),
         )
         findViewById<SphereFrostView?>(R.id.frost_nav)?.attach(sphere, r.getDimension(R.dimen.glass_float_blur), panel)
     }

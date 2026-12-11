@@ -58,17 +58,6 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of `compileSdk` than 34 is available: 36"
-        errorLine1="    compileSdk = 34"
-        errorLine2="    ~~~~~~~~~~~~~~~">
-        <location
-            file="build.gradle.kts"
-            line="8"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
         message="A newer version of androidx.core:core-ktx than 1.12.0 is available: 1.19.1"
         errorLine1="    implementation(&quot;androidx.core:core-ktx:1.12.0&quot;)"
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">

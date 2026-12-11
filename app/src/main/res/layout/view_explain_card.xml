@@ -17,13 +17,13 @@
         android:id="@+id/tv_explain_body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_2"
+        android:layout_marginTop="@dimen/console_space_8"
         android:textAppearance="@style/TextAppearance.Console.Body" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_4"
+        android:layout_marginTop="@dimen/console_space_16"
         android:clipChildren="false"
         android:orientation="horizontal">
 
@@ -33,7 +33,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginEnd="@dimen/space_2"
+            android:layout_marginEnd="@dimen/console_space_8"
             android:text="@string/not_now" />
 
         <com.google.android.material.button.MaterialButton

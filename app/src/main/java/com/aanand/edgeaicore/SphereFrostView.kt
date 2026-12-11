@@ -17,6 +17,7 @@ import android.view.ViewOutlineProvider
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import dev.architanand.console.views.R as ConsoleR
 
 /**
  * Frosted glass behind one floating piece (rule book 2.1), on API 31 and later: a blurred, more saturated copy of the
@@ -26,7 +27,7 @@ import androidx.core.content.res.ResourcesCompat
  */
 class SphereFrostView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val pxPerDp = resources.displayMetrics.density
-    private val pageColour = ContextCompat.getColor(context, R.color.console_bg)
+    private val pageColour = ContextCompat.getColor(context, ConsoleR.color.console_bg)
     private var sphere: DotSphereView? = null
     private var radii = FloatArray(CORNERS * 2)
     private val path = Path()

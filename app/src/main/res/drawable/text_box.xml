@@ -5,13 +5,13 @@
         <layer-list>
             <item>
             <shape>
-                    <corners android:topLeftRadius="@dimen/radius_control_top_left" android:topRightRadius="@dimen/radius_control_top_right" android:bottomRightRadius="@dimen/radius_control_bottom_right" android:bottomLeftRadius="@dimen/radius_control_bottom_left" />
+                    <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
                     <solid android:color="@android:color/transparent" />
                 </shape>
             </item>
             <item android:left="@dimen/input_focus_halo" android:top="@dimen/input_focus_halo" android:right="@dimen/input_focus_halo" android:bottom="@dimen/input_focus_halo">
             <shape>
-                    <corners android:topLeftRadius="@dimen/radius_control_top_left" android:topRightRadius="@dimen/radius_control_top_right" android:bottomRightRadius="@dimen/radius_control_bottom_right" android:bottomLeftRadius="@dimen/radius_control_bottom_left" />
+                    <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
                     <solid android:color="?attr/consoleGlassStrong" />
                     <stroke android:width="@dimen/input_stroke" android:color="@color/console_bad" />
                 </shape>
@@ -22,13 +22,13 @@
         <layer-list>
             <item>
             <shape>
-                    <corners android:topLeftRadius="@dimen/radius_control_top_left" android:topRightRadius="@dimen/radius_control_top_right" android:bottomRightRadius="@dimen/radius_control_bottom_right" android:bottomLeftRadius="@dimen/radius_control_bottom_left" />
+                    <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
                     <solid android:color="@color/console_accent_soft" />
                 </shape>
             </item>
             <item android:left="@dimen/input_focus_halo" android:top="@dimen/input_focus_halo" android:right="@dimen/input_focus_halo" android:bottom="@dimen/input_focus_halo">
             <shape>
-                    <corners android:topLeftRadius="@dimen/radius_control_top_left" android:topRightRadius="@dimen/radius_control_top_right" android:bottomRightRadius="@dimen/radius_control_bottom_right" android:bottomLeftRadius="@dimen/radius_control_bottom_left" />
+                    <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
                     <solid android:color="?attr/consoleGlassStrong" />
                     <stroke android:width="@dimen/input_stroke" android:color="@color/console_accent" />
                 </shape>
@@ -39,13 +39,13 @@
         <layer-list>
             <item>
             <shape>
-                    <corners android:topLeftRadius="@dimen/radius_control_top_left" android:topRightRadius="@dimen/radius_control_top_right" android:bottomRightRadius="@dimen/radius_control_bottom_right" android:bottomLeftRadius="@dimen/radius_control_bottom_left" />
+                    <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
                     <solid android:color="@android:color/transparent" />
                 </shape>
             </item>
             <item android:left="@dimen/input_focus_halo" android:top="@dimen/input_focus_halo" android:right="@dimen/input_focus_halo" android:bottom="@dimen/input_focus_halo">
             <shape>
-                    <corners android:topLeftRadius="@dimen/radius_control_top_left" android:topRightRadius="@dimen/radius_control_top_right" android:bottomRightRadius="@dimen/radius_control_bottom_right" android:bottomLeftRadius="@dimen/radius_control_bottom_left" />
+                    <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
                     <solid android:color="?attr/consoleGlassStrong" />
                     <stroke android:width="@dimen/input_stroke" android:color="@color/console_edge_strong" />
                 </shape>
