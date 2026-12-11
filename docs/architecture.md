@@ -8,9 +8,10 @@ LiteRT-LM and exposes it to other apps on the device through an OpenAI-compatibl
 | Item | Value (source) |
 |------|----------------|
 | Gradle / AGP / Kotlin | 9.3.1 (`gradle/wrapper/gradle-wrapper.properties`) / 9.0.0 / 2.4.21 (`build.gradle.kts`) |
-| SDK levels | compileSdk and targetSdk 34, minSdk 26 (`app/build.gradle.kts`) |
+| SDK levels | compileSdk 36, targetSdk 34, minSdk 26 (`app/build.gradle.kts`) |
 | JVM target | 21 (`app/build.gradle.kts`); building needs JDK 21 |
 | Key libraries | LiteRT-LM `litertlm-android`, Ktor server (Netty), Gson (`app/build.gradle.kts`) |
+| Design libraries | Console at Rest `views`, `sphere`, `tokens` 1.7.3, built from the design checkout by `includeBuild` (`settings.gradle.kts`, `docs/standards/dependencies.md`) |
 
 ## Components
 
