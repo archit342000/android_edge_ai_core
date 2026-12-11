@@ -19,7 +19,8 @@ All sources are in `app/src/main/java/com/aanand/edgeaicore/`.
 
 | Class | Role |
 |-------|------|
-| `MainActivity` | The whole UI: Server, Backend and Tokens pages in one of three width frames, model picker, diagnostics (chat, two turns, vision, audio, health, load, context probe), token backup and restore. Reads the server status from `ServerStatusStore`; all control state comes from `ControlsPolicy` and is applied in `render()`. Talks to the server over HTTP like any client. |
+| `MainActivity` | The frame around the Server, Backend and Tokens pages in one of three width frames: navigation, the sphere, the status receiver and the activity-result launchers. Reads the server status from `ServerStatusStore`; `render()` is the one place control state is computed (`ControlsPolicy`), and it hands each tab its part. Implements `TabHost`, what the tabs may use from it. |
+| `ServerTab`, `TestsAndLogs`, `BackendTab`, `TokensTab` | One class per tab, each binding its own views and applying only the part of `Controls` it is handed: the Server page (status line, model picker, Run server and network switches, error notice, context lines, notification and battery cards; starts and stops the service), the Tests and logs fold (chat, two turns, vision, audio, health, load, context probe, the microphone card and the log; talks to the server over HTTP like any client), the Backend settings, and the token, its backup and restore and the authorised apps. |
 | `ServerStatusStore`, `ServerStatus` | The server status (off, starting, ready, error, plus a detail line), kept in one place. Only the service instance that handled the latest start may report, so a late load result after a stop is dropped. A ready status carries the running model's `ContextReading`. |
 | `ControlsPolicy`, `ExplainCardPolicy`, `ContextSizeInput` | Plain Kotlin decisions for the UI: every control's enabled, checked and busy state and its reason; which permission card to show; whether the context size box is valid and the note for a value above the running model's maximum. |
 | `ContextLimit`, `ContextFit`, `ContextReading`, `ContextPanel` | The context rule in one place: `ContextLimit` clamps a requested size to the declared maximum (fixed models) or keeps it (dynamic), and gives a dynamic model with no size set `DYNAMIC_DEFAULT` (131072); `ContextReading` is the running model's declared maximum and effective context, built from `LoadedModel`; `ContextPanel` decides the Server tab lines. |
@@ -71,7 +72,7 @@ request builds a new conversation from `messages[:-1]`. A conversation that fail
 
 ## Ownership and lifecycle
 
-- `MainActivity` starts `InferenceService` with `EXTRA_MODEL_PATH` and `EXTRA_BACKEND`. Stop sends `ACTION_STOP`, which clears the service prefs, deletes all conversations and stops the server.
+- `ServerTab` starts `InferenceService` with `EXTRA_MODEL_PATH` and `EXTRA_BACKEND`. Stop sends `ACTION_STOP`, which clears the service prefs, deletes all conversations and stops the server.
 - `InferenceService.onCreate` builds `TokenManager`, `ConversationManager` and `OpenAIServer`.
   `onStartCommand` goes foreground, binds the server per `NetworkSetting` (`bindServer`, after the crash-loop check), loads the model and returns `START_STICKY`.
   On a sticky restart it restores the model path from `inference_service_prefs`, and refuses to start if `crashed_during_init` is set (the flag spans the model load and the readiness check, including a GPU to CPU fallback). A pending-probe marker (`probe_pending_tokens`, set with the flag around a probe's load) is checked first: a process that ended during a probe restarts into the "probe killed" ERROR status, not a reload. A model rejected as unsupported clears the saved path only when no model was running; otherwise the running model's settings are kept (pitfall 21).
@@ -83,7 +84,7 @@ request builds a new conversation from `messages[:-1]`. A conversation that fail
 
 | Data | Location |
 |------|----------|
-| Copied model file | `filesDir/<name>`, path in SharedPreferences `litertlm_prefs` (`MainActivity`) |
+| Copied model file | `filesDir/<name>`, path in SharedPreferences `litertlm_prefs` (`ServerTab`; `BackendTab` keeps the backend settings there) |
 | Engine cache written by LiteRT-LM | `cacheDir` (`EngineConfig.cacheDir`); Android may clear it |
 | Service restart state | SharedPreferences `inference_service_prefs` |
 | API tokens | SharedPreferences `edge_ai_core_tokens_v2` + encrypted `filesDir/auth_tokens_backup.json` |

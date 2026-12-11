@@ -4,7 +4,7 @@
 
 | Component | Rules |
 |-----------|-------|
-| `MainActivity` | UI only. Starts and stops `InferenceService` through intents and talks to the server over HTTP. No inference or token logic beyond calling `TokenManager`. |
+| `MainActivity` and its tabs | UI only. `ServerTab` starts and stops `InferenceService` through intents; `TestsAndLogs` talks to the server over HTTP. No inference or token logic beyond calling `TokenManager`. |
 | `InferenceService` | Foreground service of type `dataSync` (manifest and `startForeground`). Owns the engine, server, tokens and conversations. Returns `START_STICKY`, except the stop, the crash-loop and probe-killed restarts and a failed bind with no model in use, which return `START_NOT_STICKY` (`onStartCommand` is the source of truth). |
 
 - Extras and actions are the constants in `InferenceService.companion` (`EXTRA_MODEL_PATH`, `EXTRA_BACKEND`, `ACTION_STOP`, `ACTION_SET_NETWORK`, `ACTION_STATUS_UPDATE`, `EXTRA_STATUS`, `ACTION_PROBE_CONTEXT`, `ACTION_PROBE_UPDATE`). Add new ones there.
@@ -36,9 +36,9 @@
   come from. `ConsoleTokensTest` checks all of them against `ConsoleTokens`. Kotlin reads library values through `dev.architanand.console.views.R`
   (imported as `ConsoleR`; R classes are not transitive). No raw colour, size, corner, shadow or duration anywhere else.
 - Three width frames share three page layouts: `layout/` (bottom bar), `layout-w600dp/` (rail), `layout-w1024dp/` (navigation panel).
-- Control state is decided by `ControlsPolicy` and applied only in `MainActivity.render()`; the server status is read from `ServerStatusStore`.
-- Tabs are pages whose `visibility` is toggled in `MainActivity`; follow that pattern for a new page.
-- All user-visible text is in `res/values/strings.xml` (use `getString`). No hardcoded UI strings in Kotlin or layouts.
+- Control state is decided by `ControlsPolicy` and applied only from `MainActivity.render()`, which computes it once and hands each tab class (`ServerTab`, `TestsAndLogs`, `BackendTab`, `TokensTab`) its part; the server status is read from `ServerStatusStore`.
+- Tabs are pages whose `visibility` is toggled in `MainActivity`; each has its own class binding its views (the Tests and logs fold body is its own layout, `fold_diagnostics_body.xml`); follow that pattern for a new page.
+- All user-visible text is in `res/values/strings*.xml` (use `getString`): `strings.xml` for shared and frame text, `strings_service.xml` for the service, and one file per tab (`strings_server.xml`, `strings_tests.xml`, `strings_backend.xml`, `strings_tokens.xml`). No hardcoded UI strings in Kotlin or layouts.
 - Night mode uses `values-night/`. Theme attributes that need a higher API than `minSdk` 26 go in a `values-v<API>/` folder (lint `NewApi`); system bar icon colours are set in code.
 - Work started from the UI that touches files or the network runs off the main thread and reports back on `Dispatchers.Main`.
 

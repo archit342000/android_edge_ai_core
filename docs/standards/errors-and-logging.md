@@ -27,4 +27,4 @@ Conventions:
 - Never log tokens or token prefixes, prompts, message content, model output or base64 payloads. Log sizes and counts instead (`length=`, `size=`).
 - Conversation ids may be logged truncated (`take(8)`).
 - Log at boundaries (request start and end, model load, each failure), not per streamed token.
-- The in-app log view (`appendLog` in `MainActivity`) is user-visible; the same rules apply to it.
+- The in-app log view (`appendLog` in `TestsAndLogs`) is user-visible; the same rules apply to it.
