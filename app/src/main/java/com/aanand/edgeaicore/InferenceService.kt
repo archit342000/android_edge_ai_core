@@ -3,6 +3,7 @@ package com.aanand.edgeaicore
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -362,6 +363,7 @@ class InferenceService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        updateNotificationLine()
         if (hadBindError && aiEngineManager.isModelLoaded && !startLoading) {
             sendStatusBroadcast(ServerStatus.READY, getString(R.string.status_network_rebound), ServerStatusStore.current.context)
         }
@@ -488,14 +490,29 @@ class InferenceService : Service() {
         }
     }
 
+    /**
+     * The notification while the server serves: the family's chip, the line for "Allow other devices" ([NetworkSetting])
+     * and a press that opens the app on the Server tab. Ongoing, with no buttons.
+     */
     private fun createNotification(): Notification {
         val channelId = getString(R.string.notification_channel_id)
+        val open = Intent(this, MainActivity::class.java)
+            .setAction(MainActivity.ACTION_SHOW_SERVER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val press = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle(getString(R.string.notification_title))
-            .setContentText(getString(R.string.notification_content))
-            .setSmallIcon(R.drawable.ic_stat_brain)
+            .setContentText(getString(ServingNotification.lineRes(NetworkSetting.get(this))))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentIntent(press)
             .setOngoing(true)
             .build()
+    }
+
+    /** Re-posts the notification with the line for the stored network setting, only while it is showing. */
+    private fun updateNotificationLine() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.activeNotifications.any { it.id == NOTIFICATION_ID }) manager.notify(NOTIFICATION_ID, createNotification())
     }
 
     companion object {
