@@ -72,7 +72,7 @@ class ContextSizeInputTest {
     fun theBackendWordsAreTheHandOffs() {
         val help = string("strings_backend", "context_size_help")
         assertEquals(
-            "How much the model can hold at once, your words and its replies together. Leave it empty for the model's own size; " +
+            "How much the model can hold at once, your words and its replies together. Leave it empty for the model’s own size; " +
                 "a model that can grow, such as Gemma 4, then runs at 131,072. Smaller uses less memory.",
             help
         )

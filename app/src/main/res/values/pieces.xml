@@ -161,8 +161,10 @@
     <item name="status_light_halo_alpha" format="float" type="dimen">0.25</item>
     <integer name="status_light_pulse_ms">1000</integer>
     <item name="status_light_pulse_alpha" format="float" type="dimen">0.5</item>
-    <!-- .statline gap 9px -->
+    <!-- .statline gap 9px: the gap between the word and the working dots -->
     <dimen name="status_line_gap">9dp</dimen>
+    <!-- Design ruling (AEAC-44): the light sits 8 from its word everywhere. The box holds the 3 of halo past the 7 light, so the gap is 8 - status_light_halo (ConsoleTokensTest pins it). -->
+    <dimen name="status_light_word_gap">5dp</dimen>
 
     <!-- .dots i: 6px, gap 5px; dotBounce 1.4s, delays 0.16s and 0.32s, opacity 0.3 to 1, scale 0.8 to 1.3 -->
     <dimen name="working_dot_size">6dp</dimen>
@@ -281,5 +283,7 @@
     <dimen name="line_height_greeting">48.4sp</dimen>
     <dimen name="line_height_page">31.2sp</dimen>
     <dimen name="line_height_body">24sp</dimen>
+    <!-- Small helper lines take the body factor (tokens.json text.body.lineHeight 1.6): 13sp x 1.6 -->
+    <dimen name="line_height_small">20.8sp</dimen>
     <dimen name="line_height_code">21.45sp</dimen>
 </resources>

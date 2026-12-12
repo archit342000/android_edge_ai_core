@@ -94,7 +94,7 @@
                         tools:ignore="InconsistentLayout"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/status_line_gap"
+                        android:layout_marginStart="@dimen/status_light_word_gap"
                         android:textAppearance="@style/TextAppearance.Console.Label"
                         android:textColor="@color/console_fg" />
                 </LinearLayout>

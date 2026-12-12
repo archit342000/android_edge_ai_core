@@ -57,7 +57,7 @@
                     android:id="@+id/tv_settings_state"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/status_line_gap"
+                    android:layout_marginStart="@dimen/status_light_word_gap"
                     android:textAppearance="@style/TextAppearance.Console.Label" />
             </LinearLayout>
 
@@ -82,7 +82,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/backend_help"
-                        android:textAppearance="@style/TextAppearance.Console.Small" />
+                        android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
 
                     <RadioGroup
                         android:id="@+id/rg_backend"
@@ -143,7 +143,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="@dimen/console_space_4"
                             android:text="@string/optional"
-                            android:textAppearance="@style/TextAppearance.Console.Small" />
+                            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
                     </LinearLayout>
 
                     <EditText
@@ -163,7 +163,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/console_space_8"
-                        android:textAppearance="@style/TextAppearance.Console.Small"
+                        android:textAppearance="@style/TextAppearance.Console.Small.Lines"
                         android:textColor="@color/console_bad"
                         android:visibility="gone" />
 
@@ -172,7 +172,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/console_space_8"
-                        android:textAppearance="@style/TextAppearance.Console.Small"
+                        android:textAppearance="@style/TextAppearance.Console.Small.Lines"
                         android:textColor="@color/console_fg"
                         android:visibility="gone" />
 
@@ -181,7 +181,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/console_space_8"
                         android:text="@string/context_size_help"
-                        android:textAppearance="@style/TextAppearance.Console.Small" />
+                        android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -199,7 +199,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/speculative_help"
-                        android:textAppearance="@style/TextAppearance.Console.Small" />
+                        android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
 
                     <RadioGroup
                         android:id="@+id/rg_speculative"
@@ -313,7 +313,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/encoder_help"
-                        android:textAppearance="@style/TextAppearance.Console.Small" />
+                        android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
 
                     <RadioGroup
                         android:id="@+id/rg_audio_backend"
@@ -357,7 +357,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/console_space_12"
                 android:text="@string/settings_note"
-                android:textAppearance="@style/TextAppearance.Console.Small" />
+                android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.core.widget.NestedScrollView>

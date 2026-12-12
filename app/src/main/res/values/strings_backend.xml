@@ -14,7 +14,7 @@
     <string name="context_size_title">Context size (tokens)</string>
     <string name="optional">optional</string>
     <string name="context_size_hint">4096</string>
-    <string name="context_size_help">How much the model can hold at once, your words and its replies together. Leave it empty for the model\'s own size; a model that can grow, such as Gemma 4, then runs at 131,072. Smaller uses less memory.</string>
+    <string name="context_size_help">How much the model can hold at once, your words and its replies together. Leave it empty for the model’s own size; a model that can grow, such as Gemma 4, then runs at 131,072. Smaller uses less memory.</string>
     <string name="context_size_invalid">Enter a whole number above 0, or leave it empty.</string>
     <string name="speculative_title">Speculative decoding</string>
     <string name="speculative_help">Faster replies for models that include a drafter, such as Gemma 4. Adaptive uses it only while it is faster.</string>
