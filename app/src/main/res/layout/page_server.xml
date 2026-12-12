@@ -158,7 +158,7 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Below the top block everything is a solid box on the sphere: no panel behind it, one background from top to bottom. -->
+        <!-- Below the top block everything is a solid box on the sphere: no panel behind it on the open screen, one background from top to bottom (with Tests and logs open the column carries the reading panel). -->
         <LinearLayout
             android:id="@+id/server_panel"
             android:layout_width="match_parent"

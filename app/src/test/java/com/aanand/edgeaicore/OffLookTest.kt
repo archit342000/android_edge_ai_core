@@ -39,7 +39,8 @@ class OffLookTest {
     fun theTextBoxAndTheLogBoxAreOpaqueSoNoDotShowsThroughThem() {
         val textBox = File(RES_DIR, "drawable/text_box.xml").readText()
         assertFalse("the text box is filled with a see-through glass", textBox.contains("consoleGlass"))
-        assertTrue(textBox.contains("@color/console_solid_glass_strong"))
+        // Every state's box (not its 3 dp focus halo, which is outside the drawn box) is the opaque glass: rest, error, focus and off keep one each.
+        assertTrue(Regex("@color/console_solid_glass_strong").findAll(textBox).count() >= 3)
         // The night code colour is half see-through: the log box lays it over a solid base.
         val codeBox = File(RES_DIR, "drawable/code_box.xml").readText()
         assertTrue("the log box has no solid base", codeBox.indexOf("@color/console_solid_pop") in 0 until codeBox.indexOf("@color/console_code_bg"))
