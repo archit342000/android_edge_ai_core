@@ -1,5 +1,6 @@
 package com.aanand.edgeaicore
 
+import com.google.ai.edge.litertlm.InputData
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -151,5 +152,48 @@ class EmbeddingModelManagerTest {
         withTimeout(5_000) { closing.await() }
         assertFalse(manager.isModelLoaded)
         assertTrue(factory.engines.all { it.closed })
+    }
+
+    /** An engine that takes parts: records each item list it gets and answers one 4-value vector per item. */
+    private class PartsEngine : EmbeddingModelEngine {
+        val received = java.util.concurrent.CopyOnWriteArrayList<List<List<InputData>>>()
+        override fun embed(items: List<String>, options: EmbeddingRequestOptions) = items.map { FloatArray(4) { 0.5f } }
+        override fun embedParts(items: List<List<InputData>>, options: EmbeddingRequestOptions): List<FloatArray> {
+            received.add(items)
+            return items.map { FloatArray(4) { 0.5f } }
+        }
+        override fun close() = Unit
+    }
+
+    @Test
+    fun embedPartsHandsTheItemsToTheEngineInOrderInOneCall() = runBlocking {
+        val engine = PartsEngine()
+        val manager = EmbeddingModelManager { engine }
+        manager.load(entry(), null)
+        val items = listOf(listOf<InputData>(InputData.Text("a cat"), InputData.Image(byteArrayOf(1))), listOf(InputData.Audio(byteArrayOf(2))))
+        assertEquals(2, manager.embedParts(items).size)
+        assertEquals(1, engine.received.size)
+        assertTrue(engine.received[0][0][0] is InputData.Text && engine.received[0][0][1] is InputData.Image)
+        assertTrue(engine.received[0][1][0] is InputData.Audio)
+    }
+
+    @Test
+    fun embedPartsWithNothingLoadedIsRefusedAndSharesTheHeldCap() = runBlocking {
+        val unloaded = EmbeddingModelManager(FakeEmbeddingFactory())
+        try {
+            unloaded.embedParts(listOf(listOf(InputData.Text("x"))))
+            fail("expected ModelNotLoadedException")
+        } catch (e: ModelNotLoadedException) {
+            // expected
+        }
+        val manager = EmbeddingModelManager { PartsEngine() }
+        manager.load(entry(), null)
+        manager.maxHeldRequests = 0
+        try {
+            manager.embedParts(listOf(listOf(InputData.Text("x"))))
+            fail("expected EngineBusyException")
+        } catch (e: EngineBusyException) {
+            // expected: the same cap as embed
+        }
     }
 }

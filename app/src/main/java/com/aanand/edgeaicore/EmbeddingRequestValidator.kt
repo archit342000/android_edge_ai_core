@@ -1,11 +1,14 @@
 package com.aanand.edgeaicore
 
+import com.google.ai.edge.litertlm.InputData
 import com.google.gson.JsonElement
+import com.google.gson.JsonObject
 import java.math.BigInteger
 
 /** A request that passed [EmbeddingRequestValidator]: what to embed and how to answer. */
 data class EmbeddingJob(
-    val texts: List<String>,
+    /** One entry per `input` item, in order: the item's parts as the engine takes them (a plain string is one text part). */
+    val items: List<List<InputData>>,
     val base64: Boolean,
     /** The requested vector length; null when the request did not ask for one. */
     val dimensions: Int?
@@ -14,6 +17,9 @@ data class EmbeddingJob(
 /** Checks the body of an embeddings request before any engine call. Every refusal is a fixed message, never the input. */
 object EmbeddingRequestValidator {
     const val MAX_INPUTS = 64
+
+    /** The most content parts one item may hold. */
+    const val MAX_PARTS = 16
     const val PARAM_INPUT = "input"
     const val PARAM_ENCODING_FORMAT = "encoding_format"
     const val PARAM_DIMENSIONS = "dimensions"
@@ -21,7 +27,14 @@ object EmbeddingRequestValidator {
     const val FORMAT_BASE64 = "base64"
 
     const val MESSAGE_INPUT_REQUIRED = "input is required"
-    const val MESSAGE_INPUT_SHAPE = "input must be a string or an array of 1 to $MAX_INPUTS strings"
+    const val MESSAGE_INPUT_SHAPE =
+        "input must be a string or an array of 1 to $MAX_INPUTS items, each a string or an array of 1 to $MAX_PARTS content parts"
+    const val MESSAGE_PART_TYPE = "input part type must be text, image_url or input_audio"
+    const val MESSAGE_PART_TEXT = "text must be a non-empty string"
+    const val MESSAGE_PART_IMAGE = "image_url must be an object with a base64 data URL of image/png, image/jpeg or image/webp"
+    const val MESSAGE_PART_AUDIO = "input_audio needs base64 data and a format of wav or mp3"
+    const val MESSAGE_MALFORMED_BASE64 = "input contains malformed base64"
+    const val MESSAGE_MEDIA_TOO_LARGE = "Input media too large"
     const val MESSAGE_INPUT_EMPTY = "input must not contain an empty string"
     const val MESSAGE_TOKEN_ARRAYS = "Token arrays are not supported"
     const val MESSAGE_ENCODING_FORMAT = "encoding_format must be float or base64"
@@ -47,10 +60,38 @@ object EmbeddingRequestValidator {
         }
     }
 
-    /** @param fullDimension the vector length of the model that will serve the request; null when it is not known */
-    fun validate(request: EmbeddingRequest, fullDimension: Int?): Outcome {
-        val texts = texts(request.input) ?: return Outcome.refused(refusal(MESSAGE_INPUT_REQUIRED, PARAM_INPUT))
-        val values = texts.values ?: return Outcome.refused(refusal(texts.error ?: MESSAGE_INPUT_SHAPE, PARAM_INPUT))
+    /**
+     * Checks run in this order, each finishing for the whole request before the next: the shape of `input` and of every
+     * part; the input modes the model takes ([inputs]); the media size cap; the payloads (fields, then decoding);
+     * `encoding_format`; `dimensions`.
+     *
+     * @param fullDimension the vector length of the model that will serve the request; null when it is not known
+     * @param inputs what the model's entry takes; a part of another kind is `unsupported_input`
+     * @param maxMediaBytes the most decoded media the request may carry; tests lower it
+     */
+    fun validate(
+        request: EmbeddingRequest,
+        fullDimension: Int?,
+        inputs: InputModes = InputModes(),
+        maxMediaBytes: Long = MessageParts.MAX_MEDIA_BYTES
+    ): Outcome {
+        val shape = shape(request.input) ?: return Outcome.refused(refusal(MESSAGE_INPUT_REQUIRED, PARAM_INPUT))
+        val rawItems = shape.items ?: return Outcome.refused(refusal(shape.error ?: MESSAGE_INPUT_SHAPE, PARAM_INPUT))
+
+        val partTypes = rawItems.flatMap { it.parts.orEmpty() }.map { typeOf(it) }
+        if (MessageParts.TYPE_IMAGE in partTypes && !inputs.image) {
+            return Outcome.refused(ErrorDetail.IMAGE_UNSUPPORTED.copy(param = PARAM_INPUT))
+        }
+        if (MessageParts.TYPE_AUDIO in partTypes && !inputs.audio) {
+            return Outcome.refused(ErrorDetail.AUDIO_UNSUPPORTED.copy(param = PARAM_INPUT))
+        }
+        // The cap is checked before any payload is decoded, and wins over a malformed payload in the same request
+        val mediaBytes = rawItems.flatMap { it.parts.orEmpty() }.sumOf { mediaPayload(it)?.let(MessageParts::decodedSizeBound) ?: 0L }
+        if (mediaBytes > maxMediaBytes) return Outcome.refused(refusal(MESSAGE_MEDIA_TOO_LARGE, PARAM_INPUT))
+        val values = rawItems.map { item ->
+            item.text?.let { listOf<InputData>(InputData.Text(it)) }
+                ?: item.parts.orEmpty().map { part -> inputOf(part) ?: return Outcome.refused(partRefusal(part)) }
+        }
 
         val format = request.encoding_format
         val base64 = when {
@@ -77,28 +118,92 @@ object EmbeddingRequestValidator {
 
     private fun refusal(message: String, param: String) = ErrorDetail.invalidRequest(message).copy(param = param)
 
-    private class Texts(val values: List<String>?, val error: String?)
+    /** One `input` item after the shape walk: a plain [text], or its [parts] (objects with a known `type`). */
+    private class RawItem(val text: String?, val parts: List<JsonObject>?)
 
-    /** The texts of `input`; null when the field is missing or null; otherwise [Texts] with the values or the refusal message. */
-    private fun texts(input: JsonElement?): Texts? {
+    private class Shape(val items: List<RawItem>?, val error: String?)
+
+    /** The items of `input`; null when the field is missing or null; otherwise [Shape] with the items or the refusal message. */
+    private fun shape(input: JsonElement?): Shape? {
         if (input == null || input.isJsonNull) return null
         if (input.isJsonPrimitive && input.asJsonPrimitive.isString) {
             val text = input.asString
-            return if (text.isEmpty()) Texts(null, MESSAGE_INPUT_EMPTY) else Texts(listOf(text), null)
+            return if (text.isEmpty()) Shape(null, MESSAGE_INPUT_EMPTY) else Shape(listOf(RawItem(text, null)), null)
         }
-        if (!input.isJsonArray) return Texts(null, MESSAGE_INPUT_SHAPE)
+        if (!input.isJsonArray) return Shape(null, MESSAGE_INPUT_SHAPE)
         val items = input.asJsonArray.toList()
-        if (items.isEmpty() || items.size > MAX_INPUTS) return Texts(null, MESSAGE_INPUT_SHAPE)
+        if (items.isEmpty() || items.size > MAX_INPUTS) return Shape(null, MESSAGE_INPUT_SHAPE)
         if (items.all { it.isJsonPrimitive && it.asJsonPrimitive.isNumber } ||
             items.all { it.isJsonArray && it.asJsonArray.size() > 0 && it.asJsonArray.all { n -> n.isJsonPrimitive && n.asJsonPrimitive.isNumber } }
         ) {
-            return Texts(null, MESSAGE_TOKEN_ARRAYS)
+            return Shape(null, MESSAGE_TOKEN_ARRAYS)
         }
         val values = items.map { item ->
-            if (!item.isJsonPrimitive || !item.asJsonPrimitive.isString) return Texts(null, MESSAGE_INPUT_SHAPE)
-            item.asString.also { if (it.isEmpty()) return Texts(null, MESSAGE_INPUT_EMPTY) }
+            if (item.isJsonArray) {
+                val elements = item.asJsonArray.toList()
+                if (elements.isEmpty() || elements.size > MAX_PARTS || elements.any { !it.isJsonObject }) return Shape(null, MESSAGE_INPUT_SHAPE)
+                val parts = elements.map { it.asJsonObject }
+                if (parts.any { typeOf(it) !in KNOWN_TYPES }) return Shape(null, MESSAGE_PART_TYPE)
+                RawItem(null, parts)
+            } else {
+                if (!item.isJsonPrimitive || !item.asJsonPrimitive.isString) return Shape(null, MESSAGE_INPUT_SHAPE)
+                RawItem(item.asString.also { if (it.isEmpty()) return Shape(null, MESSAGE_INPUT_EMPTY) }, null)
+            }
         }
-        return Texts(values, null)
+        return Shape(values, null)
+    }
+
+    private val KNOWN_TYPES = setOf(MessageParts.TYPE_TEXT, MessageParts.TYPE_IMAGE, MessageParts.TYPE_AUDIO)
+
+    private fun typeOf(part: JsonObject): String? =
+        part.get("type")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+
+    private val IMAGE_PREFIXES = listOf("png", "jpeg", "webp").map { "data:image/$it;base64," }
+
+    /** The base64 text of an image or audio part, found without decoding; null when the part has none to find. */
+    private fun mediaPayload(part: JsonObject): String? = when (typeOf(part)) {
+        MessageParts.TYPE_IMAGE -> {
+            val url = part.get(MessageParts.TYPE_IMAGE)?.takeIf { it.isJsonObject }?.asJsonObject?.stringField("url")
+            if (url != null && url.startsWith("data:")) url.substringAfter(',', "") else null
+        }
+        MessageParts.TYPE_AUDIO -> part.get(MessageParts.TYPE_AUDIO)?.takeIf { it.isJsonObject }?.asJsonObject?.stringField("data")
+        else -> null
+    }
+
+    private fun JsonObject.stringField(name: String): String? =
+        get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+
+    /** The engine input of a part whose payload is valid; null when it is not (then [partRefusal] says why). */
+    private fun inputOf(part: JsonObject): InputData? = when (typeOf(part)) {
+        MessageParts.TYPE_TEXT -> part.stringField("text")?.takeIf { it.isNotEmpty() }?.let { InputData.Text(it) }
+        MessageParts.TYPE_IMAGE -> {
+            val url = part.get(MessageParts.TYPE_IMAGE)?.takeIf { it.isJsonObject }?.asJsonObject?.stringField("url")
+            val prefix = IMAGE_PREFIXES.firstOrNull { url?.startsWith(it) == true }
+            if (url == null || prefix == null) null else MessageParts.decodeBase64(url.substring(prefix.length))?.let { InputData.Image(it) }
+        }
+        else -> {
+            val audio = part.get(MessageParts.TYPE_AUDIO)?.takeIf { it.isJsonObject }?.asJsonObject
+            val data = audio?.stringField("data")
+            if (data == null || audio.stringField("format") !in MessageParts.AUDIO_FORMATS) null
+            else MessageParts.decodeBase64(data)?.let { InputData.Audio(it) }
+        }
+    }
+
+    /** Why [inputOf] refused [part]: the fields are wrong, or the payload is not base64. Never the value. */
+    private fun partRefusal(part: JsonObject): ErrorDetail {
+        val fields = when (typeOf(part)) {
+            MessageParts.TYPE_TEXT -> MESSAGE_PART_TEXT
+            MessageParts.TYPE_IMAGE -> {
+                val url = part.get(MessageParts.TYPE_IMAGE)?.takeIf { it.isJsonObject }?.asJsonObject?.stringField("url")
+                if (IMAGE_PREFIXES.any { url?.startsWith(it) == true }) MESSAGE_MALFORMED_BASE64 else MESSAGE_PART_IMAGE
+            }
+            else -> {
+                val audio = part.get(MessageParts.TYPE_AUDIO)?.takeIf { it.isJsonObject }?.asJsonObject
+                val fieldsOk = audio?.stringField("data")?.isNotEmpty() == true && audio.stringField("format") in MessageParts.AUDIO_FORMATS
+                if (fieldsOk) MESSAGE_MALFORMED_BASE64 else MESSAGE_PART_AUDIO
+            }
+        }
+        return refusal(fields, PARAM_INPUT)
     }
 
     /**
