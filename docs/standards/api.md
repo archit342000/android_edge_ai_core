@@ -114,7 +114,7 @@ The context size set in the app is clamped to the model's maximum when the model
 | `object`, `owned_by` | `"model"`, `"user"` |
 | `created` | when the model was loaded (epoch seconds), the same on every call |
 | `kind` | `"chat"` or `"embedding"` |
-| `input_modalities` | what the model accepts, from `"text"`, `"image"`, `"audio"` (`"video"` joins when video input ships). For a chat model, an encoder exists (not the file's metadata); for an embedding model, the file's inputs |
+| `input_modalities` | what the model accepts, from `"text"`, `"image"`, `"audio"` (no `"video"` in 4.0.0). For a chat model, an encoder exists (not the file's metadata); for an embedding model, the file's inputs |
 | `backend` | the backend in use: `"CPU"`, `"GPU"` or `"NPU"`; absent only if the model is closing at that moment |
 | `context_length` | chat only: the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. Recorded once at load as `LoadedModel.contextLength`, the value later features read |
 | `max_context_length` | chat only: the maximum the model file declares; absent when it declares none |

@@ -16,7 +16,7 @@ Every difference from OpenAI's API that remains in 4.0.0 is an extension (someth
 - `model` is required on chat and embeddings, an unknown `model` is `404 model_not_found` and a model that is not ready is `503 model_not_loaded` (listed again under the breaking changes).
 
 **Models**
-- A model entry has OpenAI's `id`, `object`, `created`, `owned_by` and these extra fields: `kind` (`chat` or `embedding`), `input_modalities` (`text`, `image`, `audio`; `video` only if AEAC-60 ships), `backend` (`CPU`, `GPU`, `NPU`), and, by kind: chat `context_length`, `max_context_length`, `dynamic_context`, `capabilities` (`vision`, `audio`, `tools`, `thinking`); embedding `dimensions`, `supported_dimensions`.
+- A model entry has OpenAI's `id`, `object`, `created`, `owned_by` and these extra fields: `kind` (`chat` or `embedding`), `input_modalities` (`text`, `image`, `audio`; no `video` in 4.0.0), `backend` (`CPU`, `GPU`, `NPU`), and, by kind: chat `context_length`, `max_context_length`, `dynamic_context`, `capabilities` (`vision`, `audio`, `tools`, `thinking`); embedding `dimensions`, `supported_dimensions`.
 - Only models that are ready are listed. `id` is the file name without its extension; `GET /v1/models/{id}` answers a model that is not ready with `404 model_not_found` (the list and the route show ready models only).
 
 **Chat**
@@ -28,7 +28,7 @@ Every difference from OpenAI's API that remains in 4.0.0 is an extension (someth
 
 **Embeddings** (full contract: `docs/standards/api-embeddings.md`)
 - `usage` is always zero (the engine reports no token count). Token-array `input` (OpenAI's `int[]`, `int[][]`) is refused (`Token arrays are not supported`). At most 64 inputs per request (OpenAI allows 2048). `dimensions` must be one of the model's supported lengths. An item may be too long for the engine (1024 tokens): `400 Input too long`, never cut. The server adds no task prefix.
-- **Content parts, this API's one extension to OpenAI's request.** An `input` item may be an array of 1 to 16 parts (`text`, `image_url` as a base64 data URL, `input_audio`) embedded together as one input and answered with one vector (video as a `video_url` part only if AEAC-60 ships). Per item the engine takes 1024 tokens: text counts as text, an image costs about 128 tokens and audio about 25 tokens a second, within that same limit (8 images or 40 s of audio at most). The decoded image and audio of one request together are at most 32 MiB (`400 Input media too large`).
+- **Content parts, this API's one extension to OpenAI's request.** An `input` item may be an array of 1 to 16 parts (`text`, `image_url` as a base64 data URL, `input_audio`) embedded together as one input and answered with one vector (video is not accepted in 4.0.0: a `video_url` part is `400` `invalid_request` "input part type must be text, image_url or input_audio", `param` `input`). Per item the engine takes 1024 tokens: text counts as text, an image costs about 128 tokens and audio about 25 tokens a second, within that same limit (8 images or 40 s of audio at most). The decoded image and audio of one request together are at most 32 MiB (`400 Input media too large`).
 
 ## Breaking changes in 4.0.0
 
