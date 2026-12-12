@@ -186,6 +186,8 @@ class ConsoleTokensTest {
         assertNumber(day, "switch_track_radius_bottom_left", ConsoleTokens.Piece.Switch.Radius.bottomLeft.toDouble())
         // .ui-notice: the action sits under the words, in line with them: indented by the light and the gap.
         val indent = day.number("console_status_light") + day.number("console_space_12")
+        // edge.mjs secret(): the eye sits inside the text box's halo and edge.
+        assertEquals("secret box inset", day.number("input_focus_halo") + day.number("input_stroke"), day.number("secret_box_inset"), 0.0)
         assertEquals("notice action indent", indent, day.number("notice_action_indent"), 0.0)
         val fromTheirSources = mapOf(
             "notice_action_padding_top" to 2.0, "notice_action_padding_bottom" to 4.0, // edge.mjs fail()
@@ -194,6 +196,8 @@ class ConsoleTokensTest {
             "sheet_handle_width" to 36.0, "sheet_handle_height" to 4.0, "sheet_handle_radius" to 2.0, // rule book Part 6
             "explain_card_padding" to 14.0, "explain_card_gap" to 10.0, "explain_button_padding" to 6.0, // edge.mjs explain()
             "drawing_size" to 44.0, // edge.mjs tokens-empty, drawing('empty', 44)
+            "secret_text_shown" to 11.5, // edge.mjs secret(): font-size 11.5 shown
+            "icon_button_padding" to 0.0, // .ui-icon-button: padding 0
         )
         for ((name, value) in fromTheirSources) assertNumber(day, name, value)
         val drawing = day.number("drawing_size")

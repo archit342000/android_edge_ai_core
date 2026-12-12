@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon button's ground (.ui-icon-button): switched off, the well (rule book 7.1, never alpha); pressed in (aria-pressed, a checked
+     button such as the secret box's eye), the soft tint; otherwise none. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:color="@color/console_well" />
+    <item android:state_checked="true" android:color="@color/console_accent_soft" />
+    <item android:color="@android:color/transparent" />
+</selector>

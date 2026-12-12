@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The small dotted drawing for "nothing here yet" (rule book 2.7), made from the design repository's drawing data, not by hand:
      ConsoleIcons.DeadEndEmpty (android/compose) drawn as ConsoleDottedDrawing draws it, with ConsoleRules' stroke 1.7, dash 0.1,
-     gap 3.4 and mark stroke 2 on the 24 grid. Each dot is one filled circle; DottedDrawingTest checks them.
-     Not used yet: the Tokens tab's "No token yet" (AEAC-45) shows it. -->
+     gap 3.4 and mark stroke 2 on the 24 grid. Each dot is one filled circle; DottedDrawingTest checks them. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    tools:ignore="UnusedResources"
     android:width="@dimen/drawing_size"
     android:height="@dimen/drawing_size"
     android:tint="@color/console_accent_text"

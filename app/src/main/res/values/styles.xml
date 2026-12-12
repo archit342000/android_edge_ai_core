@@ -60,6 +60,25 @@
         <item name="backgroundTint">@color/console_btn_danger_bg</item>
     </style>
 
+    <!-- Icon button (7.1, .ui-icon-button): a square the touch size, no edge, the icon muted; pressed in (checked, aria-pressed) the
+         soft tint and the lit words' blue; switched off, the well and an edge-strong icon. The secret box's eye. -->
+    <style name="Widget.Console.IconButton" parent="Widget.Material3.Button.IconButton">
+        <item name="backgroundTint">@color/console_icon_btn_bg</item>
+        <item name="iconTint">@color/console_icon_btn_fg</item>
+        <item name="iconSize">@dimen/button_icon_size</item>
+        <item name="iconPadding">@dimen/icon_button_padding</item>
+        <item name="iconGravity">textStart</item>
+        <item name="android:minWidth">@dimen/piece_touch</item>
+        <item name="android:minHeight">@dimen/piece_touch</item>
+        <item name="android:insetTop">@dimen/button_inset</item>
+        <item name="android:insetBottom">@dimen/button_inset</item>
+        <item name="android:padding">@dimen/icon_button_padding</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Console.Control</item>
+        <item name="strokeWidth">@dimen/button_stroke_none</item>
+        <item name="rippleColor">@color/console_well_ripple</item>
+        <item name="android:foreground">@drawable/focus_ring_control</item>
+    </style>
+
     <!-- Switch (7.3): on or off, takes effect at once. -->
     <style name="Widget.Console.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
         <item name="android:thumb">@drawable/switch_thumb</item>

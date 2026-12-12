@@ -35,6 +35,9 @@ data class Controls(
     val selectModel: ControlState,
     val copyToken: ControlState,
     val deleteToken: ControlState,
+    /** With a token: the secret box, Copy, Generate and Delete show; without one, the none-yet block shows instead. */
+    val tokenControlsShown: Boolean,
+    /** Why Back up is off (no token yet), shown under the backup buttons; null when it is on. */
     val tokenReason: OffReason?,
     val backup: ControlState,
     val restore: ControlState,
@@ -80,8 +83,9 @@ object ControlsPolicy {
             selectModel = ControlState(enabled = !copying, busy = copying),
             copyToken = ControlState(enabled = state.tokenExists),
             deleteToken = ControlState(enabled = state.tokenExists),
+            tokenControlsShown = state.tokenExists,
             tokenReason = if (state.tokenExists) null else OffReason.GENERATE_TOKEN_FIRST,
-            backup = ControlState(enabled = BusyTask.BACKUP !in state.busy, busy = BusyTask.BACKUP in state.busy),
+            backup = ControlState(enabled = state.tokenExists && BusyTask.BACKUP !in state.busy, busy = BusyTask.BACKUP in state.busy),
             restore = ControlState(enabled = BusyTask.RESTORE !in state.busy, busy = BusyTask.RESTORE in state.busy),
             working = kind == ServerStatus.STARTING || testBusy || probeBusy || copying,
             errorAction = when {

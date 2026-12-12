@@ -11,7 +11,12 @@
     <string name="busy_restoring">Restoring…</string>
 
     <!-- Tokens page -->
-    <string name="no_token_generated">No token yet. Generate one to let apps connect.</string>
+    <string name="no_token_title">No token yet.</string>
+    <string name="no_token_body">Generate one to let apps connect.</string>
+    <string name="show_token">Show token</string>
+    <string name="hide_token">Hide token</string>
+    <!-- Spoken for the hidden token: what shows of it, its last four characters. -->
+    <string name="token_hidden_spoken">Token hidden, ending in %1$s</string>
     <string name="generate_token">Generate token</string>
     <string name="copy_token">Copy token</string>
     <string name="delete_token">Delete token</string>
@@ -25,6 +30,9 @@
     <string name="tokens_restored">Tokens restored</string>
     <string name="backup_error">Couldn\'t back up the tokens. Try saving them somewhere else.</string>
     <string name="restore_error">Couldn\'t restore the tokens. Pick a backup file made by this app.</string>
+    <!-- The notice's one action after a failed restore or backup -->
+    <string name="pick_another_file">Pick another file</string>
+    <string name="back_up_again">Back up again</string>
     <string name="no_authorized_apps">No apps authorised yet. Apps that connect with a token show up here.</string>
     <string name="app_has_token">Connects with an API token</string>
     <string name="revoke_access">Revoke access</string>

@@ -150,6 +150,13 @@
     <!-- rule book 2.7: a small dotted drawing is 44 to 60 across; edge.mjs tokens-empty draws it at 44 -->
     <dimen name="drawing_size">44dp</dimen>
 
+    <!-- edge.mjs secret(): the token in the mono face at 13 hidden (console_text_code) and 11.5 shown, so it is read whole;
+         the eye (an ibtn, 48 square) sits inside the box's edge: the focus halo and the 1px edge (input_focus_halo + input_stroke).
+         .ui-icon-button: padding 0, the icon centred in the square. -->
+    <dimen name="secret_text_shown">11.5sp</dimen>
+    <dimen name="secret_box_inset">4dp</dimen>
+    <dimen name="icon_button_padding">0dp</dimen>
+
     <!-- .led: 7px, halo 3px at 25%; led keyframe: 1 s loop to opacity 0.5 -->
     <dimen name="status_light_halo">3dp</dimen>
     <!-- The light's box: status light plus the halo on each side. -->
