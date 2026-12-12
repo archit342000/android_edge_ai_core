@@ -9,7 +9,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Nothing is dimmed with alpha (rule book 7.1 "Switched off", 3.3 rule 7): a switched-off control is the well with muted words.
+ * Nothing is dimmed with alpha (rule book 7.1 "Switched off", 3.3 rule 7): a switched-off control is the well with muted words (an Outline button also has no edge).
  * Reads the app's resource files and Kotlin sources from disk, as `ConsoleTokensTest` does.
  */
 class OffLookTest {
@@ -94,10 +94,12 @@ class OffLookTest {
         private const val WELL = "@color/console_well"
         private const val MUTED = "@color/console_muted"
 
-        /** The selectors of every control, and the colour each must take when switched off. */
+        /** The selectors of every control, and the colour each must take when switched off: the well, muted words, or as noted. */
         private val OFF_LOOK = mapOf(
             "console_btn_main_bg" to WELL, "console_btn_danger_bg" to WELL, "console_btn_quiet_bg" to WELL, "console_btn_clear_bg" to WELL,
-            "console_btn_outline_stroke" to WELL, "console_switch_track" to WELL,
+            "console_switch_track" to WELL,
+            // The Outline button's edge goes when it is switched off, leaving the well (the library's border-color: transparent).
+            "console_btn_outline_stroke" to "@android:color/transparent",
             "console_btn_quiet_fg" to MUTED, "console_btn_on_fill_fg" to MUTED, "console_btn_outline_fg" to MUTED,
             "console_btn_plain_fg" to MUTED, "console_segment_text" to MUTED, "console_input_text" to MUTED,
             // A switch that is off for good takes the paler knob (the hand-off, "Off means the well and muted words").

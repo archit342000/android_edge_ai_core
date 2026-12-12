@@ -6,13 +6,15 @@ import org.junit.Test
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
  * `drawable/drawing_nothing_yet.xml` is the small dotted drawing for "nothing here yet" (rule book 2.7), made from the design
  * repository's drawing data rather than by hand: the test reads `ConsoleIcons.DeadEndEmpty` and `ConsoleRules` from the compose
- * library's source and checks every circle of the drawable against the dots `ConsoleDottedDrawing` draws (a round-capped stroke
- * with a dash of nearly nothing along each dotted ring, from its right-hand point clockwise, and the solid mark).
+ * library's source and checks every circle of the drawable against the dots spaced as the library's React `DottedDrawing` spaces
+ * them since design PR 33: each dotted ring carries round(length / (dash + gap)) evenly spaced dots, the first half a step in from
+ * its right-hand point, running clockwise; every dot, the centre one included, is half the stroke across.
  */
 class DottedDrawingTest {
 
@@ -30,23 +32,25 @@ class DottedDrawingTest {
         assertTrue("DeadEndEmpty has no dotted rings", dotted.isNotEmpty())
         fun rule(name: String) = Regex("""$name = ([\d.]+)f""").find(rules)!!.groupValues[1].toDouble()
         val stroke = rule("DEAD_END_STROKE")
-        val mark = rule("DEAD_END_MARK_STROKE")
         val dash = rule("DEAD_END_DASH")
         val gap = rule("DEAD_END_DASH_GAP")
         val grid = rule("DEAD_END_GRID")
 
         val expected = dotted.flatMap { (cx, cy, r) ->
-            generateSequence(0) { it + 1 }.takeWhile { it * (dash + gap) < 2 * PI * r }.map { k ->
-                val angle = (k * (dash + gap) + dash / 2) / r
+            val n = (2 * PI * r / (dash + gap)).roundToInt()
+            (0 until n).map { k ->
+                val angle = 2 * PI * (k + 0.5) / n
                 Triple(cx + r * cos(angle), cy + r * sin(angle), stroke / 2)
-            }.toList()
-        } + solid.map { (cx, cy, r) -> Triple(cx, cy, r + mark / 2) }
+            }
+        // The centre is one dot the size of the others (design PR 33), not the library's solid mark of radius r stroked wider.
+        } + solid.map { (cx, cy, _) -> Triple(cx, cy, stroke / 2) }
 
         val drawn = Regex("""pathData="M([\d.-]+),([\d.-]+)a([\d.]+),""").findAll(drawable).map { m ->
             val (left, y, r) = m.destructured
             Triple(left.toDouble() + r.toDouble(), y.toDouble(), r.toDouble())
         }.toList()
         assertEquals("number of circles", expected.size, drawn.size)
+        assertEquals("16 and 8 dots on the rings, one in the centre", 25, drawn.size)
         expected.zip(drawn).forEachIndexed { i, (e, d) ->
             assertEquals("circle $i x", e.first, d.first, TOLERANCE)
             assertEquals("circle $i y", e.second, d.second, TOLERANCE)

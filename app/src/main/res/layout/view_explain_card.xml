@@ -21,7 +21,9 @@
         android:layout_marginTop="@dimen/explain_card_gap"
         android:textAppearance="@style/TextAppearance.Console.Body" />
 
+    <!-- Side by side; stacked, the allow button first, when a label does not fit its half (ConsoleUi.bindExplainCard). -->
     <LinearLayout
+        android:id="@+id/row_explain_buttons"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/explain_card_gap"

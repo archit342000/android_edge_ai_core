@@ -32,6 +32,17 @@ class SegmentFitTest {
     }
 
     @Test
+    fun twoButtonsStackWhenAWholeLabelIsWiderThanItsHalf() {
+        // The explain card (ConsoleUi passes each whole label, so a button's words never wrap or cut): a 300 wide row, one gap of
+        // 8, 6 of padding each side of each button: 134 for each label. The rule itself is unchanged; this pins the button case.
+        fun buttons(vararg labels: Float) =
+            SegmentFit.mustStack(trackInner = 300f, margins = 8f, segmentPadding = 12f, longestWords = labels.toList())
+        assertFalse(buttons(60f, 134f))
+        assertTrue(buttons(60f, 134.5f))
+        assertTrue(buttons(140f, 60f))
+    }
+
+    @Test
     fun anEmptyTrackDoesNotStack() {
         assertFalse(SegmentFit.mustStack(288f, 0f, 24f, emptyList()))
     }

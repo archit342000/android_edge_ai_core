@@ -25,6 +25,7 @@ import androidx.core.widget.TextViewCompat
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import dev.architanand.console.views.R as ConsoleR
+import kotlin.math.ceil
 
 /**
  * The Console at Rest pieces `MainActivity` and its tabs show from code: the brief message, the confirming sheet, the
@@ -145,7 +146,10 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
         sheet = null
     }
 
-    /** Fills an explain card ([card] is an included `view_explain_card`) and wires its two equal buttons. */
+    /**
+     * Fills an explain card ([card] is an included `view_explain_card`) and wires its two equal buttons, side by side, or one above
+     * the other, the allow button first, when a label would not fit its half (checked now and whenever the row's width changes).
+     */
     fun bindExplainCard(
         card: View, title: CharSequence, body: CharSequence, allow: CharSequence, buttonsEnabled: Boolean,
         onAllow: () -> Unit, onNotNow: () -> Unit,
@@ -163,7 +167,51 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
             isEnabled = buttonsEnabled
             setOnClickListener { onNotNow() }
         }
+        val row = card.findViewById<LinearLayout>(R.id.row_explain_buttons)
+        if (row.getTag(R.id.row_explain_buttons) == null) {
+            row.setTag(R.id.row_explain_buttons, true)
+            row.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                if (right - left != oldRight - oldLeft) row.post { stackExplainButtonsIfCramped(row) }
+            }
+        }
+        row.post { stackExplainButtonsIfCramped(row) }
         if (arriving) arrive(card)
+    }
+
+    /**
+     * The explain card's two buttons stack, the allow button first and each full width, when either whole label is wider than its
+     * half of the row (a button's words never wrap and are never cut, rule book 7.1). The gap is always the side-by-side one, so
+     * the same width gives the same answer whichever way the row stands. Nothing is decided before the row has a width.
+     */
+    private fun stackExplainButtonsIfCramped(row: LinearLayout) {
+        if (row.width == 0) return
+        val notNow = row.findViewById<MaterialButton>(R.id.btn_explain_not_now)
+        val allow = row.findViewById<MaterialButton>(R.id.btn_explain_allow)
+        val gap = res.getDimensionPixelSize(ConsoleR.dimen.console_space_8)
+        val buttons = listOf(notNow, allow)
+        // Side by side, the layout gives each button a whole number of pixels, the smaller half when the width is odd.
+        val half = (row.width - row.paddingLeft - row.paddingRight - gap) / 2
+        val cramped = SegmentFit.mustStack(
+            trackInner = (2 * half + gap).toFloat(),
+            margins = gap.toFloat(),
+            segmentPadding = buttons.maxOf { it.paddingLeft + it.paddingRight }.toFloat(),
+            longestWords = buttons.map { ceil(it.paint.measureText(it.text.toString())) },
+        )
+        val orientation = if (cramped) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        if (row.orientation == orientation) return
+        row.orientation = orientation
+        val focused = buttons.firstOrNull { it.isFocused }
+        row.removeAllViews()
+        for (button in if (cramped) listOf(allow, notNow) else listOf(notNow, allow)) {
+            val width = if (cramped) ViewGroup.LayoutParams.MATCH_PARENT else 0
+            row.addView(button, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                weight = if (cramped) 0f else 1f
+                if (button === notNow) {
+                    if (cramped) topMargin = gap else marginEnd = gap
+                }
+            })
+        }
+        focused?.requestFocus()
     }
 
     /**
