@@ -101,7 +101,7 @@ If the client disconnects (noticed through the closed connection, even before th
 Accepted but ignored (clients such as the OpenAI SDKs send them by default): `logit_bias`, `parallel_tool_calls` (the server returns every call the model emits).
 Not supported: `n` other than 1 (400), `tool_choice` naming a function (400: the engine cannot force a call), `regex` response formats, `reasoning_tokens` in `usage` (the engine gives no thinking count), user-configurable limits.
 `json_schema` output may contain properties the schema does not list unless the schema sets `additionalProperties: false`.
-The context size set in the app is clamped to the model's maximum when the model declares a fixed one (the model's settings note it) and kept when the model's context is dynamic (`ContextLimit`). The Server tab shows, while ready, the model's context size (a number, or "The model’s own" when no size was set on a fixed model) and what it allows (**Model allows**); the model's page notes a typed value above that maximum. `GET /v1/models` reports the effective and declared context.
+The context size set in the app is clamped to the model's maximum when the model declares a fixed one (the model's settings note it) and kept when the model's context is dynamic (`ContextLimit`). The model's page shows, while ready, the model's context size (a number, or "The model’s own" when no size was set on a fixed model) and what it allows (**Model allows**); the model's page notes a typed value above that maximum. `GET /v1/models` reports the effective and declared context.
 
 ## Models
 

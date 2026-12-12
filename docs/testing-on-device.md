@@ -84,11 +84,7 @@ A start with no model to load (no model extras and no saved model: a sticky rest
 Speculative decoding (MTP, `SPEC=OFF|ON|ADAPTIVE scripts/device.sh start`; the app's setting is Adaptive by default): Gemma 4 E2B has a drafter, Gemma 3n does not
 (the log says `Speculative decoding off (unsupported model)`). Decode speed on the emulator CPU (same prompt, temperature 0, 3 runs, 2026-11-09; rate = (completion tokens - 1) / (time of the last content chunk - the first), each run generated 891 tokens):
 
-| Mode | tok/s | PSS |
-|------|-------|-----|
-| Off | 22.9 | 1.55 GB |
-| On | 33.0 | 1.62 GB |
-| Adaptive | 32.2 | 1.63 GB |
+Off 22.9 tok/s (PSS 1.55 GB), On 33.0 tok/s (1.62 GB), Adaptive 32.2 tok/s (1.63 GB).
 
 MTP decode speed on the phone was waived by the owner and is not measured.
 
@@ -164,10 +160,8 @@ uninstall it once; it cannot be updated by the release app either (different sig
 
 ## Installable APKs
 
-| APK | Command | Output | Installs over the release app? |
-|-----|---------|--------|-------------------------------|
-| Debug | `./gradlew assembleDebug` | `app/build/outputs/apk/debug/app-debug.apk` | no (debug key) |
-| Release | `./gradlew assembleRelease`, signed once the machine is set up (`docs/release.md`) | `app/release/` or `app/build/outputs/apk/release/` | yes, if signed with the release key |
+Debug: `./gradlew assembleDebug` gives `app/build/outputs/apk/debug/app-debug.apk` (debug key, so it does not install over the release app).
+Release: `./gradlew assembleRelease`, signed once the machine is set up (`docs/release.md`), gives `app/release/` or `app/build/outputs/apk/release/` and installs over the release app if signed with the release key.
 
 Install with `adb install -r <apk>` (USB or wireless debugging), or copy the APK to the phone and open it.
 
@@ -180,13 +174,10 @@ Checked on 2026-11-10 on the engine upgrade branches (the stacked PRs from the i
 | Context size, MTP and encoder settings survive a process kill | restored (MTP off, vision CPU, context passed) | restored (`maxNumTokens=2048`, MTP off, vision CPU) |
 | Sticky restart after a rejected model while a model runs | previous model restored, flag false, health ok | same |
 | Cached tokens on a reused conversation | `cached_tokens` 320 then 339 (usage run) | 17 on turn 2 (GPU) |
-| `enableBenchmark` latency cost | no measurable overhead (measured earlier) | not repeated |
 | Non-streaming client disconnect | generation stopped in 46 to 88 ms, load 0 | stopped in 81 ms, load 0 |
 | Client drops during a long prefill (5 times) | no cancel logged, load 0, next request 200 (measured before the stream watched its connection: the drop was then noticed only at the first token write) | same; the cancel wait expiry (2 s) was never reached |
 | Memory, 2 cached conversations, MTP adaptive | 1.8 GB PSS (CPU) | 3.67 GB PSS (2.6 GB graphics), GPU |
-| GPU to CPU fallback | triggered, 12 to 27 s | not reachable: the phone GPU works |
 | Gemma 3n image request with vision on GPU, main CPU | answered; the log shows only the XNNPACK (CPU) delegate and no OpenCL error | not run |
-| NPU | not applicable | fails cleanly with a non-NPU model (see the backend table) |
 
 Context display (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug build; `/v1/models` read with `scripts/device.sh api`; the context box is seeded in `litertlm_prefs` and the server started with the Run server switch). The Gemma 4 E2B file (`gemma-4-E2B-it.litertlm`, 2.6 GB) reports `maxContext=4096 dynamic=true` from `ModelInfo` (logged by `ModelInspector`):
 
@@ -195,7 +186,7 @@ Context display (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug buil
 | Qwen3-0.6B (4096, fixed) | empty | "The model’s own" | 4096 (the declared maximum, as AEAC-31 records it) | | |
 | Qwen3-0.6B | 2048 | "Context in tokens: 2048" | 2048 | | |
 | Qwen3-0.6B | 50000 | clamped to 4096, log "above the model's maximum 4096, using 4096"; the model page note names the model and 4096 | 4096 | | |
-| Gemma 4 E2B (4096, dynamic) | empty | "The model’s own" (measured before AEAC-34; now it runs at 131072 and the Server tab shows it) | 4096 (now 131072) | 1.53 GB | 1.2 s |
+| Gemma 4 E2B (4096, dynamic) | empty | "The model’s own" (measured before AEAC-34; now it runs at 131072 and the model page shows it) | 4096 (now 131072) | 1.53 GB | 1.2 s |
 | Gemma 4 E2B | 32768 | loads, short chat "pong"; no clamp | 32768 | 2.33 GB | 1.9 s |
 | Gemma 4 E2B | 65536 | loads, chat works; no clamp | 65536 | 2.33 GB | 2.0 s |
 | Gemma 4 E2B | 131072 | loads, chat works; no clamp | 131072 | 2.33 GB | 2.0 s |
