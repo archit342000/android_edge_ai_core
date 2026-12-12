@@ -7,10 +7,8 @@ enum class HeroLine {
     RUNNING_ON,
     /** "Start the server to let apps use the model.": off with a model. */
     START_TO_USE,
-    /** "No model yet. Select one to start the server." */
+    /** "No models yet. Add one to start the server." */
     NO_MODEL,
-    /** "Copying the model…" */
-    COPYING,
     /** The service's own step ("Loading gemma…", "Restarting to apply the network setting…"). */
     STEP,
     /** What was tried when the start failed: "gemma-4-e4b.litertlm on NPU". */
@@ -20,7 +18,7 @@ enum class HeroLine {
 }
 
 /** The second line of the Run server row. */
-enum class RunLine { SELECT_MODEL_FIRST, WAIT_FOR_COPY, STARTING, RESTARTING, PHONE_ONLY, PHONE_AND_NETWORK }
+enum class RunLine { ADD_MODEL_FIRST, STARTING, RESTARTING, PHONE_ONLY, PHONE_AND_NETWORK }
 
 /** Decides the Server tab's lines and the network switch's rules from the state. Plain Kotlin, no Android calls. */
 object ServerLines {
@@ -29,8 +27,7 @@ object ServerLines {
      * The line under the headline for the [shown] kind (which a pending action may override). A failure's words are in its
      * notice, so the line says what was tried, or for port in use with the model kept what still holds.
      */
-    fun hero(shown: ServerStatus, status: ServerStatusSnapshot, modelSelected: Boolean, copying: Boolean): HeroLine = when {
-        copying && (shown == ServerStatus.OFF || shown == ServerStatus.ERROR) -> HeroLine.COPYING
+    fun hero(shown: ServerStatus, status: ServerStatusSnapshot, modelSelected: Boolean): HeroLine = when {
         shown != status.kind -> HeroLine.NONE
         status.reason == StatusReason.PORT_IN_USE && status.context != null -> HeroLine.PORT_MODEL_KEPT
         shown == ServerStatus.ERROR -> if (modelSelected) HeroLine.TRIED else HeroLine.NONE
@@ -41,10 +38,9 @@ object ServerLines {
 
     /** The second line of the Run server row. */
     fun run(
-        shown: ServerStatus, status: ServerStatusSnapshot, modelSelected: Boolean, copying: Boolean, allowNetwork: Boolean,
+        shown: ServerStatus, status: ServerStatusSnapshot, modelSelected: Boolean, allowNetwork: Boolean,
     ): RunLine = when {
-        copying && shown != ServerStatus.READY -> RunLine.WAIT_FOR_COPY
-        !modelSelected && (shown == ServerStatus.OFF || shown == ServerStatus.ERROR) -> RunLine.SELECT_MODEL_FIRST
+        !modelSelected && (shown == ServerStatus.OFF || shown == ServerStatus.ERROR) -> RunLine.ADD_MODEL_FIRST
         shown == ServerStatus.STARTING ->
             if (status.reason == StatusReason.RESTARTING_FOR_NETWORK) RunLine.RESTARTING else RunLine.STARTING
         shown == ServerStatus.READY && allowNetwork -> RunLine.PHONE_AND_NETWORK

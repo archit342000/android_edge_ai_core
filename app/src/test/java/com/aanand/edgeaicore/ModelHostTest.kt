@@ -131,6 +131,8 @@ class ModelHostTest {
         assertNotNull(bad.failureReason)
         assertEquals(EntryState.READY, registry.get("chat")!!.state)
         assertNotNull(host.primaryChat())
+        // A READY entry carries the backend its engine really runs on (the Models list says "Ready on <backend>").
+        assertEquals(host.primaryChat()!!.activeBackend, registry.get("chat")!!.activeBackend)
         assertNull(host.embeddingManager("embed-bad"))
     }
 

@@ -53,6 +53,8 @@
 
             <include layout="@layout/page_server" />
 
+            <include layout="@layout/page_models" />
+
             <include layout="@layout/page_backend" />
 
             <include layout="@layout/page_tokens" />

@@ -48,7 +48,7 @@ compatibility, a bare token. Missing or unknown tokens get `401` with code `inva
 
 Ranges are checked before generation: `messages` has 1 to 256 items, `temperature` is 0 to 2, `top_p` is above 0 and at most 1, `top_k` is at least 1, the
 penalties are -2 to 2 and the token limits at least 1. Anything outside gives `400` with code `invalid_request` (`<field> must be ...`, a fixed message naming the field, never the value).
-The context size (KV cache, input plus output tokens) is not a request field: it is set in the app (Backend tab, "Context size (tokens)", empty = model default)
+The context size (KV cache, input plus output tokens) is not a request field: it is set in the app (Models tab, a model's settings, "Context size (tokens)", empty = model default)
 and applied when the server starts.
 
 `content` is a string or an array of parts: `{"type": "text", "text": ...}`, `{"type": "image_url", "image_url": {"url": "data:image/...;base64,..."}}`,
@@ -98,7 +98,7 @@ If the client disconnects (noticed through the closed connection, even before th
 Accepted but ignored (clients such as the OpenAI SDKs send them by default): `logit_bias`, `parallel_tool_calls` (the server returns every call the model emits).
 Not supported: `n` other than 1 (400), `tool_choice` naming a function (400: the engine cannot force a call), `regex` response formats, `reasoning_tokens` in `usage` (the engine gives no thinking count), user-configurable limits.
 `json_schema` output may contain properties the schema does not list unless the schema sets `additionalProperties: false`.
-The context size set in the app is clamped to the model's maximum when the model declares a fixed one (the Backend tab notes it) and kept when the model's context is dynamic (`ContextLimit`). The Server tab shows, while ready, the model's context size (a number, or "The model’s own" when no size was set on a fixed model) and what it allows (**Model allows**); the Backend tab notes a typed value above that maximum. `GET /v1/models` reports the effective and declared context.
+The context size set in the app is clamped to the model's maximum when the model declares a fixed one (the model's settings note it) and kept when the model's context is dynamic (`ContextLimit`). The Server tab shows, while ready, the model's context size (a number, or "The model’s own" when no size was set on a fixed model) and what it allows (**Model allows**); the Backend tab notes a typed value above that maximum. `GET /v1/models` reports the effective and declared context.
 
 ## Models
 

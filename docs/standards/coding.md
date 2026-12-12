@@ -9,7 +9,7 @@ Language and area rules: `kotlin.md`, `android.md`, `security.md`, `api.md` in t
    Handle errors explicitly or let them propagate so they can be debugged.
 4. **Threading:** no blocking work on the main thread. Inference and file I/O run on `Dispatchers.IO` (`kotlin.md`).
 5. **Edits:** prefer small, incremental edits over rewriting whole files. Do not replace more code than the change needs.
-   The UI is split by tab (`MainActivity` is the frame; `ServerTab`, `TestsAndLogs`, `BackendTab`, `TokensTab`); edit the tab file you need and touch only the functions you need.
+   The UI is split by tab (`MainActivity` is the frame; `ServerTab`, `TestsAndLogs`, `ModelsTab`, `BackendTab`, `TokensTab`); edit the tab file you need and touch only the functions you need.
 6. **Libraries:** confirm the current version and API of a library or tool from its official docs before using it.
    LiteRT-LM is an alpha; check its release notes before changing calls into it.
 7. **Tool-call loops:** if repeated tool calls keep failing, change approach (different search terms,

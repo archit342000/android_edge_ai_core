@@ -345,17 +345,6 @@ class InferenceService : Service() {
 
     private fun currentModelLines(): List<ModelLine> = registry.snapshot().map(ModelLine::of)
 
-    /** 3.0.0's saved model as a chat entry: its facts (inputs) are refreshed from the file when it loads. */
-    private fun legacyEntry(legacy: LegacySavedModel): ModelEntry {
-        val file = java.io.File(legacy.path)
-        return ModelEntry(
-            id = LoadedModel.idFromPath(legacy.path), kind = EntryKind.CHAT, path = legacy.path, sizeBytes = file.length(),
-            backend = legacy.backend ?: ModelEntry.DEFAULT_BACKEND, keepLoaded = true,
-            maxNumTokens = legacy.maxNumTokens.takeIf { it > 0 }, speculative = legacy.speculative,
-            visionBackend = legacy.vision, audioBackend = legacy.audio
-        )
-    }
-
     /** The 3.0.0 saved-model keys are gone once the registry holds the model. */
     private fun clearLegacyKeys(prefs: SharedPreferences) {
         if (!prefs.contains(KEY_SAVED_MODEL_PATH) && !prefs.contains(KEY_SAVED_BACKEND)) return
@@ -693,16 +682,6 @@ class InferenceService : Service() {
         }
     }
 
-    /** 3.0.0's single saved model, if its keys are still there (read once, for the migration into the registry). */
-    private fun savedModel(prefs: SharedPreferences): LegacySavedModel? {
-        val path = prefs.getString(KEY_SAVED_MODEL_PATH, null) ?: return null
-        return LegacySavedModel(
-            path, prefs.getString(KEY_SAVED_BACKEND, null), prefs.getInt(KEY_SAVED_MAX_NUM_TOKENS, 0),
-            prefs.getString(KEY_SAVED_SPECULATIVE, null), prefs.getString(KEY_SAVED_VISION_BACKEND, null),
-            prefs.getString(KEY_SAVED_AUDIO_BACKEND, null)
-        )
-    }
-
     /**
      * Stores the status in [ServerStatusStore] and, if this instance is still the one allowed to report, tells the activity.
      * Returns whether it was stored; a report from a stopped or replaced instance is dropped.
@@ -788,6 +767,38 @@ class InferenceService : Service() {
     }
 
     companion object {
+        /** 3.0.0's saved model as a chat entry: its facts (inputs) are refreshed from the file when it loads. */
+        private fun legacyEntry(legacy: LegacySavedModel): ModelEntry {
+            val file = java.io.File(legacy.path)
+            return ModelEntry(
+                id = LoadedModel.idFromPath(legacy.path), kind = EntryKind.CHAT, path = legacy.path, sizeBytes = file.length(),
+                backend = legacy.backend ?: ModelEntry.DEFAULT_BACKEND, keepLoaded = true,
+                maxNumTokens = legacy.maxNumTokens.takeIf { it > 0 }, speculative = legacy.speculative,
+                visionBackend = legacy.vision, audioBackend = legacy.audio
+            )
+        }
+
+        /** 3.0.0's single saved model, if its keys are still there (read once, for the migration into the registry). */
+        private fun savedModel(prefs: SharedPreferences): LegacySavedModel? {
+            val path = prefs.getString(KEY_SAVED_MODEL_PATH, null) ?: return null
+            return LegacySavedModel(
+                path, prefs.getString(KEY_SAVED_BACKEND, null), prefs.getInt(KEY_SAVED_MAX_NUM_TOKENS, 0),
+                prefs.getString(KEY_SAVED_SPECULATIVE, null), prefs.getString(KEY_SAVED_VISION_BACKEND, null),
+                prefs.getString(KEY_SAVED_AUDIO_BACKEND, null)
+            )
+        }
+
+        /**
+         * Moves 3.0.0's one saved model into the registry, once (the service does it on a start, the Models tab when the app opens, so
+         * an upgrade lists the model before the server has run). [uiPath] is the model path the 3.0.0 UI kept: used when the
+         * service never saved one (a file picked and never started). A file that is gone is not migrated.
+         */
+        internal fun migrateLegacyModel(context: Context, registry: ModelRegistry, uiPath: String?) {
+            val prefs = context.getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE)
+            val saved = savedModel(prefs) ?: uiPath?.let { LegacySavedModel(it, null, 0, null, null, null) }
+            registry.migrateLegacy(saved?.takeIf { java.io.File(it.path).exists() }) { legacyEntry(it) }
+        }
+
         private const val TAG = "InferenceService"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "STOP"

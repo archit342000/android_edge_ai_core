@@ -186,4 +186,16 @@ class ModelRegistryTest {
         assertTrue(foreign.exists())
         assertTrue(chatEntry("gone", path = java.io.File(files, "gone.litertlm").absolutePath).deleteOwnCopy(files))
     }
+
+    @Test
+    fun theBackendAModelRunsOnIsARuntimeFactSetAfterReadyAndClearedWithTheState() {
+        val registry = registry()
+        registry.add(chatEntry("a"))
+        registry.setState("a", EntryState.READY)
+        registry.setActiveBackend("a", "CPU")
+        assertEquals("CPU", registry.get("a")?.activeBackend)
+        assertNull(ModelRegistry(store).get("a")?.activeBackend)
+        registry.setState("a", EntryState.UNLOADED)
+        assertNull(registry.get("a")?.activeBackend)
+    }
 }
