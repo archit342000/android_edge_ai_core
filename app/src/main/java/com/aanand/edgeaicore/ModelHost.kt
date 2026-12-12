@@ -72,7 +72,7 @@ class ModelHost(
      */
     fun readyModels(): List<ModelInfo> {
         val listed = registry.snapshot().filter { it.state == EntryState.READY }.mapNotNull { entry ->
-            when (entry.kind) {
+            val info = when (entry.kind) {
                 EntryKind.CHAT -> chats[entry.id]?.let { manager ->
                     manager.loadedModel?.let { ModelInfo.from(it, manager.activeBackend) }
                 }
@@ -82,6 +82,8 @@ class ModelHost(
                     }
                 }
             }
+            if (info == null) Log.w(TAG, "A ready model has no engine state to list (id length ${entry.id.length})")
+            info
         }
         return ModelInfo.inListOrder(listed)
     }

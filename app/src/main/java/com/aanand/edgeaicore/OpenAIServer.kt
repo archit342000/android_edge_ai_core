@@ -5,6 +5,8 @@ import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.URLDecodeException
+import io.ktor.http.decodeURLPart
 import io.ktor.http.ContentType
 import io.ktor.serialization.gson.gson
 import io.ktor.server.application.Application
@@ -385,7 +387,7 @@ class OpenAIServer(
                         return@get
                     }
 
-                    // One read of the ready models: each entry comes from one load. No model (also while one reloads)
+                    // One read of the ready models: each entry is read from its model's current state (a model closing at that moment may show no backend). No model (also while one reloads)
                     // is an empty list, so a client can tell it from a server error.
                     call.respond(ModelListResponse(data = ModelInfo.inListOrder(modelsSource())))
                 }
@@ -461,13 +463,23 @@ class OpenAIServer(
             route("{...}") {
                 handle {
                     val path = call.request.path()
-                    if ((path == "/v1" || path.startsWith("/v1/")) && !isValidToken(extractToken(call.request.header("Authorization")))) {
+                    if (isUnderV1(path) && !isValidToken(extractToken(call.request.header("Authorization")))) {
                         call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@handle
                     }
                     call.respond(HttpStatusCode.NotFound, ErrorResponse(ErrorDetail.unknownUrl(call.request.httpMethod.value, path)))
                 }
             }
+        }
+    }
+
+    /** Whether [path]'s first segment is `v1` once percent-decoded, as the router matches it (`/%76%31/x` is `/v1/x`); an undecodable one counts as `v1`. */
+    private fun isUnderV1(path: String): Boolean {
+        val first = path.removePrefix("/").substringBefore('/')
+        return try {
+            first.decodeURLPart() == "v1"
+        } catch (e: URLDecodeException) {
+            true
         }
     }
 

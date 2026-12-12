@@ -108,12 +108,12 @@ The context size set in the app is clamped to the model's maximum when the model
 
 | Field | Meaning |
 |-------|---------|
-| `id` | the model file's name without `.litertlm`, `.bin` or `.tflite` (never the directory) |
+| `id` | the model file's name without `.litertlm`, `.bin` or `.tflite` (never the directory). Informational for chat: a chat request may name any `model`. Percent-encode it in `GET /v1/models/{id}` |
 | `object`, `owned_by` | `"model"`, `"user"` |
 | `created` | when the model was loaded (epoch seconds), the same on every call |
 | `kind` | `"chat"` or `"embedding"` |
 | `input_modalities` | what the model accepts, from `"text"`, `"image"`, `"audio"` (`"video"` joins when video input ships). For a chat model, an encoder exists (not the file's metadata); for an embedding model, the file's inputs |
-| `backend` | the backend in use: `"CPU"`, `"GPU"` or `"NPU"` |
+| `backend` | the backend in use: `"CPU"`, `"GPU"` or `"NPU"`; absent only if the model is closing at that moment |
 | `context_length` | chat only: the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. Recorded once at load as `LoadedModel.contextLength`, the value later features read |
 | `max_context_length` | chat only: the maximum the model file declares; absent when it declares none |
 | `dynamic_context` | chat only: true when the maximum is not a hard limit (`context_length` may exceed it) |
@@ -121,7 +121,7 @@ The context size set in the app is clamped to the model's maximum when the model
 | `dimensions` | embedding only: the full vector length (768 for EmbeddingGemma 2); absent when unknown |
 | `supported_dimensions` | embedding only: the lengths a vector can be cut to (`outputSize`): the full length, then 512, 256 and 128 where shorter than it |
 
-`GET /v1/models/{id}` answers the same entry for a ready model, else `404` `model_not_found` (message `The model '<id>' does not exist`, `param` `"model"`). Routes that do not exist, and known paths with another method, answer `404` `unknown_url` (message `Unknown request URL: <METHOD> <path>`); under `/v1` the token is checked first. They are caught by a last route (`route("{...}")`), not the StatusPages plugin, which would be a new dependency.
+`GET /v1/models/{id}` answers the same entry for a ready model, else `404` `model_not_found` (message `The model '<id>' does not exist`, `param` `"model"`). Routes that do not exist, and known paths with another method, answer `404` `unknown_url` (message `Unknown request URL: <METHOD> <path>`); under `/v1` the token is checked first. `<path>` is the path as the client sent it (percent-encoded), and the `/v1` test applies to the decoded first segment.
 
 While no model is ready (none loaded, or one is loading or reloading), `GET /v1/models` answers `200` with `"data": []`, so a client can tell it from a server error; with no model to load the server is not running (see Errors). Not yet observed on a device: that a model loaded with no context size runs at its declared maximum.
 

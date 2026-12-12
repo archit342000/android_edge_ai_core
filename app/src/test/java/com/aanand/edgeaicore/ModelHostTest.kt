@@ -318,6 +318,7 @@ class ModelHostTest {
         assertEquals(listOf("chat", "chat", "embedding", "embedding"), listed.map { it.kind })
         assertEquals(listOf(4, 4), listed.drop(2).map { it.dimensions })
         assertTrue(listed.all { it.backend == "CPU" && it.created > 0 })
+        assertEquals(host.embeddingManager("embed-a")!!.loadedAtSeconds, listed[2].created)
         assertEquals(listOf("text", "image", "audio"), listed[0].input_modalities)
         assertEquals(listOf("text"), listed[2].input_modalities)
     }

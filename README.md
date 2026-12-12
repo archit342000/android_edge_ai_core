@@ -123,10 +123,10 @@ Lists every model that is ready now, chat models first, then embedding models, e
    "context_length": 8192, "max_context_length": 32768, "dynamic_context": false,
    "capabilities": {"vision": true, "audio": false, "tools": true, "thinking": true}},
   {"id": "embeddinggemma-2-740m", "object": "model", "created": 1765000100, "owned_by": "user",
-   "kind": "embedding", "input_modalities": ["text"], "backend": "CPU",
+   "kind": "embedding", "input_modalities": ["text", "image", "audio"], "backend": "CPU",
    "dimensions": 768, "supported_dimensions": [768, 512, 256, 128]}]}
 ```
-`id` is the model file's name without its extension. `kind` is `chat` or `embedding`; `input_modalities` lists what the model accepts (`text`, `image`, `audio`); `backend` is the one in use (`CPU`, `GPU` or `NPU`). `created` is when the model was loaded, in epoch seconds.
+`id` is the model file's name without its extension (a chat request may name any `model`: it is echoed back, and the server answers with its chat model; percent-encode an id in the retrieve URL). `kind` is `chat` or `embedding`; `input_modalities` lists what the model accepts (`text`, `image`, `audio`); `backend` is the one in use (`CPU`, `GPU` or `NPU`). `created` is when the model was loaded, in epoch seconds.
 
 Chat entries also have `context_length`, the effective context in tokens (the size set in the app after the clamp to the model's maximum, else the model's declared maximum), and `max_context_length`, the maximum the model file declares; each is left out when unknown. `dynamic_context` is true when that maximum is not a hard limit (`context_length` may exceed it). In `capabilities`, `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works.
 

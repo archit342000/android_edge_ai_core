@@ -1223,6 +1223,7 @@ class OpenAIServerTest {
         assertError(health.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: POST /health")
         val retrieve = client.post("/v1/models/x", auth)
         assertEquals(HttpStatusCode.NotFound, retrieve.status)
+        assertError(retrieve.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: POST /v1/models/x")
     }
 
     @Test
@@ -1243,5 +1244,49 @@ class OpenAIServerTest {
         assertEquals(listOf("text", "image", "audio"), model["input_modalities"].asJsonArray.map { it.asString })
         assertEquals(HttpStatusCode.OK, client.get("/v1/models/model", auth).status)
         assertEquals(HttpStatusCode.NotFound, client.get("/v1/models/other", auth).status)
+    }
+
+    @Test
+    fun anEncodedV1PathStillNeedsATokenBeforeAnUnknownUrlIsAnswered() = withServer(newManager(FakeEngineFactory())) {
+        for (path in listOf("/%76%31/nope", "/%76%31/models", "/v%31/nope")) {
+            val response = client.get(path)
+            assertEquals(path, HttpStatusCode.Unauthorized, response.status)
+            assertError(response.bodyAsText(), ErrorDetail.INVALID_API_KEY)
+        }
+    }
+
+    @Test
+    fun anEncodedIdIsDecodedAndAnEmptyOrTrailingSlashIdIsNotAModel() = withModels(listOf(chatInfo("my model"))) {
+        assertEquals(HttpStatusCode.OK, client.get("/v1/models/my%20model", auth).status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/v1/models/missing/", auth).status)
+        // An empty id is no model: pinned as a 404 (not the list).
+        assertEquals(HttpStatusCode.NotFound, client.get("/v1/models/", auth).status)
+    }
+
+    @Test
+    fun theRoutesServeOnlyTheReadyModelsOfARealHostInMixedStates() {
+        val registry = ModelRegistry(MemoryRegistryStore())
+        val host = ModelHost(
+            registry, MemoryReader { 64L * 1024 * 1024 * 1024 },
+            chatFactory = { newManager(FakeEngineFactory()) },
+            embeddingFactory = { EmbeddingModelManager(FakeEmbeddingFactory()) }
+        ).also { it.pingAttempts = 1; it.gpuPingAttempts = 1 }
+        registry.add(chatEntry("ready-chat", tmp.newFile("ready-chat.litertlm").absolutePath))
+        registry.add(chatEntry("unloaded-chat", tmp.newFile("b.litertlm").absolutePath))
+        registry.add(chatEntry("loading-chat", tmp.newFile("c.litertlm").absolutePath))
+        registry.add(chatEntry("failed-chat", tmp.newFile("d.litertlm").absolutePath))
+        registry.add(embeddingEntry("ready-embed", tmp.newFile("e.litertlm").absolutePath))
+        runBlocking { host.load("ready-chat", null); host.load("ready-embed", null) }
+        registry.setState("loading-chat", EntryState.LOADING)
+        registry.setState("failed-chat", EntryState.FAILED, "nope")
+        val server = OpenAIServer(chatSource = { newManager(FakeEngineFactory()) }, modelsSource = host::readyModels) { it == validToken }
+        testApplication {
+            application { with(server) { module() } }
+            assertEquals(listOf("ready-chat", "ready-embed"), models()["data"].asJsonArray.map { it.asJsonObject["id"].asString })
+            assertEquals(HttpStatusCode.OK, client.get("/v1/models/ready-embed", auth).status)
+            for (id in listOf("unloaded-chat", "loading-chat", "failed-chat")) {
+                assertEquals(id, HttpStatusCode.NotFound, client.get("/v1/models/$id", auth).status)
+            }
+        }
     }
 }
