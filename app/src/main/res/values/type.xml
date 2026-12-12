@@ -99,6 +99,11 @@
         <item name="android:textColor">@color/console_muted</item>
     </style>
 
+    <!-- Small helper lines under a title: the body's line height factor (text.body.lineHeight). -->
+    <style name="TextAppearance.Console.Small.Lines">
+        <item name="lineHeight">@dimen/line_height_small</item>
+    </style>
+
     <!-- The typewriter label: section names, figures, times and status only. -->
     <style name="TextAppearance.Console.Label">
         <item name="android:textSize">@dimen/console_text_label</item>

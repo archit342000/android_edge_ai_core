@@ -199,6 +199,25 @@
         <item name="android:paddingBottom">@dimen/row_padding_vertical</item>
     </style>
 
+    <!-- Boxed list (7.8, the block of a settings screen; the library's ConsoleRows, Boxed): one solid box, a hairline between rows.
+         The padding keeps the rows inside the box's edge. -->
+    <style name="Widget.Console.Rows.Boxed" parent="">
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/rows_boxed</item>
+        <item name="android:padding">@dimen/rule_thickness</item>
+        <item name="android:divider">@drawable/rows_divider</item>
+        <item name="android:showDividers">middle</item>
+    </style>
+
+    <!-- A row of a boxed list holding a setting: its words, then its control, stacked. -->
+    <style name="Widget.Console.Rows.Row" parent="">
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">@dimen/rows_padding_horizontal</item>
+        <item name="android:paddingEnd">@dimen/rows_padding_horizontal</item>
+        <item name="android:paddingTop">@dimen/rows_padding_vertical</item>
+        <item name="android:paddingBottom">@dimen/rows_padding_vertical</item>
+    </style>
+
     <!-- Fold-open box (7.10): a row with an arrow that opens in place. -->
     <style name="Widget.Console.Fold" parent="">
         <item name="android:background">@drawable/fold_background</item>

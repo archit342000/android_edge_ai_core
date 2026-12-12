@@ -129,6 +129,8 @@ class ConsoleTokensTest {
         for (style in listOf("greeting", "page", "body", "code")) {
             assertNumber(day, "line_height_$style", day.number("console_text_$style") * day.number("text_${style}_line_height"))
         }
+        // Small helper lines take the body factor.
+        assertNumber(day, "line_height_small", day.number("console_text_small") * day.number("text_body_line_height"))
     }
 
     @Test
@@ -181,8 +183,11 @@ class ConsoleTokensTest {
             "server_measure" to 512.0, // edge.mjs W(): the column's max-width 32rem
             "brand_head_height" to 44.0, "brand_head_padding" to 8.0, "brand_head_gap" to 10.0, "brand_head_margin_bottom" to 8.0, // kit.css .brand
             "brand_mark_size" to 26.0, // kit.css navx(): mark(26); rule book 2.8 rule 9
+            "rows_padding_vertical" to 10.0, "rows_padding_horizontal" to 14.0, // :is(.ui-rows--ruled, .ui-rows--boxed) .ui-row: padding 10px 14px
         )
         for ((name, value) in fromTheirSources) assertNumber(day, name, value)
+        // Design ruling: the light sits 8 from its word; its box already holds the halo past the light.
+        assertNumber(day, "status_light_word_gap", 8.0 - day.number("status_light_halo"))
         val drawing = day.number("drawing_size")
         assertTrue("a small drawing is 44 to 60 across (rule book 2.7)", drawing in 44.0..60.0)
     }
