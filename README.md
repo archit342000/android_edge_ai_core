@@ -46,10 +46,11 @@ It follows the Console at Rest design system, in light and dark.
 
 ### 3. API Token Management
 The service requires an API token for all requests.
-- **Generate token**: In the **Tokens** tab, tap **Generate token**.
+- **Generate token**: In the **Tokens** tab, tap **Generate token**. With a token there, the button reads **Replace token**.
 - The token is hidden but for its last four characters; press the eye to show it whole, and **Copy token** to copy it.
-- **Single Active Token**: Generating a new token automatically revokes any previous tokens.
-- **Delete token** and **Revoke access** (per authorised app) ask for confirmation, because they cannot be undone.
+- **Single Active Token**: Replacing the token ends the old one; every app must be given the new one. **Replace token** asks first.
+- The app keeps one token and does not record which apps use it, so there is no list of apps.
+- **Delete token** also asks for confirmation, because it cannot be undone.
 - **Back up tokens** / **Restore tokens**: export your token to a JSON file. The file holds the token as plain text; keep it secret. Back up needs a token first. If a backup or a restore fails, a notice at the top of the tab says so and offers to try again (**Back up again**, **Pick another file**) until it works.
 - The app also keeps an automatic backup of the token inside its private storage, encrypted with an Android Keystore key. It is used only to recover the token if the app's settings are lost, and it cannot be read on another phone.
 
