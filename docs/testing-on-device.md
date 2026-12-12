@@ -107,6 +107,16 @@ Context probe (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug build;
 | Probe intent from adb with no claim | ignored, with the server ready or off (when off the service ended itself, no notification stayed) |
 | Stop followed at once by a start | the start is lost, with or without a probe (existing behaviour, not caused by the probe) |
 
+The notification while serving and the icons (emulator `claude_edgeaicore_api34`, CPU, 2026-12-12, debug build):
+
+| Check | Result |
+|-------|--------|
+| Server ready, shade pulled down (`cmd statusbar expand-notifications`) | the chip `ic_notification`, "Edge AI Core is serving", "Apps on this phone can use the model."; the chip in the status bar |
+| Allow other devices turned on, then off, while ready | the same notification's line becomes "Apps on this phone and devices on your network can use the model." and back |
+| Press from another app, the app on Backend; with no activity; after the activity was recreated from saved state on Tokens | opens on Server each time, one activity |
+| A swipe in the shade on Android 14 | removes it (as before this change); the service stays in the foreground and the server keeps answering; a network toggle does not bring it back |
+| Home screen icon, plain and with themed icons on (Pixel launcher `icon_themed`), day and night | the family's chip on the night tile; one-colour when themed |
+
 ## Using a phone
 
 Connect over USB, or pair with `adb pair` for wireless debugging, find the serial with `adb devices`, then run the same commands with `SERIAL=<serial>`

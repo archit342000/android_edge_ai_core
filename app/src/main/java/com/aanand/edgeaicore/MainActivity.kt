@@ -167,6 +167,15 @@ class MainActivity : AppCompatActivity(), TabHost {
         outState.putString(STATE_TOKEN_FAILURE, tokensTab.failureName)
     }
 
+    /**
+     * The notification's press reaches the running activity here (it is sent with `CLEAR_TOP | SINGLE_TOP`), also after
+     * the system recreated it from saved state. `onCreate` never reads the action: the intent outlives a rotation.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (ServingNotification.opensServer(intent.action)) showPage(R.id.nav_server)
+    }
+
     /** The sphere leans toward a touch and stays there when it ends; the touch goes on to the views as usual. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
@@ -502,5 +511,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         private const val STATE_TOKEN_FAILURE = "token_failure"
         /** Debug builds only: start with solid surfaces, to check the solid look on an API level that can blur. */
         const val EXTRA_FORCE_SOLID = "console_solid"
+        /** Sent by the notification's press ([ServingNotification]): show the Server tab. */
+        const val ACTION_SHOW_SERVER = "com.aanand.edgeaicore.SHOW_SERVER"
     }
 }

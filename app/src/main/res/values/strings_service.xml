@@ -25,9 +25,10 @@
     <string name="status_ping_success">Model answered the check</string>
     <string name="status_ping_failed">Model did not answer the check yet; trying again</string>
 
-    <!-- Foreground notification (its look is out of scope; only its words follow Part 9) -->
+    <!-- The notification while the server serves (hand-off screen "notification"; the line is chosen by ServingNotification.lineRes) -->
     <string name="notification_channel_id" translatable="false">inference_channel</string>
     <string name="notification_channel_name">Server</string>
     <string name="notification_title">Edge AI Core is serving</string>
     <string name="notification_content">Apps on this phone can use the model.</string>
+    <string name="notification_content_network">Apps on this phone and devices on your network can use the model.</string>
 </resources>
