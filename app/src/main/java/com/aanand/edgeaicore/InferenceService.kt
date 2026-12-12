@@ -61,7 +61,7 @@ class InferenceService : Service() {
         // A new instance holds no engine: states a former instance left behind are not loaded models.
         registry.resetStates()
         // Until a request chooses its model, the one-model API is served by the first ready chat model.
-        openAIServer = OpenAIServer(chatSource = { host.primaryChat() ?: idleChat }, isValidToken = tokenManager::isValidToken)
+        openAIServer = OpenAIServer(chatSource = { host.primaryChat() ?: idleChat }, modelsSource = host::readyModels, isValidToken = tokenManager::isValidToken)
         createNotificationChannel()
     }
 

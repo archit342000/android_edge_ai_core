@@ -45,6 +45,13 @@ class EmbeddingModelManager(
     @Volatile var dimension: Int? = null
         private set
 
+    /** When the engine was loaded, in epoch seconds (for `created` in the model list); null while nothing is loaded. */
+    @Volatile var loadedAtSeconds: Long? = null
+        private set
+
+    /** Seconds since the epoch for [loadedAtSeconds]; tests replace it. */
+    @Volatile internal var clock: () -> Long = { System.currentTimeMillis() / 1000 }
+
     val isModelLoaded: Boolean get() = synchronized(engineLock) { engine != null }
 
     /**
@@ -76,6 +83,7 @@ class EmbeddingModelManager(
                         activeBackend = backend
                         fellBackFromGpu = fellBack
                         dimension = entry.dimension
+                        loadedAtSeconds = clock()
                         Log.i(TAG, "Embedding model loaded (backend=$backend)")
                         return@withLock
                     } catch (e: CancellationException) {
@@ -153,6 +161,7 @@ class EmbeddingModelManager(
         activeBackend = null
         fellBackFromGpu = false
         dimension = null
+        loadedAtSeconds = null
     }
 
     companion object {

@@ -141,6 +141,7 @@ Several models at once (emulator `claude_edgeaicore_api34`, 8 GB, CPU, 2026-12-1
 | `-a com.aanand.edgeaicore.UNLOAD_MODEL --es MODEL_ID <id>` | that engine closes, the others serve; a debug embed on it is ignored |
 | `inference_service_prefs` with 3.0.0's `saved_model_path` keys, no registry, start with no extras | one `keepLoaded` chat entry with the saved backend, context size and speculative setting; the keys are removed; the model loads |
 | `-a STOP`, then a start with no extras; then `-a com.aanand.edgeaicore.START_SERVER` | "Started with no model to load" after the stop; START_SERVER loads the kept models; the Server tab reads Ready |
+| Qwen3-0.6B and EmbeddingGemma 2 740M both ready (CPU, 2026-12-12), `GET /v1/models`, `/v1/models/<id>`, unknown routes | the list holds the chat entry (`kind` chat, `input_modalities` text, `backend` CPU, context 4096) then the embedding entry (`kind` embedding, `dimensions` 768, `supported_dimensions` 768, 512, 256, 128; its file lists text, image and audio inputs); each retrieves alone; an unknown id is `404 model_not_found`; `GET /v1/nope`, `POST /v1/models` and `DELETE /v1/models/<id>` are `404 unknown_url`; `GET /v1/nope` with no token is `401`; chat and health still answer |
 
 ## Using a phone
 
