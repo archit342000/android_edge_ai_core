@@ -90,12 +90,15 @@ class EmbeddingRequestValidatorTest {
 
     @Test
     fun theSupportedLengthsAreTheFullOnePlusTheShorterOfFiveTwelveTwoFiftySixAndOneTwentyEight() {
-        assertEquals(listOf(128, 256, 512, 768), EmbeddingRequestValidator.supportedDimensions(768))
-        assertEquals(listOf(128, 256, 512), EmbeddingRequestValidator.supportedDimensions(512))
-        assertEquals(listOf(128, 256, 300), EmbeddingRequestValidator.supportedDimensions(300))
-        assertEquals(listOf(100), EmbeddingRequestValidator.supportedDimensions(100))
-        assertEquals(listOf(128, 256, 512, 1024), EmbeddingRequestValidator.supportedDimensions(1024))
-        assertEquals(emptyList<Int>(), EmbeddingRequestValidator.supportedDimensions(null))
+        assertEquals(listOf(128, 256, 512, 768), EmbeddingDimensions.supported(768).sorted())
+        assertEquals(listOf(128, 256, 512), EmbeddingDimensions.supported(512).sorted())
+        assertEquals(listOf(128, 256, 300), EmbeddingDimensions.supported(300).sorted())
+        assertEquals(listOf(100), EmbeddingDimensions.supported(100).sorted())
+        assertEquals(listOf(128, 256, 512, 1024), EmbeddingDimensions.supported(1024).sorted())
+        // The one definition is EmbeddingDimensions (AEAC-57, what /v1/models lists, largest first); the validator uses it smallest first.
+        // A model of unknown length serves no cut.
+        val unknown = EmbeddingRequestValidator.validate(Gson().fromJson("""{"input":"a","dimensions":128}""", EmbeddingRequest::class.java), null)
+        assertEquals("dimensions is not supported by this model", unknown.error?.message)
     }
 
     @Test

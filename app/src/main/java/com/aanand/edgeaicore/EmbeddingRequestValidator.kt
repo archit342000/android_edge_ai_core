@@ -27,18 +27,6 @@ object EmbeddingRequestValidator {
     const val MESSAGE_ENCODING_FORMAT = "encoding_format must be float or base64"
     const val MESSAGE_DIMENSIONS_TYPE = "dimensions must be an integer"
 
-    /** The lengths below the model's own that a request may cut to, largest first. */
-    private val CUT_SIZES = listOf(512, 256, 128)
-
-    /**
-     * The vector lengths a model of [fullDimension] values serves: its own plus 512, 256 and 128 where shorter; ascending.
-     * With no known dimension, none.
-     */
-    fun supportedDimensions(fullDimension: Int?): List<Int> {
-        if (fullDimension == null) return emptyList()
-        return (CUT_SIZES.filter { it < fullDimension } + fullDimension).sorted()
-    }
-
     /** The result of [validate]: a [job] to run, or the [error] to send (400, with `param` set). */
     class Outcome private constructor(val job: EmbeddingJob?, val error: ErrorDetail?) {
         companion object {
@@ -65,7 +53,8 @@ object EmbeddingRequestValidator {
         if (requested != null && !requested.isJsonNull) {
             dimensions = integerOf(requested)
                 ?: return Outcome.refused(refusal(MESSAGE_DIMENSIONS_TYPE, PARAM_DIMENSIONS))
-            val supported = supportedDimensions(fullDimension)
+            // The one definition is EmbeddingDimensions (what /v1/models lists); the message lists them smallest first.
+            val supported = fullDimension?.let { EmbeddingDimensions.supported(it).sorted() }.orEmpty()
             if (dimensions !in supported) {
                 val message = if (supported.isEmpty()) "dimensions is not supported by this model"
                 else "dimensions must be one of ${supported.joinToString(", ")}"
