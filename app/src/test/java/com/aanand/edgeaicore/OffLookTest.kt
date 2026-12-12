@@ -91,7 +91,7 @@ class OffLookTest {
         private const val ENABLED = "android:state_enabled"
         private const val ALPHA = "android:alpha"
         private const val COLOUR = "android:color"
-        private const val WELL = "@color/console_well"
+        private const val WELL = "@color/solid_well"
         private const val MUTED = "@color/console_muted"
 
         /** The selectors of every control, and the colour each must take when switched off: the well, muted words, or as noted. */

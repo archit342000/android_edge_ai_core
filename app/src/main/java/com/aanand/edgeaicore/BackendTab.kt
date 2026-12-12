@@ -78,6 +78,9 @@ class BackendTab(private val host: TabHost) {
         return stored
     }
 
+    /** The backend chosen on this tab (CPU, GPU or NPU): what a start would try. */
+    fun chosenBackend(): String = backendName(rgBackend.checkedRadioButtonId)
+
     /** Saves the settings on screen with [contextTokens] (the checked context size) and puts them in the start [intent]. */
     fun fillStartIntent(intent: Intent, contextTokens: Int) {
         val selectedBackend = backendName(rgBackend.checkedRadioButtonId)

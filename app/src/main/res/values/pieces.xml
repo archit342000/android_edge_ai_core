@@ -139,6 +139,10 @@
     <item name="status_light_halo_alpha" format="float" type="dimen">0.25</item>
     <integer name="status_light_pulse_ms">1000</integer>
     <item name="status_light_pulse_alpha" format="float" type="dimen">0.5</item>
+    <!-- edge.mjs hero(): each bare line is at most 21rem (336px) wide; the top block's lines are 6px apart -->
+    <dimen name="hero_line_max_width">336dp</dimen>
+    <!-- The label column of a fact (label in grey, value beside it): the app's own width (the library's .kv sizes it to its content) -->
+    <dimen name="fact_label_width">108dp</dimen>
     <!-- .statline gap 9px -->
     <dimen name="status_line_gap">9dp</dimen>
 

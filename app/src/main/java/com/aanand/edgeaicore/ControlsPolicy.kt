@@ -12,9 +12,6 @@ enum class OffReason { SELECT_MODEL_FIRST, WAIT_FOR_COPY, START_SERVER_FIRST, GE
 /** The one action of the error strip. */
 enum class ErrorAction { TRY_AGAIN, SELECT_MODEL }
 
-/** The line under the status word: none, the status's own detail, or "the model is loaded, but nothing can reach it". */
-enum class StatusLine { NONE, DETAIL, PORT_MODEL_KEPT }
-
 /** Everything the activity's controls depend on. */
 data class ControlsState(
     val status: ServerStatusSnapshot,
@@ -22,6 +19,10 @@ data class ControlsState(
     val modelSelected: Boolean,
     val tokenExists: Boolean,
     val busy: Set<BusyTask>,
+    /** The stored Allow other devices setting. */
+    val allowNetwork: Boolean = false,
+    /** A file was picked since the status that failed: its action is Try again, not Select model. */
+    val replacedSinceFailure: Boolean = false,
 )
 
 /** One pressable control: whether it can be pressed, and whether it is showing its busy state. */
@@ -45,10 +46,25 @@ data class Controls(
     val errorAction: ErrorAction?,
     /** False while a model copy runs: neither action may start until the file is complete. */
     val errorActionEnabled: Boolean,
+    /** The line under the headline (`ServerLines.hero`) and the second line of Run server (`ServerLines.run`). */
+    val hero: HeroLine,
+    val run: RunLine,
+    /** No model and none being copied: Select model is the one Main button in the top block, and the model box is not shown. */
+    val selectModelAsMain: Boolean,
+    val showModelBox: Boolean,
+    /** The Backend row opens the Backend tab; shown with a failure to start (not port in use: the backend is not at fault). */
+    val showBackendRow: Boolean,
+    /** False while the server restarts for the network setting: the switch waits in the off look. */
+    val networkEnabled: Boolean,
+    /** An amber notice with no action: a file was rejected and the model that was running still runs. */
+    val keptNotice: Boolean,
 )
 
 /** Decides every control's state from [ControlsState]. Plain Kotlin, no Android calls. */
 object ControlsPolicy {
+    /** The failures a different file fixes. */
+    private val FILE_FAULTS = setOf(StatusReason.MODEL_MISSING, StatusReason.UNSUPPORTED_MODEL)
+
     /** The six diagnostics tests. */
     val TESTS = listOf(
         BusyTask.TEST_INFERENCE, BusyTask.TEST_MULTI_TURN, BusyTask.TEST_VISION, BusyTask.TEST_AUDIO, BusyTask.TEST_HEALTH, BusyTask.TEST_LOAD,
@@ -89,23 +105,19 @@ object ControlsPolicy {
             working = kind == ServerStatus.STARTING || testBusy || probeBusy || copying,
             errorAction = when {
                 kind != ServerStatus.ERROR -> null
-                state.modelSelected -> ErrorAction.TRY_AGAIN
-                else -> ErrorAction.SELECT_MODEL
+                !state.modelSelected -> ErrorAction.SELECT_MODEL
+                // A missing or unusable file is fixed by another file, until one has been picked.
+                state.status.reason in FILE_FAULTS && !state.replacedSinceFailure -> ErrorAction.SELECT_MODEL
+                else -> ErrorAction.TRY_AGAIN
             },
             errorActionEnabled = !copying,
+            hero = ServerLines.hero(kind, state.status, state.modelSelected, copying),
+            run = ServerLines.run(kind, state.status, state.modelSelected, copying, state.allowNetwork),
+            selectModelAsMain = !state.modelSelected && !copying,
+            showModelBox = state.modelSelected || copying,
+            showBackendRow = kind == ServerStatus.ERROR && state.status.reason != StatusReason.PORT_IN_USE,
+            networkEnabled = state.status.reason != StatusReason.RESTARTING_FOR_NETWORK,
+            keptNotice = kind == ServerStatus.READY && state.status.reason == StatusReason.UNSUPPORTED_MODEL_KEPT,
         )
-    }
-
-    /**
-     * The line under the status word for the [shown] kind (which a pending action may override). An error's detail is in the
-     * notice, so it is not repeated above it, except that port in use with the model kept says what still holds; the
-     * no-model line goes once a model is selected.
-     */
-    fun statusLine(shown: ServerStatus, status: ServerStatusSnapshot, modelSelected: Boolean): StatusLine = when {
-        shown != status.kind -> StatusLine.NONE
-        status.reason == StatusReason.PORT_IN_USE && status.context != null -> StatusLine.PORT_MODEL_KEPT
-        shown == ServerStatus.ERROR -> StatusLine.NONE
-        status.reason == StatusReason.NO_MODEL && modelSelected -> StatusLine.NONE
-        else -> StatusLine.DETAIL
     }
 }

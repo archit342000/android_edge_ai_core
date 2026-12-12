@@ -201,7 +201,12 @@ class InferenceService : Service() {
                     val gpuNote = if (aiEngineManager.fellBackFromGpu) getString(R.string.status_loaded_gpu_unavailable_part) else ""
                     val encoders = aiEngineManager.activeEncoders.describe()
                     val status = getString(R.string.status_loaded, "$backendInUse$gpuNote$mtp$ctx; $encoders")
-                    val reading = ContextReading.from(aiEngineManager.loadedModel, maxNumTokens)
+                    val encodersInUse = aiEngineManager.activeEncoders
+                    val runs = RunsWith(
+                        backendInUse, aiEngineManager.activeSpeculativeMode?.name?.lowercase(),
+                        encodersInUse.vision?.name, encodersInUse.audio?.name,
+                    )
+                    val reading = ContextReading.from(aiEngineManager.loadedModel, maxNumTokens, runs)
                     // What a rebind comes back to, also when the listener is down now.
                     lastRunning = ServerStatusSnapshot(StatusReason.RUNNING, status, reading)
                     // A rebind that failed while the model was loading must not be overwritten by READY: no listener is up.
@@ -227,7 +232,7 @@ class InferenceService : Service() {
                 // back, otherwise the path is dropped.
                 if (previous != null) {
                     // The previous model is still loaded, so its figures stay on the Server tab.
-                    val keptReading = ContextReading.from(aiEngineManager.loadedModel, previous.maxNumTokens.takeIf { it > 0 })
+                    val keptReading = ContextReading.from(aiEngineManager.loadedModel, previous.maxNumTokens.takeIf { it > 0 }, lastRunning?.context?.runs)
                     if (bindErrorPublished) sendStatusBroadcast(StatusReason.PORT_IN_USE, getString(R.string.status_bind_failed), keptReading)
                     else sendStatusBroadcast(StatusReason.UNSUPPORTED_MODEL_KEPT, getString(R.string.status_unsupported_model_kept), keptReading)
                     prefs.edit {

@@ -68,8 +68,9 @@
         <item name="android:textColorSecondary">@color/console_muted</item>
         <item name="android:textColorHint">@color/console_muted</item>
         <item name="android:textColorHighlight">@color/console_accent_soft</item>
-        <item name="android:fontFamily">@font/instrument_sans_regular</item>
-        <item name="fontFamily">@font/instrument_sans_regular</item>
+        <!-- No fontFamily here: a theme's fontFamily is read after a view's textAppearance and wins over it, which put every heading
+             in the body face. The body face comes from the default text style, each heading's own from its TextAppearance. -->
+        <item name="android:textViewStyle">@style/Widget.Console.TextView</item>
 
         <item name="shapeAppearanceCornerExtraSmall">@style/ShapeAppearance.Console.Small</item>
         <item name="shapeAppearanceCornerSmall">@style/ShapeAppearance.Console.Small</item>

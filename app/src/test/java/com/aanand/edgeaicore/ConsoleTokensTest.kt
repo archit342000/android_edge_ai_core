@@ -177,6 +177,7 @@ class ConsoleTokensTest {
             "sheet_handle_width" to 36.0, "sheet_handle_height" to 4.0, "sheet_handle_radius" to 2.0, // rule book Part 6
             "explain_card_padding" to 14.0, "explain_card_gap" to 10.0, "explain_button_padding" to 6.0, // edge.mjs explain()
             "drawing_size" to 44.0, // edge.mjs tokens-empty, drawing('empty', 44)
+            "hero_line_max_width" to 336.0, // edge.mjs hero(): max-width 21rem
         )
         for ((name, value) in fromTheirSources) assertNumber(day, name, value)
         val drawing = day.number("drawing_size")
@@ -199,6 +200,20 @@ class ConsoleTokensTest {
         inFormula(ConsoleTokens.Sphere.stretch, SphereRules.STRETCH_FACTOR)
         inFormula(ConsoleTokens.Sphere.stretch, SphereRules.STRETCH_CAP)
         inFormula(ConsoleTokens.Sphere.spacing, SphereRules.GOLDEN_ANGLE)
+    }
+
+    /** The opaque fills for controls are the library's translucent well and soft blue laid over the page colour (rule book 3.3 rule 2). */
+    @Test
+    fun theSolidFillsAreTheTranslucentOnesOverThePage() {
+        for ((mode, palette, lookup) in listOf(Triple("day", ConsoleTokens.day, day), Triple("night", ConsoleTokens.night, night))) {
+            val bg = argb(palette.bg)
+            for ((name, library) in listOf("solid_well" to palette.well, "solid_accent_soft" to palette.accentSoft)) {
+                val expected = over(argb(library), bg)
+                val actual = argb(lookup.raw(name))
+                assertEquals("$name $mode is opaque", 1.0, actual[3], 0.0)
+                for (channel in 0..2) assertEquals("$name $mode channel $channel", expected[channel], actual[channel], 1.0)
+            }
+        }
     }
 
     /**

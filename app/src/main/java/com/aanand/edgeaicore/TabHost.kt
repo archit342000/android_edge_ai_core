@@ -26,6 +26,9 @@ interface TabHost {
     /** Adds a line (or, with [newLine] false, text on the last line) to the user-visible diagnostics log. */
     fun appendLog(msg: String, newLine: Boolean = true)
 
+    /** Shows the Backend tab. */
+    fun openBackend()
+
     /** Sends a ripple through the sphere. */
     fun ripple()
 

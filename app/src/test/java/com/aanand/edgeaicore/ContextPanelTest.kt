@@ -11,11 +11,27 @@ class ContextPanelTest {
     private fun ready(reading: ContextReading?) = ServerStatusSnapshot(StatusReason.RUNNING, "ready", reading)
 
     @Test
-    fun nothingShowsUnlessTheServerIsReady() {
+    fun nothingShowsUnlessTheModelIsServingOrKept() {
         val r = reading(4096, false, 2048, 2048)
-        for (reason in StatusReason.entries.filter { it.kind != ServerStatus.READY }) {
+        val shown = setOf(StatusReason.PORT_IN_USE, StatusReason.RESTARTING_FOR_NETWORK)
+        for (reason in StatusReason.entries.filter { it.kind != ServerStatus.READY && it !in shown }) {
             assertNull(reason.name, ContextPanel.server(ServerStatusSnapshot(reason, "x", r)))
         }
+    }
+
+    @Test
+    fun theFactsStayWhenThePortIsInUseBecauseTheModelIsKept() {
+        val r = reading(4096, false, 2048, 2048)
+        assertEquals("gemma", ContextPanel.server(ServerStatusSnapshot(StatusReason.PORT_IN_USE, "x", r))?.modelId)
+        assertEquals("gemma", ContextPanel.server(ServerStatusSnapshot(StatusReason.RESTARTING_FOR_NETWORK, "x", r))?.modelId)
+        assertNull(ContextPanel.server(ServerStatusSnapshot(StatusReason.PORT_IN_USE, "x", null)))
+    }
+
+    @Test
+    fun whatTheModelRunsWithTravelsToThePanel() {
+        val runs = RunsWith("GPU", "adaptive", "GPU", "CPU")
+        val panel = requireNotNull(ContextPanel.server(ready(reading(4096, false, 2048, 2048).copy(runs = runs))))
+        assertEquals(runs, panel.runs)
     }
 
     @Test
@@ -79,5 +95,24 @@ class ContextPanelTest {
     fun aKeptModelReadingNamesTheOldModel() {
         val panel = requireNotNull(ContextPanel.server(ready(reading(4096, false, 4096, 4096, id = "old"))))
         assertEquals("old", panel.modelId)
+    }
+
+    @Test
+    fun modelAllowsReadsNoLimitAStatedLimitAndMoreOrUpTo() {
+        assertEquals(Allows.NONE, requireNotNull(ContextPanel.server(ready(reading(null, false, null, null)))).allows)
+        assertEquals(Allows.DYNAMIC, requireNotNull(ContextPanel.server(ready(reading(4096, true, null, 131_072)))).allows)
+        assertEquals(Allows.FIXED, requireNotNull(ContextPanel.server(ready(reading(4096, false, 2048, 2048)))).allows)
+    }
+
+    @Test
+    fun alsoRunningNamesTheEncodersTheModelHas() {
+        fun encoders(vision: String?, audio: String?) = requireNotNull(
+            ContextPanel.server(ready(reading(4096, false, 2048, 2048).copy(runs = RunsWith("GPU", null, vision, audio))))
+        ).encoders
+        assertEquals(Encoders.BOTH, encoders("GPU", "CPU"))
+        assertEquals(Encoders.VISION, encoders("GPU", null))
+        assertEquals(Encoders.AUDIO, encoders(null, "CPU"))
+        assertEquals(Encoders.NONE, encoders(null, null))
+        assertEquals(Encoders.NONE, requireNotNull(ContextPanel.server(ready(reading(4096, false, 2048, 2048)))).encoders)
     }
 }

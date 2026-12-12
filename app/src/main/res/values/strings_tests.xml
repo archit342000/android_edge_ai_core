@@ -3,8 +3,7 @@
 
     <!-- The fold's title, its spoken state and the log label -->
     <string name="section_logs">Logs</string>
-    <string name="fold_diagnostics_title">Diagnostics</string>
-    <string name="fold_diagnostics_summary">Tests and logs</string>
+    <string name="fold_diagnostics_title">Tests and logs</string>
     <string name="state_expanded">Open</string>
     <string name="state_collapsed">Shut</string>
 

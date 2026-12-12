@@ -139,6 +139,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         // A status reached while the activity was in the background did not arrive as a broadcast; read it now.
         serverTab.clearPendingAction()
         testsAndLogs.logProbeResult()
+        // The network may have changed while the app was away.
+        serverTab.refreshNetworkAddress()
         render()
         sphere.start()
         ui.resume()
@@ -147,6 +149,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun onPause() {
         super.onPause()
         unregisterReceiver(statusReceiver)
+        serverTab.stopReadingAddress()
         sphere.stop()
         ui.pause()
     }
@@ -250,7 +253,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         val status = ServerStatusStore.current
         val probing = if (ContextProbeStore.running != null) setOf(BusyTask.PROBE_CONTEXT) else emptySet()
         val c = ControlsPolicy.compute(
-            ControlsState(status, serverTab.pendingAction, serverTab.hasModel, tokensTab.hasToken, busy + probing)
+            ControlsState(
+                status, serverTab.pendingAction, serverTab.hasModel, tokensTab.hasToken, busy + probing,
+                NetworkSetting.get(this), serverTab.replacedSinceFailure,
+            )
         )
         val word = getString(statusWordRes(c.kind))
         ivHeaderStatusLight?.setImageLevel(c.kind.ordinal)
@@ -282,6 +288,10 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun ripple() = sphere.ripple()
 
+    override fun openBackend() {
+        showPage(R.id.nav_backend)
+    }
+
     override fun showReason(view: TextView, reason: OffReason?) {
         view.visibility = if (reason == null) View.GONE else View.VISIBLE
         if (reason != null) view.text = getString(reasonRes(reason))
@@ -299,6 +309,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         currentPage = itemId
         for (p in listOf(pageServer, pageBackend, pageTokens)) p.visibility = if (p === page) View.VISIBLE else View.GONE
         toolbar.title = getString(title)
+        showTopBarFor(itemId)
         bottomNav?.menu?.findItem(itemId)?.isChecked = true
         navRail?.menu?.findItem(itemId)?.isChecked = true
         navPanel?.setCheckedItem(itemId)
@@ -311,6 +322,21 @@ class MainActivity : AppCompatActivity(), TabHost {
             AnimatorInflater.loadAnimator(this, R.animator.fade_scale).apply { setTarget(page) }.start()
         }
         return true
+    }
+
+    /**
+     * The phone's top bar has no panel behind it, so the sphere shows through (one background from top to bottom); on the open
+     * Server screen its title is bare (the dots give way to its words), on the reading pages one rule runs under it, as drawn.
+     */
+    private fun showTopBarFor(itemId: Int) {
+        // The wide frames keep their own bars (the frame story): only the phone's top bar changes.
+        if (findViewById<View?>(R.id.frame_row) != null) return
+        val bare = itemId == R.id.nav_server
+        findViewById<View>(R.id.toolbar_rule).visibility = if (bare) View.GONE else View.VISIBLE
+        for (i in 0 until toolbar.childCount) {
+            val title = toolbar.getChildAt(i) as? TextView ?: continue
+            if (bare) DotSphereView.markBare(DotSphereView.Bare.WORDS, title) else title.setTag(R.id.sphere_bare, null)
+        }
     }
 
     /** Keeps a page's reading panel reaching the bottom of the screen when its content is shorter than the page. */
@@ -417,7 +443,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     companion object {
         private const val TAG = "MainActivity"
         /** Where the app's own server listens; the diagnostics tests call it and the Server page shows it. */
-        internal const val SERVER_ADDRESS = "http://localhost:8080"
+        internal const val SERVER_PORT = 8080
+        internal const val SERVER_ADDRESS = "http://localhost:$SERVER_PORT"
         /** The UI's settings file: the model path (ServerTab), the backend settings (BackendTab), the explain-card answers. */
         internal const val PREFS_NAME = "litertlm_prefs"
         private const val STATE_PAGE = "page"

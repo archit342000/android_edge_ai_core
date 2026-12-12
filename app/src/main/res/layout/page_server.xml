@@ -2,6 +2,7 @@
 <!-- Server: the app's home, an open screen. A short block of words on the sphere, then the reading panel. -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/page_server"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -13,18 +14,19 @@
         android:layout_height="wrap_content"
         android:clipChildren="false">
 
-        <!-- The top block: bare on the sphere; ServerTab marks each line and shape so the dots give way to them. -->
+        <!-- The top block: centred and bare on the sphere; ServerTab marks each line and shape so the dots give way to them (rule book 3.3). -->
         <LinearLayout
             android:id="@+id/open_block"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
+            android:gravity="center_horizontal"
             android:orientation="vertical"
             android:paddingStart="@dimen/page_padding"
             android:paddingEnd="@dimen/page_padding"
             android:paddingTop="@dimen/console_space_36"
-            android:paddingBottom="@dimen/console_space_36"
+            android:paddingBottom="@dimen/console_space_24"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
@@ -44,11 +46,13 @@
                     android:importantForAccessibility="no"
                     android:src="@drawable/status_light" />
 
+                <!-- The light's label is the app's name; the state is the headline below. -->
                 <TextView
                     android:id="@+id/tv_status_word"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/status_line_gap"
+                    android:text="@string/app_name"
                     android:textAppearance="@style/TextAppearance.Console.Label"
                     android:textColor="@color/console_fg" />
 
@@ -83,24 +87,56 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- The state: Off, Starting, Ready or Couldn't start. -->
             <TextView
                 android:id="@+id/tv_headline"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/console_space_12"
-                android:text="@string/app_name"
+                android:gravity="center"
                 android:textAppearance="@style/TextAppearance.Console.Greeting" />
+
+            <!-- Up to three short lines in the main text colour: what it runs on, then the two addresses. -->
+            <TextView
+                android:id="@+id/tv_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/console_space_8"
+                android:gravity="center"
+                android:maxWidth="@dimen/hero_line_max_width"
+                android:textAppearance="@style/TextAppearance.Console.Body" />
 
             <TextView
                 android:id="@+id/tv_server_address"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/console_space_8"
-                android:textAppearance="@style/TextAppearance.Console.Body"
+                android:gravity="center"
+                android:textAppearance="@style/TextAppearance.Console.Address"
                 android:textIsSelectable="true" />
 
+            <TextView
+                android:id="@+id/tv_network_address"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/console_space_4"
+                android:gravity="center"
+                android:textAppearance="@style/TextAppearance.Console.Address"
+                android:textIsSelectable="true"
+                android:visibility="gone" />
+
+            <!-- With no model, Select model is the one Main button of the top block. -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_select_model_main"
+                style="@style/Widget.Console.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/console_space_16"
+                android:text="@string/select_model"
+                android:visibility="gone" />
         </LinearLayout>
 
+        <!-- Below the top block everything is a solid box on the sphere: no panel behind it, one background from top to bottom. -->
         <LinearLayout
             android:id="@+id/server_panel"
             android:layout_width="0dp"
@@ -109,30 +145,20 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/open_block"
             app:layout_constraintWidth_max="@dimen/measure"
-            android:background="@drawable/page_panel"
-            android:elevation="@dimen/page_panel_elevation"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:orientation="vertical"
             android:paddingStart="@dimen/page_padding"
             android:paddingEnd="@dimen/page_padding"
-            android:paddingTop="@dimen/console_space_24"
+            android:paddingTop="@dimen/console_space_8"
             android:paddingBottom="@dimen/console_space_48">
-
-            <!-- The status detail can run to several lines, so it opens the panel rather than sitting on the sphere (rule book 3.3). -->
-            <TextView
-                android:id="@+id/tv_status"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/console_space_24"
-                android:textAppearance="@style/TextAppearance.Console.Body" />
 
             <include
                 android:id="@+id/notice_error"
                 layout="@layout/view_notice"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/console_space_24"
+                android:layout_marginBottom="@dimen/console_space_12"
                 android:visibility="gone" />
 
             <include
@@ -140,110 +166,225 @@
                 layout="@layout/view_explain_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/console_space_24"
+                android:layout_marginBottom="@dimen/console_space_12"
                 android:visibility="gone" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/section_model"
-                android:textAppearance="@style/TextAppearance.Console.Label" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/tick_rule_height"
-                android:layout_marginTop="@dimen/console_space_8"
-                android:background="@drawable/tick_rule" />
-
+            <!-- The model: its name and size, the copy's figures and bar, the facts while ready, and (with a failure) the Backend row. -->
             <LinearLayout
+                android:id="@+id/box_model"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_12"
-                android:clipChildren="false"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:layout_marginBottom="@dimen/console_space_12"
+                android:background="@drawable/box_solid"
+                android:orientation="vertical"
+                android:visibility="gone">
 
-                <TextView
-                    android:id="@+id/tv_model_path"
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:id="@+id/row_model"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="@dimen/console_space_12"
-                    android:ellipsize="middle"
-                    android:singleLine="true"
-                    android:text="@string/model_none"
-                    android:textAppearance="@style/TextAppearance.Console.Figure" />
+                    android:gravity="center_vertical"
+                    android:minHeight="@dimen/row_two_line_min_height"
+                    android:orientation="horizontal"
+                    android:paddingStart="@dimen/console_space_16"
+                    android:paddingTop="@dimen/row_padding_vertical"
+                    android:paddingEnd="@dimen/console_space_12"
+                    android:paddingBottom="@dimen/row_padding_vertical">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_select_model"
-                    style="@style/Widget.Console.Button.Quiet"
-                    android:layout_width="wrap_content"
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/console_space_12"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tv_model_path"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="middle"
+                            android:singleLine="true"
+                            android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                        <TextView
+                            android:id="@+id/tv_model_size"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Console.Small" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_select_model"
+                        style="@style/Widget.Console.Button.Outline"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/select_model" />
+                </LinearLayout>
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/progress_model_copy"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/select_model" />
+                    android:layout_marginStart="@dimen/console_space_16"
+                    android:layout_marginEnd="@dimen/console_space_16"
+                    android:layout_marginBottom="@dimen/console_space_12"
+                    android:visibility="gone" />
+
+                <!-- Facts while ready (7.8): the label in grey, the value beside it. -->
+                <LinearLayout
+                    android:id="@+id/facts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="@dimen/console_space_16"
+                    android:paddingEnd="@dimen/console_space_16"
+                    android:paddingBottom="@dimen/console_space_12"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="@dimen/fact_label_width"
+                            android:layout_height="wrap_content"
+                            android:text="@string/fact_context_size"
+                            android:textAppearance="@style/TextAppearance.Console.Small" />
+
+                        <TextView
+                            android:id="@+id/tv_fact_context"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:textAppearance="@style/TextAppearance.Console" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/console_space_4"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="@dimen/fact_label_width"
+                            android:layout_height="wrap_content"
+                            android:text="@string/fact_model_allows"
+                            android:textAppearance="@style/TextAppearance.Console.Small" />
+
+                        <TextView
+                            android:id="@+id/tv_fact_allows"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:textAppearance="@style/TextAppearance.Console" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/row_fact_running"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/console_space_4"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="@dimen/fact_label_width"
+                            android:layout_height="wrap_content"
+                            android:text="@string/fact_also_running"
+                            android:textAppearance="@style/TextAppearance.Console.Small" />
+
+                        <TextView
+                            android:id="@+id/tv_fact_running"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:textAppearance="@style/TextAppearance.Console" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Backend, with the chip in use: opens the Backend tab (a failure's second step). -->
+                <LinearLayout
+                    android:id="@+id/row_backend"
+                    style="@style/Widget.Console.FoldHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/row_two_line_min_height"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/nav_backend"
+                        android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                    <TextView
+                        android:id="@+id/tv_backend_chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/fold_header_gap"
+                        android:textAppearance="@style/TextAppearance.Console.Small" />
+
+                    <ImageView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron"
+                        app:tint="@color/console_muted" />
+                </LinearLayout>
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/tv_model_context"
+            <!-- Run server and Allow other devices: two switch rows in one solid box; the reason a switch is off is its second line. -->
+            <LinearLayout
+                android:id="@+id/box_switches"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_8"
-                android:textAppearance="@style/TextAppearance.Console.Small"
-                android:visibility="gone" />
+                android:background="@drawable/box_solid"
+                android:orientation="vertical"
+                android:paddingStart="@dimen/console_space_16"
+                android:paddingTop="@dimen/console_space_4"
+                android:paddingEnd="@dimen/console_space_16"
+                android:paddingBottom="@dimen/console_space_12">
 
-            <com.google.android.material.progressindicator.LinearProgressIndicator
-                android:id="@+id/progress_model_copy"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_8"
-                android:visibility="gone" />
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switch_enable_server"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:enabled="false"
+                    android:text="@string/enable_server" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_36"
-                android:text="@string/section_server"
-                android:textAppearance="@style/TextAppearance.Console.Label" />
+                <TextView
+                    android:id="@+id/tv_switch_reason"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="@style/TextAppearance.Console.Small" />
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/tick_rule_height"
-                android:layout_marginTop="@dimen/console_space_8"
-                android:background="@drawable/tick_rule" />
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/rule_thickness"
+                    android:layout_marginTop="@dimen/console_space_8"
+                    android:background="@color/console_edge" />
 
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switch_enable_server"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_8"
-                android:enabled="false"
-                android:text="@string/enable_server" />
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switch_allow_network"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/console_space_4"
+                    android:text="@string/allow_network" />
 
-            <TextView
-                android:id="@+id/tv_switch_reason"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textAppearance="@style/TextAppearance.Console.Small"
-                android:visibility="gone" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switch_allow_network"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_16"
-                android:text="@string/allow_network" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/allow_network_note"
-                android:textAppearance="@style/TextAppearance.Console.Small" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/allow_network_note"
+                    android:textAppearance="@style/TextAppearance.Console.Small" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/fold_diagnostics_box"
                 style="@style/Widget.Console.Fold"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_36"
+                android:layout_marginTop="@dimen/console_space_12"
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
@@ -251,7 +392,8 @@
                     android:id="@+id/fold_diagnostics"
                     style="@style/Widget.Console.FoldHeader"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content">
+                    android:layout_height="wrap_content"
+                    tools:ignore="UseCompoundDrawables">
 
                     <ImageView
                         android:id="@+id/iv_fold_chevron"
@@ -267,16 +409,6 @@
                         android:layout_marginStart="@dimen/fold_header_gap"
                         android:text="@string/fold_diagnostics_title"
                         android:textAppearance="@style/TextAppearance.Console.Strong" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="@dimen/fold_header_gap"
-                        android:ellipsize="end"
-                        android:singleLine="true"
-                        android:text="@string/fold_diagnostics_summary"
-                        android:textAppearance="@style/TextAppearance.Console.Small" />
                 </LinearLayout>
 
                 <include layout="@layout/fold_diagnostics_body" />

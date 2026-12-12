@@ -2,7 +2,7 @@
     <!-- Strings of the server service (InferenceService): its status detail lines and its notification. -->
 
     <!-- Status detail lines for the network listener -->
-    <string name="status_bind_failed">Couldn\'t open port 8080. Another app may be using it. Close that app, then try again.</string>
+    <string name="status_bind_failed">Couldn’t open port 8080. Another app may be using it. Close that app, then try again.</string>
     <string name="status_restarting_network">Restarting to apply the network setting…</string>
 
     <!-- Status detail lines sent by the service -->
@@ -17,10 +17,10 @@
     <string name="status_loaded_gpu_unavailable_part">, GPU unavailable</string>
     <string name="status_loaded_mtp_part">, MTP %1$s</string>
     <string name="status_loaded_context_part">, context limit %1$d</string>
-    <string name="status_verification_failed">The model didn\'t answer its check. Try another backend or model.</string>
-    <string name="status_unsupported_model">The app can\'t run this file. Select a .litertlm model.</string>
-    <string name="status_unsupported_model_kept">The app can\'t run that file. The previous model is still running.</string>
-    <string name="status_load_failed">The model couldn\'t load. Try another backend or model, or a smaller context size. Tests and logs can try a size for you.</string>
+    <string name="status_verification_failed">The model didn’t answer its check. Try another backend or model.</string>
+    <string name="status_unsupported_model">The app can’t run this file. Select a .litertlm model.</string>
+    <string name="status_unsupported_model_kept">The app can’t run that file. The previous model is still running.</string>
+    <string name="status_load_failed">The model couldn’t load. Try another backend or model, or a smaller context size. Tests and logs can try a size for you.</string>
     <string name="status_probe_killed">The app was stopped while trying a context size. Start the server again; if it happens again, use a smaller context size.</string>
 
     <!-- Foreground notification (its look is out of scope; only its words follow Part 9) -->

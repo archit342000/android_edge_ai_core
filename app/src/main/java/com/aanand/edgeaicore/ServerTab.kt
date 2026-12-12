@@ -20,18 +20,20 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.view.updateLayoutParams
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
 /**
- * The Server page: the status line, the model, the Run server and network switches, the error notice, the context of the
+ * The Server page: the state as the headline with its lines, the model, the Run server and network switches, the error notice, the context of the
  * running model and the notification and battery explain cards. Starts and stops the service. Applies only the
  * [Controls] [render] is handed; [MainActivity.render] decides them.
  */
@@ -52,13 +54,36 @@ class ServerTab(
     private val tvStatusWord: TextView = activity.findViewById(R.id.tv_status_word)
     private val workingDots: ViewGroup = activity.findViewById(R.id.working_dots)
     private val tvSwitchReason: TextView = activity.findViewById(R.id.tv_switch_reason)
-    private val tvModelContext: TextView = activity.findViewById(R.id.tv_model_context)
+    private val tvHeadline: TextView = activity.findViewById(R.id.tv_headline)
+    private val tvServerAddress: TextView = activity.findViewById(R.id.tv_server_address)
+    private val tvNetworkAddress: TextView = activity.findViewById(R.id.tv_network_address)
+    private val btnSelectModelMain: MaterialButton = activity.findViewById(R.id.btn_select_model_main)
+    private val tvModelSize: TextView = activity.findViewById(R.id.tv_model_size)
+    private val boxModel: View = activity.findViewById(R.id.box_model)
+    private val rowModel: View = activity.findViewById(R.id.row_model)
+    private val rowBackend: View = activity.findViewById(R.id.row_backend)
+    private val tvBackendChip: TextView = activity.findViewById(R.id.tv_backend_chip)
+    private val facts: View = activity.findViewById(R.id.facts)
+    private val tvFactContext: TextView = activity.findViewById(R.id.tv_fact_context)
+    private val tvFactAllows: TextView = activity.findViewById(R.id.tv_fact_allows)
+    private val tvFactRunning: TextView = activity.findViewById(R.id.tv_fact_running)
+    private val rowFactRunning: View = activity.findViewById(R.id.row_fact_running)
     private val progressModelCopy: LinearProgressIndicator = activity.findViewById(R.id.progress_model_copy)
     private val noticeError: View = activity.findViewById(R.id.notice_error)
     private val cardExplain: View = activity.findViewById(R.id.card_explain)
     private val labels = mapOf(btnSelectModel to btnSelectModel.text)
     private var selectedModelPath: String? = null
     private var awaitingCard: ExplainCard? = null
+    private var copyingName: String? = null
+    private var copyFigures = ""
+    private var networkAddress: String? = null
+    private var addressJob: Job? = null
+    private var replacedAfter: ServerStatusSnapshot? = null
+    // What the last start tried, so a failure names it even after the person changes the Backend tab or the file.
+    private var triedFile: String? = null
+    private var triedBackend: String? = null
+    private var modelName = ""
+    private var modelSize = ""
 
     /** What the person asked the service for that it has not answered yet; read by [MainActivity.render]. */
     var pendingAction = PendingAction.NONE
@@ -67,11 +92,13 @@ class ServerTab(
     /** Whether a model file is selected. */
     val hasModel: Boolean get() = selectedModelPath != null
 
+    /** Whether a file was picked since the status now shown (a failure it may fix): its action is Try again, not Select model. */
+    val replacedSinceFailure: Boolean get() = replacedAfter != null && replacedAfter === ServerStatusStore.current
+
     init {
-        val tvServerAddress = activity.findViewById<TextView>(R.id.tv_server_address)
         tvServerAddress.text = MainActivity.SERVER_ADDRESS
         // The top block stands bare on the open sphere (rule book 3.3): its dots give way to each line and to the light.
-        DotSphereView.markBare(DotSphereView.Bare.WORDS, tvStatusWord, activity.findViewById(R.id.tv_headline), tvServerAddress)
+        DotSphereView.markBare(DotSphereView.Bare.WORDS, tvStatusWord, tvHeadline, tvStatus, tvServerAddress, tvNetworkAddress)
         DotSphereView.markBare(DotSphereView.Bare.SHAPE, ivStatusLight, workingDots)
     }
 
@@ -93,12 +120,14 @@ class ServerTab(
             val file = File(savedPath)
             if (file.exists()) {
                 selectedModelPath = savedPath
-                tvModelPath.text = savedPath
+                showModelFile(file)
                 host.appendLog(activity.getString(R.string.log_model_restored, savedPath))
             }
         }
 
         btnSelectModel.setOnClickListener { openModelPicker() }
+        btnSelectModelMain.setOnClickListener { openModelPicker() }
+        rowBackend.setOnClickListener { host.openBackend() }
 
         // A click, not a checked-change listener: the switch shows what the person chose until render() shows the state.
         switchEnableServer.setOnClickListener {
@@ -116,36 +145,85 @@ class ServerTab(
     }
 
     /**
-     * The page's status light and [word], the status detail, the working dots, the Run server switch, the model button
-     * and copy progress, the error notice, the running model's context and the explain card.
+     * The page's status light, the headline ([word], the state), the lines under it, the working dots, the switches and their
+     * second lines, the model box (row, copy figures, facts, Backend row), the notice and the explain card.
      */
     fun render(c: Controls, status: ServerStatusSnapshot, word: String) {
         ivStatusLight.setImageLevel(c.kind.ordinal)
         host.ui.setLightPulsing(ivStatusLight, c.working)
-        tvStatusWord.text = word
-        tvStatus.text = when (ControlsPolicy.statusLine(c.kind, status, hasModel)) {
-            StatusLine.NONE -> ""
-            StatusLine.DETAIL -> status.detail
-            StatusLine.PORT_MODEL_KEPT -> activity.getString(R.string.server_port_model_kept)
-        }
+        tvHeadline.text = word
+        tvStatus.text = heroText(c.hero, status)
         tvStatus.visibility = if (tvStatus.text.isEmpty()) View.GONE else View.VISIBLE
+        val network = networkAddress
+        tvNetworkAddress.visibility = if (network != null && NetworkSetting.get(activity)) View.VISIBLE else View.GONE
+        if (network != null) tvNetworkAddress.text = activity.getString(R.string.network_address, network, MainActivity.SERVER_PORT)
         host.ui.setDotsWorking(workingDots, c.working)
 
         switchEnableServer.isChecked = c.switchChecked
         switchEnableServer.isEnabled = c.switchEnabled
-        host.showReason(tvSwitchReason, c.switchReason)
+        tvSwitchReason.text = activity.getString(runLineRes(c.run))
+        switchAllowNetwork.isEnabled = c.networkEnabled
+
+        btnSelectModelMain.visibility = if (c.selectModelAsMain) View.VISIBLE else View.GONE
+        btnSelectModelMain.isEnabled = c.selectModel.enabled
         btnSelectModel.isEnabled = c.selectModel.enabled
-        host.ui.setBusy(btnSelectModel, c.selectModel.busy, labels.getValue(btnSelectModel), activity.getString(R.string.busy_copying))
+        // While copying the row shows the name and how far it is, not a button.
+        btnSelectModel.visibility = if (c.selectModel.busy) View.GONE else View.VISIBLE
+        boxModel.visibility = if (c.showModelBox || c.showBackendRow) View.VISIBLE else View.GONE
+        rowModel.visibility = if (c.showModelBox) View.VISIBLE else View.GONE
+        rowBackend.visibility = if (c.showBackendRow) View.VISIBLE else View.GONE
+        tvBackendChip.text = triedBackend ?: backend.chosenBackend()
         progressModelCopy.visibility = if (c.selectModel.busy) View.VISIBLE else View.GONE
+        if (c.selectModel.busy) {
+            tvModelPath.text = copyingName.orEmpty()
+            tvModelSize.text = copyFigures
+        } else {
+            tvModelPath.text = modelName
+            tvModelSize.text = modelSize
+        }
 
         renderErrorNotice(c, status)
 
-        renderContext(status)
+        renderFacts(status)
         renderExplainCards(status.kind)
     }
 
-    /** The error strip: a bad notice with the status detail and its one action, Try again or Select model. */
+    private fun heroText(line: HeroLine, status: ServerStatusSnapshot): String = when (line) {
+        HeroLine.NONE -> ""
+        HeroLine.RUNNING_ON -> activity.getString(R.string.hero_running_on, status.context?.runs?.backend.orEmpty())
+        HeroLine.START_TO_USE -> activity.getString(R.string.hero_start_to_use)
+        HeroLine.NO_MODEL -> activity.getString(R.string.status_no_model)
+        HeroLine.COPYING -> activity.getString(R.string.log_copying_model)
+        HeroLine.STEP -> status.detail
+        HeroLine.TRIED -> activity.getString(
+            R.string.hero_tried, triedFile ?: selectedModelPath?.let { File(it).name }.orEmpty(), triedBackend ?: backend.chosenBackend(),
+        )
+        HeroLine.PORT_MODEL_KEPT -> activity.getString(R.string.server_port_model_kept)
+    }
+
+    private fun runLineRes(line: RunLine) = when (line) {
+        RunLine.SELECT_MODEL_FIRST -> R.string.reason_select_model_first
+        RunLine.WAIT_FOR_COPY -> R.string.reason_wait_for_copy
+        RunLine.STARTING -> R.string.run_starting
+        RunLine.RESTARTING -> R.string.run_restarting
+        RunLine.PHONE_ONLY -> R.string.run_phone_only
+        RunLine.PHONE_AND_NETWORK -> R.string.run_phone_and_network
+    }
+
+    /** The model row shows the file's name and size, never its path. */
+    private fun showModelFile(file: File) {
+        modelName = file.name
+        modelSize = if (file.exists()) ModelCopyFigures.size(file.length()) else ""
+        tvModelPath.text = modelName
+        tvModelSize.text = modelSize
+    }
+
+    /** The error strip: a bad notice with the status detail and its one action, Try again or Select model; or the amber kept-model notice. */
     private fun renderErrorNotice(c: Controls, status: ServerStatusSnapshot) {
+        if (c.keptNotice) {
+            host.ui.showNotice(noticeError, status.detail, NoticeKind.WARN)
+            return
+        }
         val action = c.errorAction ?: return host.ui.hideNotice(noticeError)
         host.ui.showNotice(
             noticeError, status.detail, NoticeKind.BAD,
@@ -157,6 +235,24 @@ class ServerTab(
                 ErrorAction.SELECT_MODEL -> openModelPicker()
             }
         }
+    }
+
+    /**
+     * Reads the phone's address on the network off the main thread and shows it (while Allow other devices is on). A new read
+     * replaces one still running; [stopReadingAddress] ends it.
+     */
+    fun refreshNetworkAddress() {
+        addressJob?.cancel()
+        addressJob = activity.lifecycleScope.launch {
+            networkAddress = withContext(Dispatchers.IO) { NetworkAddress.read() }
+            host.render()
+        }
+    }
+
+    /** Ends a running address read (the screen is leaving). */
+    fun stopReadingAddress() {
+        addressJob?.cancel()
+        addressJob = null
     }
 
     /** The model file the person picked: copied into the app's files. */
@@ -171,22 +267,29 @@ class ServerTab(
         host.render()
     }
 
-    /** Maps the running model's context state (decided in [ContextPanel]) to the Server lines. */
-    private fun renderContext(status: ServerStatusSnapshot) {
+    /** The facts under the model row (decided in [ContextPanel]): hidden unless the model is serving or kept. */
+    private fun renderFacts(status: ServerStatusSnapshot) {
         val server = ContextPanel.server(status)
-        tvModelContext.visibility = if (server == null) View.GONE else View.VISIBLE
-        if (server != null) {
-            val model = when {
-                server.declared == null -> activity.getString(R.string.context_server_model_undeclared, server.modelId)
-                server.dynamic -> activity.getString(R.string.context_server_model_dynamic, server.modelId, server.declared)
-                else -> activity.getString(R.string.context_server_model, server.modelId, server.declared)
-            }
-            val size = when (server.tokens) {
-                null -> activity.getString(R.string.context_server_size_default)
-                else -> activity.getString(R.string.context_server_size, server.tokens)
-            }
-            tvModelContext.text = activity.getString(R.string.context_server_lines, model, size)
+        facts.visibility = if (server == null) View.GONE else View.VISIBLE
+        if (server == null) return
+        tvFactContext.text = server.tokens?.let { activity.getString(R.string.fact_context_tokens, it) } ?: activity.getString(R.string.fact_context_model_own)
+        tvFactAllows.text = when (server.allows) {
+            Allows.NONE -> activity.getString(R.string.fact_allows_none)
+            Allows.DYNAMIC -> activity.getString(R.string.fact_allows_dynamic, server.declared)
+            Allows.FIXED -> activity.getString(R.string.fact_allows_fixed, server.declared)
         }
+        val runs = server.runs
+        val parts = listOfNotNull(
+            runs?.speculative?.let { activity.getString(R.string.fact_running_speculative, it) },
+            when (server.encoders) {
+                Encoders.BOTH -> activity.getString(R.string.fact_running_encoders, runs?.vision, runs?.audio)
+                Encoders.VISION -> activity.getString(R.string.fact_running_vision, runs?.vision)
+                Encoders.AUDIO -> activity.getString(R.string.fact_running_audio, runs?.audio)
+                Encoders.NONE -> null
+            },
+        )
+        rowFactRunning.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
+        tvFactRunning.text = parts.joinToString(". ")
     }
 
     private fun askNotifications() {
@@ -252,6 +355,8 @@ class ServerTab(
             return
         }
         pendingAction = PendingAction.START
+        triedFile = selectedModelPath?.let { File(it).name }
+        triedBackend = backend.chosenBackend()
         try {
             startInferenceService(contextTokens)
             host.appendLog(activity.getString(R.string.log_starting))
@@ -266,7 +371,10 @@ class ServerTab(
 
     private fun applyNetworkSetting(allow: Boolean) {
         NetworkSetting.set(activity, allow)
-        if (ServerStatusStore.current.kind == ServerStatus.OFF) return
+        refreshNetworkAddress()
+        // With no listener up (stopped, stopping, still loading or down after a failure) the setting is only saved.
+        val status = ServerStatusStore.current
+        if (ServerLines.networkSavesOnly(status.kind, status.reason, pendingAction)) return host.render()
         try {
             // The service shows the restart as its status (Starting, then Ready), so no brief message is needed.
             activity.startService(Intent(activity, InferenceService::class.java).apply { action = InferenceService.ACTION_SET_NETWORK })
@@ -327,6 +435,8 @@ class ServerTab(
         host.appendLog(activity.getString(R.string.log_copying_model))
         // A known size gives a progress bar with an amount; otherwise it moves without one. Set while it is hidden.
         progressModelCopy.isIndeterminate = true
+        copyingName = null
+        copyFigures = activity.getString(R.string.busy_copying)
         host.startBusy(BusyTask.MODEL_COPY)
 
         CoroutineScope(Dispatchers.IO).launch {
@@ -334,11 +444,19 @@ class ServerTab(
                 val size = getFileSize(uri)
                 if (size > 0) {
                     withContext(Dispatchers.Main) {
+                        // The bar switches mode only while hidden.
+                        progressModelCopy.visibility = View.INVISIBLE
+                        progressModelCopy.isIndeterminate = false
                         progressModelCopy.max = PROGRESS_MAX
                         progressModelCopy.setProgressCompat(0, false)
+                        progressModelCopy.visibility = View.VISIBLE
                     }
                 }
                 val fileName = getFileName(uri) ?: "model.litertlm"
+                withContext(Dispatchers.Main) {
+                    copyingName = fileName
+                    tvModelPath.text = fileName
+                }
                 // Ensure it ends with a valid extension, or append .litertlm as default
                 val validFileName = if (fileName.endsWith(".litertlm") || fileName.endsWith(".bin") || fileName.endsWith(".tflite")) {
                     fileName
@@ -348,7 +466,8 @@ class ServerTab(
 
                 val destinationFile = File(activity.filesDir, validFileName)
 
-                activity.contentResolver.openInputStream(uri)?.use { input ->
+                val source = activity.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Could not open the model file")
+                source.use { input ->
                     FileOutputStream(destinationFile).use { output ->
                         val buffer = ByteArray(COPY_BUFFER_BYTES)
                         var copied = 0L
@@ -362,7 +481,12 @@ class ServerTab(
                             if (size > 0 && now - lastPost >= PROGRESS_INTERVAL_MS) {
                                 lastPost = now
                                 val progress = (copied * PROGRESS_MAX / size).toInt()
-                                activity.runOnUiThread { progressModelCopy.setProgressCompat(progress, true) }
+                                val figures = activity.getString(R.string.model_copying, ModelCopyFigures.progress(copied, size))
+                                activity.runOnUiThread {
+                                    progressModelCopy.setProgressCompat(progress, true)
+                                    copyFigures = figures
+                                    tvModelSize.text = figures
+                                }
                             }
                         }
                     }
@@ -376,7 +500,9 @@ class ServerTab(
                     .apply()
 
                 withContext(Dispatchers.Main) {
-                    tvModelPath.text = selectedModelPath
+                    showModelFile(destinationFile)
+                    // A file picked while a failure shows: its action turns to Try again (until the status changes).
+                    replacedAfter = ServerStatusStore.current
                     host.appendLog(activity.getString(R.string.log_model_copied, selectedModelPath))
                 }
             } catch (e: Exception) {

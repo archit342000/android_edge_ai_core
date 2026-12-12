@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Console at Rest pieces (rule book Part 7), one style per piece the layouts use. Numbers come from the Console at Rest views library (@dimen/console_*), type.xml and pieces.xml. -->
 <resources>
+    <!-- The default for a TextView that names no appearance: the body face. Only the appearance, never a font of its own, so an
+         appearance a layout sets (Sora headings, JetBrains Mono labels) is not overridden. -->
+    <style name="Widget.Console.TextView" parent="Widget.AppCompat.TextView">
+        <item name="android:textAppearance">@style/TextAppearance.Console</item>
+    </style>
+
     <!-- Buttons (7.1). Main: filled blue, at most one per screen. -->
     <style name="Widget.Console.Button" parent="Widget.Material3.Button">
         <item name="backgroundTint">@color/console_btn_main_bg</item>
