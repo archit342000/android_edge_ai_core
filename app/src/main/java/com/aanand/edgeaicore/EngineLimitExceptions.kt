@@ -20,3 +20,10 @@ class ModelNotLoadedException : IllegalStateException(MESSAGE) {
         const val MESSAGE = "Model not loaded"
     }
 }
+
+/** An embedding text is longer than the model accepts. Fixed, client-safe message; never a silent cut. */
+class EmbeddingInputTooLongException(cause: Throwable? = null) : Exception(MESSAGE, cause) {
+    companion object {
+        const val MESSAGE = "Input too long"
+    }
+}

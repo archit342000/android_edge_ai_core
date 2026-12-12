@@ -31,12 +31,33 @@ data class EmbeddingEngineRequest(
 class LiteRtEmbeddingModelEngine(private val engine: EmbeddingEngine) : EmbeddingModelEngine {
     override fun embed(items: List<String>, options: EmbeddingRequestOptions): List<FloatArray> {
         val native = EmbeddingOptions(normalize = options.normalize, outputSize = options.outputSize)
-        if (items.size == 1) return listOf(engine.computeEmbedding(listOf<InputData>(InputData.Text(items[0])), native).embedding)
-        return engine.computeEmbeddingBatch(items.map { listOf<InputData>(InputData.Text(it)) }, native).map { it.embedding }
+        return refusingTooLong {
+            if (items.size == 1) listOf(engine.computeEmbedding(listOf<InputData>(InputData.Text(items[0])), native).embedding)
+            else engine.computeEmbeddingBatch(items.map { listOf<InputData>(InputData.Text(it)) }, native).map { it.embedding }
+        }
     }
 
     override fun close() = engine.close()
 }
+
+/**
+ * True when [failure] is the native library refusing a text that is longer than the model's signature allows, which it
+ * reports as an INVALID_ARGUMENT status "Input sequence length (n) exceeds maximum supported signature length (m)" (observed
+ * with LiteRT-LM 0.19.1 and EmbeddingGemma 2: m is 1024 with the default `maxInputLength`). The one place that decides it.
+ */
+internal fun tooLong(failure: Throwable): Boolean =
+    generateSequence(failure) { it.cause?.takeIf { cause -> cause !== it } }.take(8).any { it.message?.contains(TOO_LONG_NATIVE_TEXT) == true }
+
+/** Runs [call]; a native too-long failure leaves as [EmbeddingInputTooLongException], any other failure unchanged. */
+internal fun <T> refusingTooLong(call: () -> T): T = try {
+    call()
+} catch (e: Exception) {
+    if (tooLong(e)) throw EmbeddingInputTooLongException(e)
+    throw e
+}
+
+/** The part of the native too-long message that does not change with the lengths. */
+internal const val TOO_LONG_NATIVE_TEXT = "exceeds maximum supported signature length"
 
 /** Default factory: builds and initialises a real embedding engine (loads the native library and the model). */
 fun createLiteRtEmbeddingEngine(request: EmbeddingEngineRequest): EmbeddingModelEngine {
