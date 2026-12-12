@@ -12,6 +12,9 @@ enum class OffReason { SELECT_MODEL_FIRST, WAIT_FOR_COPY, START_SERVER_FIRST, GE
 /** The one action of the error strip. */
 enum class ErrorAction { TRY_AGAIN, SELECT_MODEL }
 
+/** The line under the status word: none, the status's own detail, or "the model is loaded, but nothing can reach it". */
+enum class StatusLine { NONE, DETAIL, PORT_MODEL_KEPT }
+
 /** Everything the activity's controls depend on. */
 data class ControlsState(
     val status: ServerStatusSnapshot,
@@ -91,5 +94,18 @@ object ControlsPolicy {
             },
             errorActionEnabled = !copying,
         )
+    }
+
+    /**
+     * The line under the status word for the [shown] kind (which a pending action may override). An error's detail is in the
+     * notice, so it is not repeated above it, except that port in use with the model kept says what still holds; the
+     * no-model line goes once a model is selected.
+     */
+    fun statusLine(shown: ServerStatus, status: ServerStatusSnapshot, modelSelected: Boolean): StatusLine = when {
+        shown != status.kind -> StatusLine.NONE
+        status.reason == StatusReason.PORT_IN_USE && status.context != null -> StatusLine.PORT_MODEL_KEPT
+        shown == ServerStatus.ERROR -> StatusLine.NONE
+        status.reason == StatusReason.NO_MODEL && modelSelected -> StatusLine.NONE
+        else -> StatusLine.DETAIL
     }
 }

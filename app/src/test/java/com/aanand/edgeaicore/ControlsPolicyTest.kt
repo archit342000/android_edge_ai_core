@@ -13,7 +13,10 @@ class ControlsPolicyTest {
         model: Boolean = true,
         token: Boolean = true,
         busy: Set<BusyTask> = emptySet(),
-    ) = ControlsPolicy.compute(ControlsState(ServerStatusSnapshot(kind, "detail"), pending, model, token, busy))
+    ) = ControlsPolicy.compute(
+        // The kind is what these tests vary; the first reason of that kind stands in for it (OFF: STOPPED, ERROR: PORT_IN_USE).
+        ControlsState(ServerStatusSnapshot(StatusReason.entries.first { it.kind == kind }, "detail"), pending, model, token, busy)
+    )
 
     @Test
     fun offWithAModelLetsTheServerStart() {
@@ -161,5 +164,36 @@ class ControlsPolicyTest {
         assertFalse(state(ServerStatus.OFF).tests.getValue(BusyTask.PROBE_CONTEXT).enabled)
         assertEquals(OffReason.START_SERVER_FIRST, state(ServerStatus.STARTING).testsReason)
         assertFalse(state(ServerStatus.READY, pending = PendingAction.STOP).tests.getValue(BusyTask.PROBE_CONTEXT).enabled)
+    }
+
+    private val reading = ContextReading("gemma", 4096, false, 2048, 2048)
+    private fun line(shown: ServerStatus, reason: StatusReason, context: ContextReading? = null, model: Boolean = true) =
+        ControlsPolicy.statusLine(shown, ServerStatusSnapshot(reason, "detail", context), model)
+
+    @Test
+    fun theStatusLineIsTheDetailExceptForAnErrorWhoseNoticeCarriesIt() {
+        assertEquals(StatusLine.DETAIL, line(ServerStatus.READY, StatusReason.RUNNING, reading))
+        assertEquals(StatusLine.DETAIL, line(ServerStatus.STARTING, StatusReason.RESTARTING_FOR_NETWORK, reading))
+        assertEquals(StatusLine.DETAIL, line(ServerStatus.READY, StatusReason.UNSUPPORTED_MODEL_KEPT, reading))
+        assertEquals(StatusLine.NONE, line(ServerStatus.ERROR, StatusReason.LOAD_FAILED))
+        assertEquals(StatusLine.NONE, line(ServerStatus.ERROR, StatusReason.PORT_IN_USE))
+    }
+
+    @Test
+    fun portInUseWithTheModelKeptSaysWhatStillHolds() {
+        assertEquals(StatusLine.PORT_MODEL_KEPT, line(ServerStatus.ERROR, StatusReason.PORT_IN_USE, reading))
+    }
+
+    @Test
+    fun theNoModelLineGoesOnceAModelIsSelected() {
+        assertEquals(StatusLine.DETAIL, line(ServerStatus.OFF, StatusReason.NO_MODEL, model = false))
+        assertEquals(StatusLine.NONE, line(ServerStatus.OFF, StatusReason.NO_MODEL, model = true))
+        assertEquals(StatusLine.DETAIL, line(ServerStatus.OFF, StatusReason.STOPPED, model = true))
+    }
+
+    @Test
+    fun aPendingActionThatChangesTheKindHidesTheLine() {
+        assertEquals(StatusLine.NONE, line(ServerStatus.STARTING, StatusReason.NO_MODEL, model = false))
+        assertEquals(StatusLine.NONE, line(ServerStatus.OFF, StatusReason.PORT_IN_USE, reading))
     }
 }

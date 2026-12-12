@@ -8,13 +8,13 @@ class ContextPanelTest {
     private fun reading(declared: Int?, dynamic: Boolean, requested: Int?, effective: Int?, id: String = "gemma") =
         ContextReading(id, declared, dynamic, requested, effective)
 
-    private fun ready(reading: ContextReading?) = ServerStatusSnapshot(ServerStatus.READY, "ready", reading)
+    private fun ready(reading: ContextReading?) = ServerStatusSnapshot(StatusReason.RUNNING, "ready", reading)
 
     @Test
     fun nothingShowsUnlessTheServerIsReady() {
         val r = reading(4096, false, 2048, 2048)
-        for (kind in ServerStatus.entries.filter { it != ServerStatus.READY }) {
-            assertNull(kind.name, ContextPanel.server(ServerStatusSnapshot(kind, "x", r)))
+        for (reason in StatusReason.entries.filter { it.kind != ServerStatus.READY }) {
+            assertNull(reason.name, ContextPanel.server(ServerStatusSnapshot(reason, "x", r)))
         }
     }
 
@@ -23,8 +23,8 @@ class ContextPanelTest {
         val r = reading(4096, false, 2048, 2048)
         assertEquals(r, ContextPanel.noteReading(ready(r)))
         assertNull(ContextPanel.noteReading(ready(null)))
-        for (kind in ServerStatus.entries.filter { it != ServerStatus.READY }) {
-            assertNull(kind.name, ContextPanel.noteReading(ServerStatusSnapshot(kind, "x", r)))
+        for (reason in StatusReason.entries.filter { it.kind != ServerStatus.READY }) {
+            assertNull(reason.name, ContextPanel.noteReading(ServerStatusSnapshot(reason, "x", r)))
         }
     }
 

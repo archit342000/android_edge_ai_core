@@ -98,4 +98,31 @@ class OpenAIServerBindTest {
             assertNotNull(s.boundAddress())
         }
     }
+
+    @Test
+    fun aHeldPortFailsTheStartWithABindExceptionAndTheFailureMapsToPortInUse() {
+        val s = server()
+        val reading = ContextReading("gemma", 4096, false, 2048, 2048)
+        running(s) {
+            ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { holder ->
+                val failure = try {
+                    s.start(port = holder.localPort)
+                    null
+                } catch (e: Exception) {
+                    e
+                }
+                assertNotNull("start should fail while the port is held", failure)
+                assertTrue(
+                    "a BindException is in the cause chain",
+                    generateSequence(failure as Throwable?) { it.cause }.any { it is java.net.BindException },
+                )
+                val kept = ServiceStatePolicy.bindFailure(modelKept = true, runningContext = reading, detail = "port")
+                assertEquals(StatusReason.PORT_IN_USE, kept.reason)
+                assertEquals(reading, kept.context)
+                val none = ServiceStatePolicy.bindFailure(modelKept = false, runningContext = reading, detail = "port")
+                assertEquals(StatusReason.PORT_IN_USE, none.reason)
+                assertNull(none.context)
+            }
+        }
+    }
 }
