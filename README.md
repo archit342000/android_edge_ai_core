@@ -115,13 +115,30 @@ data: [DONE]
 ### List Models
 **GET** `/v1/models`
 
-Names the loaded model and what a client can rely on:
+Lists every model that is ready now, chat models first, then embedding models, each by id (a model that is loading, unloaded or failed is not listed):
 ```json
-{"object": "list", "data": [{"id": "gemma-4-e2b", "object": "model", "created": 1765000000, "owned_by": "user",
-  "context_length": 8192, "max_context_length": 32768, "dynamic_context": false,
-  "capabilities": {"vision": true, "audio": false, "tools": true, "thinking": true}}]}
+{"object": "list", "data": [
+  {"id": "gemma-4-e2b", "object": "model", "created": 1765000000, "owned_by": "user",
+   "kind": "chat", "input_modalities": ["text", "image"], "backend": "GPU",
+   "context_length": 8192, "max_context_length": 32768, "dynamic_context": false,
+   "capabilities": {"vision": true, "audio": false, "tools": true, "thinking": true}},
+  {"id": "embeddinggemma-2-740m", "object": "model", "created": 1765000100, "owned_by": "user",
+   "kind": "embedding", "input_modalities": ["text"], "backend": "CPU",
+   "dimensions": 768, "supported_dimensions": [768, 512, 256, 128]}]}
 ```
-`id` is the model file's name without its extension (a chat request may name any `model`). `context_length` is the effective context in tokens (the size set in the app after the clamp to the model's maximum, else the model's declared maximum), `max_context_length` the maximum the model file declares; each is left out when unknown. `dynamic_context` is true when that maximum is not a hard limit (`context_length` may exceed it). `created` is when the model was loaded, in epoch seconds. `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works. While a model loads, `data` is an empty list; with no model to load the server is not running.
+`id` is the model file's name without its extension. `kind` is `chat` or `embedding`; `input_modalities` lists what the model accepts (`text`, `image`, `audio`); `backend` is the one in use (`CPU`, `GPU` or `NPU`). `created` is when the model was loaded, in epoch seconds.
+
+Chat entries also have `context_length`, the effective context in tokens (the size set in the app after the clamp to the model's maximum, else the model's declared maximum), and `max_context_length`, the maximum the model file declares; each is left out when unknown. `dynamic_context` is true when that maximum is not a hard limit (`context_length` may exceed it). In `capabilities`, `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works.
+
+Embedding entries have `dimensions`, the full vector length, and `supported_dimensions`, the lengths a vector can be cut to. While no model is ready, `data` is an empty list.
+
+### Retrieve a Model
+**GET** `/v1/models/{id}`
+
+The same entry as in the list, for a model that is ready. An id that is unknown, or a model that is not ready, gets `404` with code `model_not_found` (`{"error": {"message": "The model 'x' does not exist", "type": "invalid_request_error", "code": "model_not_found", "param": "model"}}`).
+
+### Unknown URLs
+Any other path, or a known path with another method (for example `POST /v1/models`), gets `404` with `{"error": {"message": "Unknown request URL: GET /v1/nope", "type": "invalid_request_error", "code": "unknown_url", "param": null}}`. Under `/v1` the token is checked first, so a request without a valid token gets `401`.
 
 ### Health Check
 **GET** `/v1/health`

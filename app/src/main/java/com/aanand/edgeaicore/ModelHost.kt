@@ -66,6 +66,26 @@ class ModelHost(
     fun primaryChatEntry(): ModelEntry? =
         registry.snapshot().firstOrNull { it.kind == EntryKind.CHAT && it.state == EntryState.READY && chats.containsKey(it.id) }
 
+    /**
+     * The model list a client sees: one entry per READY model this host holds, chat models first, then embedding models, each
+     * by id. A model that is loading, unloaded or failed is not listed (listed means usable now).
+     */
+    fun readyModels(): List<ModelInfo> {
+        val listed = registry.snapshot().filter { it.state == EntryState.READY }.mapNotNull { entry ->
+            when (entry.kind) {
+                EntryKind.CHAT -> chats[entry.id]?.let { manager ->
+                    manager.loadedModel?.let { ModelInfo.from(it, manager.activeBackend) }
+                }
+                EntryKind.EMBEDDING -> embeddings[entry.id]?.let { manager ->
+                    manager.loadedAtSeconds?.let { created ->
+                        ModelInfo.fromEmbedding(entry.id, created, manager.activeBackend, entry.inputs, manager.dimension ?: entry.dimension)
+                    }
+                }
+            }
+        }
+        return ModelInfo.inListOrder(listed)
+    }
+
     /** True while any entry is loading or ready. */
     fun anyInUse(): Boolean = registry.snapshot().any { it.state == EntryState.LOADING || it.state == EntryState.READY }
 

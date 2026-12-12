@@ -226,7 +226,8 @@ class OpenAIModelsTest {
         )
         val json = com.google.gson.JsonParser.parseString(Gson().toJson(entry)).asJsonObject
         assertEquals(
-            listOf("id", "object", "created", "owned_by", "context_length", "max_context_length", "dynamic_context", "capabilities"),
+            // kind, input_modalities and backend are new in 4.0.0 (additive); the rest is as before.
+            listOf("id", "object", "created", "owned_by", "kind", "input_modalities", "context_length", "max_context_length", "dynamic_context", "capabilities"),
             json.keySet().toList()
         )
         assertEquals("model", json["object"].asString)
@@ -257,9 +258,69 @@ class OpenAIModelsTest {
         val caps = FULL_LLM.copy(maxContextTokens = 4096, dynamicContext = true, supportsThinking = false)
         val info = ModelInfo.from(LoadedModel("id", 9L, 2048, caps, vision = true, audio = false))
         assertEquals(ModelInfo(
-            id = "id", created = 9L, context_length = 2048, max_context_length = 4096, dynamic_context = true,
+            id = "id", created = 9L, input_modalities = listOf("text", "image"), context_length = 2048, max_context_length = 4096, dynamic_context = true,
             capabilities = ModelCapabilityFlags(vision = true, audio = false, tools = true, thinking = false)
         ), info)
         assertEquals(null, ModelInfo.from(LoadedModel("id", 9L, null, FULL_LLM, vision = false, audio = false)).max_context_length)
+    }
+
+    @Test
+    fun aChatEntryNamesItsKindInputsAndBackend() {
+        val info = ModelInfo.from(LoadedModel("id", 9L, 2048, FULL_LLM, vision = true, audio = true), "GPU")
+        val json = com.google.gson.JsonParser.parseString(Gson().toJson(info)).asJsonObject
+        assertEquals("chat", json["kind"].asString)
+        assertEquals(listOf("text", "image", "audio"), json["input_modalities"].asJsonArray.map { it.asString })
+        assertEquals("GPU", json["backend"].asString)
+        assertFalse(json.has("dimensions"))
+        assertFalse(json.has("supported_dimensions"))
+        val textOnly = ModelInfo.from(LoadedModel("id", 9L, null, FULL_LLM, vision = false, audio = false), "CPU")
+        assertEquals(listOf("text"), textOnly.input_modalities)
+    }
+
+    @Test
+    fun anEmbeddingEntrySerialisesItsDimensionsAndNoChatFields() {
+        val info = ModelInfo.fromEmbedding("embeddinggemma", 7L, "CPU", InputModes(), 768)
+        val json = com.google.gson.JsonParser.parseString(Gson().toJson(info)).asJsonObject
+        assertEquals(
+            listOf("id", "object", "created", "owned_by", "kind", "input_modalities", "backend", "dimensions", "supported_dimensions"),
+            json.keySet().toList()
+        )
+        assertEquals("embedding", json["kind"].asString)
+        assertEquals(listOf("text"), json["input_modalities"].asJsonArray.map { it.asString })
+        assertEquals("CPU", json["backend"].asString)
+        assertEquals(768, json["dimensions"].asInt)
+        assertEquals(listOf(768, 512, 256, 128), json["supported_dimensions"].asJsonArray.map { it.asInt })
+    }
+
+    @Test
+    fun anEmbeddingEntryOfUnknownLengthOmitsDimensions() {
+        val json = com.google.gson.JsonParser.parseString(Gson().toJson(ModelInfo.fromEmbedding("e", 1L, "CPU", InputModes(), null))).asJsonObject
+        assertFalse(json.has("dimensions"))
+        assertFalse(json.has("supported_dimensions"))
+    }
+
+    @Test
+    fun supportedDimensionsStartWithTheFullLengthAndKeepOnlyShorterOnes() {
+        assertEquals(listOf(768, 512, 256, 128), EmbeddingDimensions.supported(768))
+        assertEquals(listOf(384, 256, 128), EmbeddingDimensions.supported(384))
+        assertEquals(listOf(100), EmbeddingDimensions.supported(100))
+        assertEquals(listOf(512, 256, 128), EmbeddingDimensions.supported(512))
+    }
+
+    @Test
+    fun theListOrdersChatModelsFirstThenEmbeddingModelsEachById() {
+        val chatB = ModelInfo(id = "b", created = 1L)
+        val chatA = ModelInfo(id = "a", created = 1L)
+        val embedA = ModelInfo.fromEmbedding("a-embed", 1L, "CPU", InputModes(), 4)
+        val embedZ = ModelInfo.fromEmbedding("0-embed", 1L, "CPU", InputModes(), 4)
+        assertEquals(listOf("a", "b", "0-embed", "a-embed"), ModelInfo.inListOrder(listOf(embedA, chatB, embedZ, chatA)).map { it.id })
+    }
+
+    @Test
+    fun theNotFoundAndUnknownUrlErrorsHaveTheDocumentedShape() {
+        val gone = ErrorDetail.modelNotFound("nope")
+        assertEquals(ErrorDetail("The model 'nope' does not exist", "invalid_request_error", "model_not_found", "model"), gone)
+        val unknown = ErrorDetail.unknownUrl("POST", "/v1/models")
+        assertEquals(ErrorDetail("Unknown request URL: POST /v1/models", "invalid_request_error", "unknown_url", null), unknown)
     }
 }
