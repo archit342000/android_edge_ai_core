@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Backend: a reading column of settings. Settings apply at once and show Saving, then Saved. -->
+<!-- Backend: a reading column of settings in two boxed lists (edge.mjs backend()). Settings apply at once; the light at the top reads
+     Saving, then Saved, or Not saved while the context size box holds a bad number. -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/page_backend"
@@ -28,9 +29,10 @@
             android:orientation="vertical"
             android:paddingStart="@dimen/page_padding"
             android:paddingEnd="@dimen/page_padding"
-            android:paddingTop="@dimen/console_space_24"
+            android:paddingTop="@dimen/console_space_16"
             android:paddingBottom="@dimen/console_space_48">
 
+            <!-- The section name, and at its right the save light and word (the status line piece). -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -44,283 +46,317 @@
                     android:text="@string/section_engine"
                     android:textAppearance="@style/TextAppearance.Console.Label" />
 
+                <ImageView
+                    android:id="@+id/iv_settings_light"
+                    android:layout_width="@dimen/status_light_box"
+                    android:layout_height="@dimen/status_light_box"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/status_light" />
+
                 <TextView
                     android:id="@+id/tv_settings_state"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textAppearance="@style/TextAppearance.Console.Label"
-                    android:textColor="@color/console_fg" />
+                    android:layout_marginStart="@dimen/status_line_gap"
+                    android:textAppearance="@style/TextAppearance.Console.Label" />
             </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/tick_rule_height"
-                android:layout_marginTop="@dimen/console_space_8"
-                android:background="@drawable/tick_rule" />
-
-            <TextView
-                android:id="@+id/tv_settings_note"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_8"
-                android:text="@string/settings_note"
-                android:textAppearance="@style/TextAppearance.Console.Small"
-                android:visibility="gone" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_16"
-                android:text="@string/backend_title"
-                android:textAppearance="@style/TextAppearance.Console.Strong" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_4"
-                android:text="@string/backend_help"
-                android:textAppearance="@style/TextAppearance.Console.Small" />
-            <RadioGroup
-                android:id="@+id/rg_backend"
-                style="@style/Widget.Console.SegmentTrack"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_8">
-
-                <RadioButton
-                    android:id="@+id/rb_cpu"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/backend_cpu" />
-
-                <RadioButton
-                    android:id="@+id/rb_gpu"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="@dimen/segment_gap"
-                    android:checked="true"
-                    android:text="@string/backend_gpu" />
-
-                <RadioButton
-                    android:id="@+id/rb_npu"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="@dimen/segment_gap"
-                    android:text="@string/backend_npu" />
-            </RadioGroup>
 
             <LinearLayout
+                style="@style/Widget.Console.Rows.Boxed"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_24"
-                android:orientation="horizontal">
+                android:layout_marginTop="@dimen/console_space_12">
 
-                <TextView
-                    android:id="@+id/tv_context_size_label"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/context_size_title"
-                    android:textAppearance="@style/TextAppearance.Console.Strong" />
+                <LinearLayout
+                    style="@style/Widget.Console.Rows.Row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/console_space_8"
-                    android:text="@string/optional"
-                    android:textAppearance="@style/TextAppearance.Console.Small" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/backend_title"
+                        android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/backend_help"
+                        android:textAppearance="@style/TextAppearance.Console.Small" />
+
+                    <RadioGroup
+                        android:id="@+id/rg_backend"
+                        style="@style/Widget.Console.SegmentTrack"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/console_space_8">
+
+                        <RadioButton
+                            android:id="@+id/rb_cpu"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/backend_cpu" />
+
+                        <RadioButton
+                            android:id="@+id/rb_gpu"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="@dimen/segment_gap"
+                            android:checked="true"
+                            android:text="@string/backend_gpu" />
+
+                        <RadioButton
+                            android:id="@+id/rb_npu"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="@dimen/segment_gap"
+                            android:text="@string/backend_npu" />
+                    </RadioGroup>
+                </LinearLayout>
+
+                <!-- Context size keeps the app's order: the label with "optional", the box, what is wrong or worth knowing, the help. -->
+                <LinearLayout
+                    style="@style/Widget.Console.Rows.Row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tv_context_size_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/context_size_title"
+                            android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/console_space_4"
+                            android:text="@string/optional"
+                            android:textAppearance="@style/TextAppearance.Console.Small" />
+                    </LinearLayout>
+
+                    <EditText
+                        android:id="@+id/et_context_size"
+                        style="@style/Widget.Console.TextBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/console_space_8"
+                        android:hint="@string/context_size_hint"
+                        android:importantForAutofill="no"
+                        android:imeOptions="actionDone"
+                        android:inputType="number"
+                        android:maxLength="7" />
+
+                    <TextView
+                        android:id="@+id/tv_context_size_reason"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/console_space_8"
+                        android:textAppearance="@style/TextAppearance.Console.Small"
+                        android:textColor="@color/console_bad"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tv_context_size_note"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/console_space_8"
+                        android:textAppearance="@style/TextAppearance.Console.Small"
+                        android:textColor="@color/console_fg"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/console_space_8"
+                        android:text="@string/context_size_help"
+                        android:textAppearance="@style/TextAppearance.Console.Small" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Console.Rows.Row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/speculative_title"
+                        android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/speculative_help"
+                        android:textAppearance="@style/TextAppearance.Console.Small" />
+
+                    <RadioGroup
+                        android:id="@+id/rg_speculative"
+                        style="@style/Widget.Console.SegmentTrack"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/console_space_8">
+
+                        <RadioButton
+                            android:id="@+id/rb_spec_off"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/speculative_off" />
+
+                        <RadioButton
+                            android:id="@+id/rb_spec_on"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="@dimen/segment_gap"
+                            android:text="@string/speculative_on" />
+
+                        <RadioButton
+                            android:id="@+id/rb_spec_adaptive"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="@dimen/segment_gap"
+                            android:checked="true"
+                            android:text="@string/speculative_adaptive" />
+                    </RadioGroup>
+                </LinearLayout>
             </LinearLayout>
 
-            <EditText
-                android:id="@+id/et_context_size"
-                style="@style/Widget.Console.TextBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/field_gap"
-                android:hint="@string/context_size_hint"
-                android:importantForAutofill="no"
-                android:imeOptions="actionDone"
-                android:inputType="number"
-                android:maxLength="7" />
-
-            <TextView
-                android:id="@+id/tv_context_size_reason"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_4"
-                android:textAppearance="@style/TextAppearance.Console.Small"
-                android:textColor="@color/console_bad"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/tv_context_size_note"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_4"
-                android:textAppearance="@style/TextAppearance.Console.Small"
-                android:visibility="gone" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_4"
-                android:text="@string/context_size_help"
-                android:textAppearance="@style/TextAppearance.Console.Small" />
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_24"
-                android:text="@string/speculative_title"
-                android:textAppearance="@style/TextAppearance.Console.Strong" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_4"
-                android:text="@string/speculative_help"
-                android:textAppearance="@style/TextAppearance.Console.Small" />
-            <RadioGroup
-                android:id="@+id/rg_speculative"
-                style="@style/Widget.Console.SegmentTrack"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_8">
-
-                <RadioButton
-                    android:id="@+id/rb_spec_off"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/speculative_off" />
-
-                <RadioButton
-                    android:id="@+id/rb_spec_on"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="@dimen/segment_gap"
-                    android:text="@string/speculative_on" />
-
-                <RadioButton
-                    android:id="@+id/rb_spec_adaptive"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="@dimen/segment_gap"
-                    android:checked="true"
-                    android:text="@string/speculative_adaptive" />
-            </RadioGroup>
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_36"
+                android:layout_marginTop="@dimen/console_space_12"
                 android:text="@string/section_encoders"
                 android:textAppearance="@style/TextAppearance.Console.Label" />
 
-            <View
+            <LinearLayout
+                style="@style/Widget.Console.Rows.Boxed"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/tick_rule_height"
-                android:layout_marginTop="@dimen/console_space_8"
-                android:background="@drawable/tick_rule" />
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/console_space_12">
+
+                <LinearLayout
+                    style="@style/Widget.Console.Rows.Row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/encoder_vision_title"
+                        android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                    <RadioGroup
+                        android:id="@+id/rg_vision_backend"
+                        style="@style/Widget.Console.SegmentTrack"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/console_space_8">
+
+                        <RadioButton
+                            android:id="@+id/rb_vision_auto"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:checked="true"
+                            android:text="@string/encoder_auto" />
+
+                        <RadioButton
+                            android:id="@+id/rb_vision_cpu"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="@dimen/segment_gap"
+                            android:text="@string/backend_cpu" />
+
+                        <RadioButton
+                            android:id="@+id/rb_vision_gpu"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="@dimen/segment_gap"
+                            android:text="@string/backend_gpu" />
+                    </RadioGroup>
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Widget.Console.Rows.Row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/encoder_audio_title"
+                        android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/encoder_help"
+                        android:textAppearance="@style/TextAppearance.Console.Small" />
+
+                    <RadioGroup
+                        android:id="@+id/rg_audio_backend"
+                        style="@style/Widget.Console.SegmentTrack"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/console_space_8">
+
+                        <RadioButton
+                            android:id="@+id/rb_audio_auto"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:checked="true"
+                            android:text="@string/encoder_auto" />
+
+                        <RadioButton
+                            android:id="@+id/rb_audio_cpu"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="@dimen/segment_gap"
+                            android:text="@string/backend_cpu" />
+
+                        <RadioButton
+                            android:id="@+id/rb_audio_gpu"
+                            style="@style/Widget.Console.Segment"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="@dimen/segment_gap"
+                            android:text="@string/backend_gpu" />
+                    </RadioGroup>
+                </LinearLayout>
+            </LinearLayout>
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_16"
-                android:text="@string/encoder_vision_title"
-                android:textAppearance="@style/TextAppearance.Console.Strong" />
-            <RadioGroup
-                android:id="@+id/rg_vision_backend"
-                style="@style/Widget.Console.SegmentTrack"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_8">
-
-                <RadioButton
-                    android:id="@+id/rb_vision_auto"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:checked="true"
-                    android:text="@string/encoder_auto" />
-
-                <RadioButton
-                    android:id="@+id/rb_vision_cpu"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="@dimen/segment_gap"
-                    android:text="@string/backend_cpu" />
-
-                <RadioButton
-                    android:id="@+id/rb_vision_gpu"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="@dimen/segment_gap"
-                    android:text="@string/backend_gpu" />
-            </RadioGroup>
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_24"
-                android:text="@string/encoder_audio_title"
-                android:textAppearance="@style/TextAppearance.Console.Strong" />
-            <RadioGroup
-                android:id="@+id/rg_audio_backend"
-                style="@style/Widget.Console.SegmentTrack"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_8">
-
-                <RadioButton
-                    android:id="@+id/rb_audio_auto"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:checked="true"
-                    android:text="@string/encoder_auto" />
-
-                <RadioButton
-                    android:id="@+id/rb_audio_cpu"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="@dimen/segment_gap"
-                    android:text="@string/backend_cpu" />
-
-                <RadioButton
-                    android:id="@+id/rb_audio_gpu"
-                    style="@style/Widget.Console.Segment"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="@dimen/segment_gap"
-                    android:text="@string/backend_gpu" />
-            </RadioGroup>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/console_space_8"
-                android:text="@string/encoder_help"
+                android:layout_marginTop="@dimen/console_space_12"
+                android:text="@string/settings_note"
                 android:textAppearance="@style/TextAppearance.Console.Small" />
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>

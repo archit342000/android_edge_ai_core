@@ -6,8 +6,10 @@ import android.content.SharedPreferences
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.RadioGroup
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -15,9 +17,11 @@ import androidx.core.widget.doAfterTextChanged
 import java.util.Locale
 
 /**
- * The Backend page: the backend, context size, speculative decoding and encoder settings, each saved as it is made, and
- * the note about the running model's maximum. No control here takes its state from [Controls]: [MainActivity.render]
- * hands [render] the server status only, for the context size box and the note. Logs nothing, so it has no `TAG`.
+ * The Backend tab: the backend, context size, speculative decoding and encoder settings, each saved as it is made, and
+ * the note about the running model's maximum. The light and word at the top say how the settings stand: Saving while a
+ * change is written, Saved after it, Not saved while the context size box holds a bad number. No control here takes its
+ * state from [Controls]: [MainActivity.render] hands [render] the server status only, for the context size box and the
+ * note. Logs nothing, so it has no `TAG`.
  */
 class BackendTab(private val host: TabHost) {
     private val activity = host.activity
@@ -28,15 +32,20 @@ class BackendTab(private val host: TabHost) {
     private val etContextSize: EditText = activity.findViewById(R.id.et_context_size)
     private val tvContextSizeReason: TextView = activity.findViewById(R.id.tv_context_size_reason)
     private val tvContextSizeNote: TextView = activity.findViewById(R.id.tv_context_size_note)
+    private val ivSettingsLight: ImageView = activity.findViewById(R.id.iv_settings_light)
     private val tvSettingsState: TextView = activity.findViewById(R.id.tv_settings_state)
-    private val tvSettingsNote: TextView = activity.findViewById(R.id.tv_settings_note)
     private var contextSizeInvalid = false
+    private var saving = false
 
     init {
         listOf(rgBackend, rgSpeculative, rgVisionBackend, rgAudioBackend).forEach(host.ui::fitSegments)
     }
 
-    /** Shows the saved settings, then listens for changes, so restoring them saves nothing. */
+    /**
+     * Shows the saved settings, then listens for changes, so restoring them saves nothing. When the activity is made again
+     * (a night switch, a turn), Android puts back what was typed in the box after this runs; one posted check then treats
+     * a changed box the person is no longer in as left, so a bad number is shown as bad again (and a good one saved).
+     */
     fun restore() {
         val prefs = activity.getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
         rgSpeculative.check(
@@ -57,14 +66,20 @@ class BackendTab(private val host: TabHost) {
         )
         val savedContextSize = prefs.getInt(KEY_CONTEXT_SIZE, 0)
         if (savedContextSize > 0) etContextSize.setText(String.format(Locale.ROOT, "%d", savedContextSize)) // lint SetTextI18n: no bare number text
+        val restoredText = etContextSize.text.toString()
         setUpSettingsListeners()
+        renderSaveState()
+        etContextSize.post {
+            if (!etContextSize.hasFocus() && etContextSize.text.toString() != restoredText) commitContextSize()
+        }
     }
 
-    /** The box's error edge and reason, and the note about the running model's maximum. */
+    /** The box's error edge and reason, the light and word at the top, and the note about the running model's maximum. */
     fun render(status: ServerStatusSnapshot) {
         etContextSize.isActivated = contextSizeInvalid
         tvContextSizeReason.text = activity.getString(R.string.context_size_invalid)
         tvContextSizeReason.visibility = if (contextSizeInvalid) View.VISIBLE else View.GONE
+        renderSaveState()
         renderContext(status)
     }
 
@@ -102,7 +117,7 @@ class BackendTab(private val host: TabHost) {
         }
     }
 
-    /** Settings apply at once (rule book 7.7): each change is saved as it is made, with "Saving" then "Saved". */
+    /** Settings apply at once (rule book 7.7): each change is saved as it is made, with "Saving" then "Saved" (or "Not saved" while the context size box holds a bad number). */
     private fun setUpSettingsListeners() {
         rgBackend.setOnCheckedChangeListener { _, id -> saveSetting { putString(KEY_BACKEND, backendName(id)) } }
         rgSpeculative.setOnCheckedChangeListener { _, id -> saveSetting { putString(KEY_SPECULATIVE, speculativeOption(id).name) } }
@@ -133,16 +148,27 @@ class BackendTab(private val host: TabHost) {
 
     /**
      * Writes one setting. "Saving" shows while the write is made; "Saved" once SharedPreferences holds it (the disk write
-     * finishes before the activity pauses). A running server reads settings when it starts, so the page says so.
+     * finishes before the activity pauses). A running server reads settings when it starts, as the line at the foot says.
      */
     private fun saveSetting(write: SharedPreferences.Editor.() -> Unit) {
-        tvSettingsState.text = activity.getString(R.string.settings_saving)
+        saving = true
+        renderSaveState()
         activity.getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE).edit { write() }
-        val running = ServerStatusStore.current.kind.let { it == ServerStatus.STARTING || it == ServerStatus.READY }
         tvSettingsState.post {
-            tvSettingsState.text = activity.getString(R.string.settings_saved)
-            tvSettingsNote.visibility = if (running) View.VISIBLE else View.GONE
+            saving = false
+            renderSaveState()
         }
+    }
+
+    /** The light and word at the top: Not saved while the box holds a bad number, else Saving during a write, else Saved. */
+    private fun renderSaveState() {
+        val state = when {
+            contextSizeInvalid -> SaveState.NOT_SAVED
+            saving -> SaveState.SAVING
+            else -> SaveState.SAVED
+        }
+        ivSettingsLight.setImageLevel(state.lightLevel)
+        tvSettingsState.text = activity.getString(state.word)
     }
 
     /** The note about the running model's maximum for the size in the box (decided in [ContextSizeInput.noteFor]). */
@@ -150,8 +176,12 @@ class BackendTab(private val host: TabHost) {
         val note = ContextSizeInput.noteFor(etContextSize.text.toString(), ContextPanel.noteReading(status))
         tvContextSizeNote.visibility = if (note == null) View.GONE else View.VISIBLE
         if (note != null) {
-            val res = if (note.fit == ContextFit.ABOVE_DYNAMIC) R.string.context_note_dynamic else R.string.context_note_clamped
-            tvContextSizeNote.text = activity.getString(res, note.modelId, note.declared)
+            val declared = ContextSizeInput.grouped(note.declared)
+            tvContextSizeNote.text = if (note.fit == ContextFit.ABOVE_DYNAMIC) {
+                activity.getString(R.string.context_note_dynamic, note.modelId, declared, ContextSizeInput.grouped(note.typed))
+            } else {
+                activity.getString(R.string.context_note_clamped, note.modelId, declared)
+            }
         }
     }
 
@@ -188,5 +218,12 @@ class BackendTab(private val host: TabHost) {
         private const val BACKEND_CPU = "CPU"
         private const val BACKEND_GPU = "GPU"
         private const val BACKEND_NPU = "NPU"
+
+        /** The word at the top and its light: a level of `drawable/status_light.xml`, which follows [ServerStatus] order. */
+        private enum class SaveState(@StringRes val word: Int, val lightLevel: Int) {
+            SAVING(R.string.settings_saving, ServerStatus.STARTING.ordinal),
+            SAVED(R.string.settings_saved, ServerStatus.READY.ordinal),
+            NOT_SAVED(R.string.settings_not_saved, ServerStatus.ERROR.ordinal),
+        }
     }
 }

@@ -194,6 +194,7 @@ class ConsoleTokensTest {
             "sheet_handle_width" to 36.0, "sheet_handle_height" to 4.0, "sheet_handle_radius" to 2.0, // rule book Part 6
             "explain_card_padding" to 14.0, "explain_card_gap" to 10.0, "explain_button_padding" to 6.0, // edge.mjs explain()
             "drawing_size" to 44.0, // edge.mjs tokens-empty, drawing('empty', 44)
+            "rows_padding_vertical" to 10.0, "rows_padding_horizontal" to 14.0, // :is(.ui-rows--ruled, .ui-rows--boxed) .ui-row: padding 10px 14px
         )
         for ((name, value) in fromTheirSources) assertNumber(day, name, value)
         val drawing = day.number("drawing_size")

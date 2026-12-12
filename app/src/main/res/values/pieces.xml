@@ -78,18 +78,22 @@
     <dimen name="segment_radius_bottom_left">2dp</dimen>
     <dimen name="segment_padding_horizontal">12dp</dimen>
 
-    <!-- .input: padding 0 14px, 1px edge; :focus 3px halo; .field gap 6px -->
+    <!-- .input: padding 0 14px, 1px edge; :focus 3px halo -->
     <dimen name="input_stroke">1dp</dimen>
     <dimen name="input_focus_halo">3dp</dimen>
     <!-- Text inset from the view edge: the halo plus the input's own padding -->
     <dimen name="text_box_padding">17dp</dimen>
-    <dimen name="field_gap">6dp</dimen>
 
     <!-- .lrow: min-height 60px, padding 8px 16px, gap 14px; .row gap 12px -->
     <dimen name="row_two_line_min_height">60dp</dimen>
     <dimen name="row_padding_vertical">8dp</dimen>
     <dimen name="row_gap">14dp</dimen>
     <dimen name="rule_thickness">1dp</dimen>
+
+    <!-- A row in a boxed list (the block of a settings screen): the ruled and boxed kinds of .ui-rows, each .ui-row: padding 10px 14px (pieces.css);
+         ConsoleRules.ROWS_PAD_VERTICAL / ROWS_PAD_HORIZONTAL in the library's android/compose -->
+    <dimen name="rows_padding_vertical">10dp</dimen>
+    <dimen name="rows_padding_horizontal">14dp</dimen>
 
     <!-- .topbar: min-height 56px, padding 0 6px; rule book 5.3: content header 58 tall -->
     <dimen name="top_bar_height">56dp</dimen>
