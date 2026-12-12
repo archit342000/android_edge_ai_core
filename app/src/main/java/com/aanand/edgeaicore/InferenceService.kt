@@ -556,9 +556,13 @@ class InferenceService : Service() {
         intent.setPackage(packageName)
         intent.putExtra(EXTRA_STATUS, ServerStatusStore.current.detail)
         sendBroadcast(intent)
+        // The notification says what the headline says, so it follows every change of status.
+        if (inForeground) updateNotificationLine()
     }
 
     override fun onDestroy() {
+        // Going away: the notification is not re-posted for the Off status this reports.
+        inForeground = false
         if (ServerStatusStore.end(this)) broadcastStatus()
         // Cancel all ongoing coroutines
         serviceScope.cancel()
@@ -593,25 +597,26 @@ class InferenceService : Service() {
     }
 
     /**
-     * The notification while the server serves: the family's chip, the line for "Allow other devices" ([NetworkSetting])
-     * and a press that opens the app on the Server tab. Ongoing, with no buttons.
+     * The notification: the family's chip, the words for the status now shown and "Allow other devices" ([ServingNotification]:
+     * serving, starting or couldn't start) and a press that opens the app on the Server tab. Ongoing, with no buttons.
      */
     private fun createNotification(): Notification {
+        val look = ServingNotification.look(ServerStatusStore.current.reason, NetworkSetting.get(this))
         val channelId = getString(R.string.notification_channel_id)
         val open = Intent(this, MainActivity::class.java)
             .setAction(MainActivity.ACTION_SHOW_SERVER)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val press = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, channelId)
-            .setContentTitle(getString(R.string.notification_title))
-            .setContentText(getString(ServingNotification.lineRes(NetworkSetting.get(this))))
+            .setContentTitle(getString(look.title))
+            .setContentText(getString(look.line))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(press)
             .setOngoing(true)
             .build()
     }
 
-    /** Re-posts the notification with the line for the stored network setting, only while it is showing. */
+    /** Re-posts the notification with the words for the status now stored and the network setting, only while it is showing. */
     private fun updateNotificationLine() {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.activeNotifications.any { it.id == NOTIFICATION_ID }) manager.notify(NOTIFICATION_ID, createNotification())

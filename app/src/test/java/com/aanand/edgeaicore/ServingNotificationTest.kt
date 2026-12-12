@@ -10,10 +10,52 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 class ServingNotificationTest {
 
+    private fun look(reason: StatusReason, network: Boolean = false) = ServingNotification.look(reason, network)
+
     @Test
-    fun theLineFollowsTheNetworkSetting() {
-        assertEquals(R.string.notification_content, ServingNotification.lineRes(allowNetwork = false))
-        assertEquals(R.string.notification_content_network, ServingNotification.lineRes(allowNetwork = true))
+    fun readyServesAndTheLineFollowsTheNetworkSetting() {
+        for (reason in listOf(StatusReason.RUNNING, StatusReason.UNSUPPORTED_MODEL_KEPT)) {
+            assertEquals(ServingNotification.Look(R.string.notification_title, R.string.notification_content), look(reason, false))
+            assertEquals(ServingNotification.Look(R.string.notification_title, R.string.notification_content_network), look(reason, true))
+        }
+    }
+
+    @Test
+    fun startingAndRestartingSayTheModelIsLoadingWhateverTheNetworkSetting() {
+        for (reason in StatusReason.entries.filter { it.kind == ServerStatus.STARTING }) {
+            for (network in listOf(false, true)) {
+                assertEquals(reason.name, ServingNotification.Look(R.string.notification_title_starting, R.string.notification_content_starting), look(reason, network))
+            }
+        }
+    }
+
+    @Test
+    fun portInUseSaysSoAndNeverServing() {
+        for (network in listOf(false, true)) {
+            assertEquals(ServingNotification.Look(R.string.notification_title_failed, R.string.notification_content_port), look(StatusReason.PORT_IN_USE, network))
+        }
+    }
+
+    @Test
+    fun anyOtherFailureCouldNotStartAndNeverServes() {
+        for (reason in StatusReason.entries.filter { it.kind == ServerStatus.ERROR && it != StatusReason.PORT_IN_USE }) {
+            assertEquals(reason.name, ServingNotification.Look(R.string.notification_title_failed, R.string.notification_content_failed), look(reason))
+        }
+    }
+
+    @Test
+    fun aServiceJustGoneForegroundBeforeItsFirstStatusSaysStarting() {
+        // The stale Off status of the last run is what the store holds when the foreground notification is first posted.
+        for (reason in StatusReason.entries.filter { it.kind == ServerStatus.OFF }) {
+            assertEquals(R.string.notification_title_starting, look(reason).title)
+        }
+    }
+
+    @Test
+    fun noStateButReadySaysServing() {
+        for (reason in StatusReason.entries.filter { it.kind != ServerStatus.READY }) {
+            assertFalse(reason.name, look(reason, true).title == R.string.notification_title)
+        }
     }
 
     @Test
@@ -31,6 +73,10 @@ class ServingNotificationTest {
         assertEquals("Edge AI Core is serving", strings["notification_title"])
         assertEquals("Apps on this phone can use the model.", strings["notification_content"])
         assertEquals("Apps on this phone and devices on your network can use the model.", strings["notification_content_network"])
+        assertEquals("Edge AI Core is starting", strings["notification_title_starting"])
+        assertEquals("The model is loading.", strings["notification_content_starting"])
+        assertEquals("Edge AI Core couldn’t start", strings["notification_title_failed"])
+        assertEquals("Couldn’t open port 8080. Open the app to try again.", strings["notification_content_port"])
     }
 
     private fun serviceStrings(): Map<String, String> {

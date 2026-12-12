@@ -30,5 +30,11 @@
     <string name="notification_channel_name">Server</string>
     <string name="notification_title">Edge AI Core is serving</string>
     <string name="notification_content">Apps on this phone can use the model.</string>
+    <!-- While the model loads or the listener restarts, and when nothing listens (it follows the Server tab's headline) -->
+    <string name="notification_title_starting">Edge AI Core is starting</string>
+    <string name="notification_content_starting">The model is loading.</string>
+    <string name="notification_title_failed">Edge AI Core couldn’t start</string>
+    <string name="notification_content_port">Couldn’t open port 8080. Open the app to try again.</string>
+    <string name="notification_content_failed">Open the app to try again.</string>
     <string name="notification_content_network">Apps on this phone and devices on your network can use the model.</string>
 </resources>
