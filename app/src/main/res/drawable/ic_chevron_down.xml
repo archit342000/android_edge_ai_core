@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The drop-down's arrow (kit.mjs P.down): outline icon, 2 line on the 24 grid, rounded ends and joins (rule book 2.6). Tinted where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="@dimen/dropdown_chevron_size"
+    android:height="@dimen/dropdown_chevron_size"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M6,9l6,6l6,-6"
+        android:strokeWidth="2"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
