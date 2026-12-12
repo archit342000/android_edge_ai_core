@@ -45,7 +45,7 @@ object ModelsPolicy {
 
     /**
      * The model the Run server switch starts (the Server tab's one-model list until AEAC-64): the first chat model, one kept
-     * loaded before the others; null with no chat model (an embedding model alone is not started by that switch).
+     * loaded before the others; null with no chat model; the switch then starts the kept-loaded set, see [embeddingToKeep].
      */
     fun startEntry(entries: List<ModelEntry>): ModelEntry? =
         entries.filter { it.kind == EntryKind.CHAT }.sortedByDescending { it.keepLoaded }.firstOrNull()

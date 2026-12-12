@@ -374,15 +374,18 @@ class ServerTab(
             return
         }
         // No chat model starts the server: an embedding model alone is kept loaded, so the start of the kept set runs it.
-        if (!retryOnly) ModelsPolicy.embeddingToKeep(registry.snapshot())?.let { registry.setKeepLoaded(it.id, true) }
+        val keptForStart = if (retryOnly) null else ModelsPolicy.embeddingToKeep(registry.snapshot())
+        keptForStart?.let { registry.setKeepLoaded(it.id, true) }
         pendingAction = PendingAction.START
         try {
             startInferenceService(entry, retryOnly)
             host.appendLog(activity.getString(R.string.log_starting))
             host.ripple()
         } catch (e: IllegalStateException) {
+            keptForStart?.let { registry.setKeepLoaded(it.id, false) }
             couldNotReachService(e)
         } catch (e: SecurityException) {
+            keptForStart?.let { registry.setKeepLoaded(it.id, false) }
             couldNotReachService(e)
         }
         host.render()

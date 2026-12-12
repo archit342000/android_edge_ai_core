@@ -83,7 +83,7 @@ class OpenAIServer(
     private var server: NettyApplicationEngine? = null
     private val activeRequests = AtomicInteger(0)
 
-    /** The chat requests held for each model (by the id of the model that serves them), beside the total in [activeRequests]. */
+    /** The requests held for each model, chat and embeddings (by the id of the model that serves them); the totals are [activeRequests] (chat) and [activeEmbeddings]. */
     private val heldByModel = ConcurrentHashMap<String, AtomicInteger>()
 
     /** The embeddings requests held now, across models (they are counted for their model in [heldByModel] too, and not toward the chat cap). */

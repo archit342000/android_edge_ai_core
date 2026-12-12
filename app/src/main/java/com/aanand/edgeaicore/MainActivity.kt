@@ -292,7 +292,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val models = serverTab.models(status)
         val c = ControlsPolicy.compute(
             ControlsState(
-                status, serverTab.pendingAction, models.isNotEmpty() || serverTab.hasModel, tokensTab.hasToken, busy + probing,
+                status, serverTab.pendingAction, serverTab.hasModel, tokensTab.hasToken, busy + probing,
                 NetworkSetting.get(this), serverTab.replacedSinceFailure, models,
             )
         )

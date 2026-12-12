@@ -178,6 +178,7 @@ class ModelsPolicyTest {
         val e = entry("e", EntryKind.EMBEDDING)
         assertNull(ModelsPolicy.embeddingToKeep(emptyList()))
         assertEquals("e", ModelsPolicy.embeddingToKeep(listOf(e))?.id)
+        assertEquals("e", ModelsPolicy.embeddingToKeep(listOf(e, entry("e2", EntryKind.EMBEDDING)))?.id)
         assertNull(ModelsPolicy.embeddingToKeep(listOf(e, entry("a"))))
         assertNull(ModelsPolicy.embeddingToKeep(listOf(e.copy(keepLoaded = true))))
         assertNull(ModelsPolicy.embeddingToKeep(listOf(e, entry("other", EntryKind.EMBEDDING).copy(keepLoaded = true))))

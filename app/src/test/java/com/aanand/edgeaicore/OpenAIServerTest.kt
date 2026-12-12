@@ -235,6 +235,57 @@ class OpenAIServerTest {
     }
 
     @Test
+    fun loadReleasesAnEmbeddingRequestThatFails() {
+        val engine = ShapedEmbeddingEngine(failure = { items -> if (items.any { it == "boom" }) IllegalStateException("engine") else null })
+        val manager = EmbeddingModelManager { engine }
+        val embedEntry = embeddingEntry("embed-a", tmp.newFile("embed-a2.litertlm").absolutePath, dimension = 8)
+        runBlocking { manager.load(embedEntry, null) }
+        val router = ModelRouter({ id -> embedEntry.takeIf { it.id == id }?.copy(state = EntryState.READY) }, { null }, { id -> manager.takeIf { id == "embed-a" } })
+        val server = OpenAIServer(chatSource = { newManager(FakeEngineFactory()) }, router = router, readyModels = { listOf("embed-a") }) { it == validToken }
+        withRoutedServer(server) {
+            val failed = client.post("/v1/embeddings") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody("""{"model":"embed-a","input":"boom"}""")
+            }
+            assertTrue(failed.status.value >= 500)
+            awaitLoadZero()
+            assertEquals("""{"load":0,"models":{"embed-a":0}}""", get("/v1/load").bodyAsText().replace(Regex("\\s"), ""))
+        }
+    }
+
+    @Test
+    fun loadReleasesAnEmbeddingRequestWhoseClientLeaves() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val manager = EmbeddingModelManager { ShapedEmbeddingEngine(dimension = 8, gate = gate) }
+        val embedEntry = embeddingEntry("embed-a", tmp.newFile("embed-a3.litertlm").absolutePath, dimension = 8)
+        runBlocking { manager.load(embedEntry, null) }
+        val router = ModelRouter({ id -> embedEntry.takeIf { it.id == id }?.copy(state = EntryState.READY) }, { null }, { id -> manager.takeIf { id == "embed-a" } })
+        val leave = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(null)
+        val server = OpenAIServer(
+            chatSource = { newManager(FakeEngineFactory()) }, router = router, readyModels = { listOf("embed-a") },
+            onClientGone = { _, onGone -> leave.set(onGone); null }
+        ) { it == validToken }
+        withRoutedServer(server) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async {
+                client.post("/v1/embeddings") {
+                    header(HttpHeaders.Authorization, "Bearer $validToken")
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody("""{"model":"embed-a","input":"hello"}""")
+                }
+            }
+            var attempts = 0
+            while (leave.get() == null && attempts++ < 200) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(20) }
+            }
+            leave.get()!!.invoke()
+            gate.countDown()
+            awaitLoadZero()
+            assertEquals("""{"load":0,"models":{"embed-a":0}}""", get("/v1/load").bodyAsText().replace(Regex("\\s"), ""))
+        }
+    }
+
+    @Test
     fun nonStreamingChatReturnsReply() = withServer(loadedManager()) {
         val response = client.post("/v1/chat/completions") {
             header(HttpHeaders.Authorization, "Bearer $validToken")
