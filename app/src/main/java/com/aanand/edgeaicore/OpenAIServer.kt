@@ -86,6 +86,9 @@ class OpenAIServer(
     /** The chat requests held for each model (by the id of the model that serves them), beside the total in [activeRequests]. */
     private val heldByModel = ConcurrentHashMap<String, AtomicInteger>()
 
+    /** The embeddings requests held now, across models (they are counted for their model in [heldByModel] too, and not toward the chat cap). */
+    private val activeEmbeddings = AtomicInteger(0)
+
     /**
      * Starts the listener: on 127.0.0.1 unless [allowNetwork] is set, then on every interface. A caller that forgets the
      * argument gets loopback. A start while a listener is running keeps that listener: [stop] first to change the mode. [port] is for tests that bind an ephemeral port. A failed start leaves no half-created engine,
@@ -414,13 +417,15 @@ class OpenAIServer(
                     }
                 }
 
-                // Embeddings: the model's own lock and held-request cap (EmbeddingModelManager) apply, not the chat counter
+                // Embeddings: the model's own lock and held-request cap (EmbeddingModelManager) apply, not the chat cap; /v1/load counts them
                 post("/embeddings") {
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
                         call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@post
                     }
+                    // The model that serves the request is counted for it from the route until the reply is sent or the client leaves.
+                    var countedModelId: String? = null
                     try {
                         val request = receiveEmbeddingRequest(call)
                         val route = router.resolveEmbedding(request.modelId)
@@ -430,6 +435,9 @@ class OpenAIServer(
                             return@post
                         }
                         val embedding = route as ModelRouter.Route.Embedding
+                        countedModelId = embedding.entry.id
+                        activeEmbeddings.incrementAndGet()
+                        heldByModel.getOrPut(embedding.entry.id) { AtomicInteger(0) }.incrementAndGet()
                         val fullDimension = embedding.manager.dimension ?: embedding.entry.dimension
                         val outcome = EmbeddingRequestValidator.validate(request, fullDimension)
                         val job = outcome.job
@@ -510,6 +518,11 @@ class OpenAIServer(
                         // Anything unforeseen outside the engine call: the fixed message, the class in the log
                         Log.e(TAG, "Embeddings request failed: ${e.javaClass.simpleName}")
                         call.respond(HttpStatusCode.InternalServerError, ErrorResponse(ErrorDetail.INFERENCE_FAILED))
+                    } finally {
+                        countedModelId?.let {
+                            activeEmbeddings.decrementAndGet()
+                            heldByModel[it]?.decrementAndGet()
+                        }
                     }
                 }
 
@@ -560,7 +573,7 @@ class OpenAIServer(
                         return@get
                     }
 
-                    call.respond(LoadResponse(activeRequests.get(), ready.associateWith { heldByModel[it]?.get() ?: 0 }))
+                    call.respond(LoadResponse(activeRequests.get() + activeEmbeddings.get(), ready.associateWith { heldByModel[it]?.get() ?: 0 }))
                 }
             }
 

@@ -23,7 +23,7 @@ compatibility, a bare token. Missing or unknown tokens get `401` with code `inva
 | `GET /v1/models/{id}` | `200 <model>` for a ready model | `401`, `404` `model_not_found` |
 | any other path, or another method on a known path | none | `404` `unknown_url` (under `/v1`, `401` first without a valid token) |
 | `GET /v1/health` | `200 {"status": "ok"}` while at least one model is ready (4.0.0: no `backend`; it is in each `/v1/models` entry) | `401`, `503` `model_not_loaded` |
-| `GET /v1/load` | `200 {"load": N, "models": {"<id>": n, ...}}`: `load` is the chat requests held across all models, `models` has every ready model with the count held for it (0 when idle) | `401`, `503` `model_not_loaded` when no model is ready |
+| `GET /v1/load` | `200 {"load": N, "models": {"<id>": n, ...}}`: `load` is the chat and embeddings requests held across all models (an embeddings request counts from the route until the reply is sent or the client leaves), `models` has every ready model with the count held for it (0 when idle) | `401`, `503` `model_not_loaded` when no model is ready |
 | `GET /health` | same as `/v1/health` | same |
 
 ## Chat request (`ChatCompletionRequest`)

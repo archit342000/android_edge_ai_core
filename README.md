@@ -163,7 +163,7 @@ Returns `{"status": "ok"}` while at least one model (chat or embedding) is ready
 
 ### Server Load
 **GET** `/v1/load`
-Returns `{"load": N, "models": {"<id>": n, ...}}` where N is the number of requests held across all models and `models` lists every ready model with the number held for it (0 when idle). `503` `model_not_loaded` when no model is ready.
+Returns `{"load": N, "models": {"<id>": n, ...}}` where N is the number of requests (chat and embeddings) held across all models and `models` lists every ready model with the number held for it (0 when idle). `503` `model_not_loaded` when no model is ready.
 
 ---
 
