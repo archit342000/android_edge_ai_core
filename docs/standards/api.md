@@ -2,6 +2,7 @@
 
 Implemented in `OpenAIServer.kt` (routes, chunk classes) and `OpenAIModels.kt` (request, response, model list, `ErrorResponse`).
 The README's developer guide is the public version of this contract; change both together.
+Every difference from OpenAI, the breaking changes of 4.0.0 and what each client app must change are in `docs/standards/api-departures.md`.
 
 ## Server
 
@@ -55,7 +56,7 @@ The context size (KV cache, input plus output tokens) is not a request field: it
 and applied when the server starts.
 
 `content` is a string or an array of parts: `{"type": "text", "text": ...}`, `{"type": "image_url", "image_url": {"url": "data:image/...;base64,..."}}`,
-`{"type": "input_audio", "input_audio": {"data": "<base64>", "format": "wav"}}` (`format` `wav` or `mp3`; OpenAI's audio part). Only base64 data is read: no URL is fetched. The `audio_url` part of 3.0.0 is removed (4.0.0 break): it gets `400`. A malformed `input_audio` part (empty or non-base64 `data`, another `format`) is a `400` too, and so is audio over 32 MiB (the `input_audio` data of all messages together, counted from the base64 length without decoding: `Input audio too large`).
+`{"type": "input_audio", "input_audio": {"data": "<base64>", "format": "wav"}}` (`format` `wav` or `mp3`; OpenAI's audio part). Only base64 data is read: no URL is fetched. The `audio_url` part of 3.0.0 is removed (4.0.0 break): it gets `400`. A malformed `input_audio` part (empty or non-base64 `data`, another `format`) is a `400` too, and so is audio over 32 MiB (the `input_audio` data of all messages together, counted from the base64 length as an upper bound on the decoded size (3 bytes per 4 characters less padding), without decoding: `Input audio too large`).
 Role `assistant` maps to a model turn (its `content` may be `null` when it only carries `tool_calls`); role `tool` is a tool result and needs the `tool_call_id` of an
 earlier assistant `tool_calls` entry (an unknown id is a 400). `system` (and OpenAI's `developer`) messages are not turns: all of them, wherever they appear, are merged in order
 (blank line between) into the conversation's system instruction. Every other role maps to a user turn. With no system message the model's default is used (no built-in
@@ -113,7 +114,7 @@ The context size set in the app is clamped to the model's maximum when the model
 | `object`, `owned_by` | `"model"`, `"user"` |
 | `created` | when the model was loaded (epoch seconds), the same on every call |
 | `kind` | `"chat"` or `"embedding"` |
-| `input_modalities` | what the model accepts, from `"text"`, `"image"`, `"audio"` (`"video"` joins when video input ships). For a chat model, an encoder exists (not the file's metadata); for an embedding model, the file's inputs |
+| `input_modalities` | what the model accepts, from `"text"`, `"image"`, `"audio"` (no `"video"` in 4.0.0). For a chat model, an encoder exists (not the file's metadata); for an embedding model, the file's inputs |
 | `backend` | the backend in use: `"CPU"`, `"GPU"` or `"NPU"`; absent only if the model is closing at that moment |
 | `context_length` | chat only: the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. Recorded once at load as `LoadedModel.contextLength`, the value later features read |
 | `max_context_length` | chat only: the maximum the model file declares; absent when it declares none |
@@ -130,7 +131,7 @@ While no model is ready (none loaded, or one is loading or reloading), `GET /v1/
 
 Every chat and embeddings request names its model in `model`. The checks run in this order, after the body is read and before any generation, so a stream is never started for them: they are real HTTP errors, never an SSE event.
 `model` missing or empty gives `400`; an id the registry does not know gives `404`; a model of the wrong kind for the endpoint (an embedding model on chat, a chat model on embeddings) gives `400`, whatever its state; a chat model that is not ready gives `503`, with `Retry-After: 5` only while it loads.
-This is a 4.0.0 break: a made-up `model` used to be answered by the loaded model, and chat while a model loaded was `400`. Health and load still describe the first ready chat model until their own story; the model list shows every ready model.
+This is a 4.0.0 break: a made-up `model` used to be answered by the loaded model, and chat while a model loaded was `400`. Health, load and the model list describe every ready model.
 
 ## Embeddings
 
@@ -153,7 +154,7 @@ An item the engine cannot take is `400 Input too long` (the 1024 token limit cou
 | `503` | `model_not_loaded`: the model a chat or embeddings request names is known but not loaded (`Retry-After: 5` while it loads; none when it is unloaded or failed, because a retry does not help until the user loads it), or, on `/health`, `/v1/health` and `/v1/load`, a model loads, copies or reloads (see below); or `Server busy` on chat or embeddings (more than 4 requests held at once, refused at once, or a request waited more than 120 s for the engine), with `Retry-After: 5`; on a stream only the refused-at-once case is a real 503, a queue-wait timeout arrives as a `server_busy` error event without `[DONE]` (the 200 had already started) |
 | `504` | `Generation timed out`: one generation ran for 10 minutes and was stopped (on a stream: an error event without `[DONE]`) |
 
-A 503 `model_not_loaded` comes only from a running server while a model loads, copies or reloads (trying a context size reloads it): the app is starting the server, or putting a model back. A server with no model to load is not running: the app publishes Off ("No models yet") and nothing listens on port 8080, on any interface, whatever the network setting; the same after a start that failed with no model left (Couldn't start). What a client sees:
+A 503 `model_not_loaded` comes only from a running server while a model it names (or, for health and load, every model) is loading, unloaded, failed or reloading (trying a context size reloads it): the app is starting the server, or putting a model back. A server with no model to load is not running: the app publishes Off ("No models yet") and nothing listens on port 8080, on any interface, whatever the network setting; the same after a start that failed with no model left (Couldn't start). What a client sees:
 
 - **Running, no model ready yet (all loading):** `/health`, `/v1/health` and `/v1/load` answer `503 model_not_loaded` (with one model ready they answer `200`), `/v1/models` answers `200` with `"data": []`, chat answers `503 model_not_loaded` with `Retry-After: 5`. Retry shortly. The Android chatbot says "The engine has no model loaded. Load one in the engine, then try again."
 - **Not running (no model, off, or a start that failed with no model left):** the connection is refused. The Android chatbot says "The engine could not be reached. Check that it is running, then try again."
@@ -188,7 +189,7 @@ Every error body, and every SSE error event, is OpenAI's nested shape (`ErrorRes
 | usage unavailable | 500 | `server_error` | `usage_unavailable` | Token usage unavailable |
 | empty reply | 500 | `server_error` | `empty_response` | Empty response from model |
 
-The flat `{"error": "<message>"}` body of earlier versions is gone: a client reading `error` as a string breaks. This is a breaking change, released with the next major version (`docs/release.md`).
+The flat `{"error": "<message>"}` body of earlier versions is gone: a client reading `error` as a string breaks. This was a breaking change of 3.0.0.
 
 ## Changing the contract
 

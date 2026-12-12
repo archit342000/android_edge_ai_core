@@ -6,7 +6,7 @@
 
 ## 📥 Download
 
-> **[Download Latest APK (v3.0.0)](app/release/app-release.apk)**
+> **[Download Latest APK (v4.0.0)](app/release/app-release.apk)**
 
 ## 🔨 Building from source
 The app's look comes from the [Console at Rest](https://github.com/archit342000/console-at-rest) design libraries, built from a checkout of that repository next to this one (`../console-at-rest`, at or after the commit named by `consoleAtRest.commit` in `gradle.properties`). Clone both side by side, then run `./gradlew assembleDebug` with JDK 21 and the Android SDK. Elsewhere, pass `-PconsoleAtRest.dir=<absolute path>`; see `docs/standards/dependencies.md`, "The design checkout".
@@ -171,6 +171,9 @@ Returns `{"status": "ok"}` while at least one model (chat or embedding) is ready
 ### Server Load
 **GET** `/v1/load`
 Returns `{"load": N, "models": {"<id>": n, ...}}` where N is the number of requests (chat and embeddings) held across all models and `models` lists every ready model with the number held for it (0 when idle). `503` `model_not_loaded` when no model is ready.
+
+### Differences from OpenAI, and changing from 3.0.0 to 4.0.0
+The server follows OpenAI's shapes, with a few documented extensions (`/health`, `/v1/health`, `/v1/load`, extra `/v1/models` fields, content parts for images and audio in embeddings). 4.0.0 breaks 3.0.0 clients in a few places: `model` is required and must name a loaded model, chat while its model loads is `503`, `audio_url` becomes `input_audio`, and health has no `backend`. The full lists, and what each client app must change, are in [docs/standards/api-departures.md](docs/standards/api-departures.md).
 
 ---
 
