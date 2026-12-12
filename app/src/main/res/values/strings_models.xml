@@ -44,7 +44,6 @@
     <string name="takes_text_pictures">Text and pictures</string>
     <string name="takes_text_sound">Text and sound</string>
     <string name="takes_text_pictures_sound">Text, pictures and sound</string>
-    <string name="takes_text_pictures_sound_video">Text, pictures, sound and video</string>
     <string name="vector_length_only">%1$s</string>
     <string name="vector_length_asked">%1$s, or %2$s when asked</string>
     <string name="list_or">%1$s or %2$s</string>

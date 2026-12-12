@@ -20,7 +20,7 @@ sealed interface FactValue {
 data class Fact(val label: FactLabel, val value: FactValue)
 
 /** The input modes of a model in words, from the file's metadata. */
-enum class TakesWords { TEXT, TEXT_PICTURES, TEXT_SOUND, TEXT_PICTURES_SOUND, TEXT_PICTURES_SOUND_VIDEO }
+enum class TakesWords { TEXT, TEXT_PICTURES, TEXT_SOUND, TEXT_PICTURES_SOUND }
 
 /** The settings a model's page offers, in the order they show. */
 enum class ModelSetting { BACKEND, CONTEXT_SIZE, SPECULATIVE, VISION_ENCODER, AUDIO_ENCODER }
@@ -72,14 +72,11 @@ object ModelPagePolicy {
         return facts
     }
 
-    /**
-     * What the file takes. The file's metadata says text, pictures and sound; an embedding model that takes pictures and sound is
-     * drawn as also taking video (its vision encoder reads frames), so that is what is said.
-     */
+    /** What the file takes, from its metadata: text, pictures and sound. Video is not said until the app can embed video (AEAC-60). */
     fun takes(entry: ModelEntry): TakesWords {
         val i = entry.inputs
         return when {
-            i.image && i.audio -> if (entry.kind == EntryKind.EMBEDDING) TakesWords.TEXT_PICTURES_SOUND_VIDEO else TakesWords.TEXT_PICTURES_SOUND
+            i.image && i.audio -> TakesWords.TEXT_PICTURES_SOUND
             i.image -> TakesWords.TEXT_PICTURES
             i.audio -> TakesWords.TEXT_SOUND
             else -> TakesWords.TEXT

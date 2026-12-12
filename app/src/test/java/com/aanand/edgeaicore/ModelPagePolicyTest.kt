@@ -75,7 +75,16 @@ class ModelPagePolicyTest {
         assertEquals(TakesWords.TEXT_PICTURES, takes(EntryKind.CHAT, true, false))
         assertEquals(TakesWords.TEXT_SOUND, takes(EntryKind.CHAT, false, true))
         assertEquals(TakesWords.TEXT_PICTURES_SOUND, takes(EntryKind.CHAT, true, true))
-        assertEquals(TakesWords.TEXT_PICTURES_SOUND_VIDEO, takes(EntryKind.EMBEDDING, true, true))
+        // No "video" until the app can embed video (AEAC-60): an embedding model reads like a chat model.
+        assertEquals(TakesWords.TEXT_PICTURES_SOUND, takes(EntryKind.EMBEDDING, true, true))
+    }
+
+    @Test
+    fun takesWordsNeverMentionVideo() {
+        assertEquals("Text, pictures and sound", StringResources.get("strings_models.xml", "takes_text_pictures_sound"))
+        for (name in listOf("takes_text", "takes_text_pictures", "takes_text_sound", "takes_text_pictures_sound")) {
+            assertFalse(name, StringResources.get("strings_models.xml", name).contains("video"))
+        }
     }
 
     @Test
