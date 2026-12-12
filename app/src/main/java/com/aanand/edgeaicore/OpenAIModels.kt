@@ -404,3 +404,70 @@ object FinishReason {
         else -> STOP
     }
 }
+
+/**
+ * The body of `POST /v1/embeddings`. Every field is read leniently (a [JsonElement]) so [EmbeddingRequestValidator] can
+ * refuse a wrong type with a fixed message instead of a parse failure; unknown fields are ignored.
+ */
+data class EmbeddingRequest(
+    /** A JSON string for a valid request; kept as a [JsonElement] so a number or object is refused as an unreadable body. */
+    val model: JsonElement? = null,
+    val input: JsonElement? = null,
+    val encoding_format: JsonElement? = null,
+    val dimensions: JsonElement? = null,
+    /** Accepted and ignored. */
+    val user: JsonElement? = null
+) {
+    /** The `model` string; null when absent or JSON null. A non-string was already refused when the body was read. */
+    val modelId: String? get() = model?.takeIf { it.isJsonPrimitive }?.asString
+}
+
+/** The body of a `200` from `POST /v1/embeddings`. */
+data class EmbeddingResponse(
+    val `object`: String = "list",
+    val data: List<EmbeddingData>,
+    val model: String,
+    val usage: EmbeddingUsage = EmbeddingUsage()
+) {
+    /**
+     * The JSON tree with the keys in the documented order. Gson would write a class's fields in whatever order the
+     * runtime lists them, and ART does not list them in declaration order (a device answered `data` first), so the
+     * order is fixed here for every runtime. A float list holds the values as numbers; the caller refuses a
+     * non-finite value first, which JSON cannot carry.
+     */
+    fun toJsonTree(): com.google.gson.JsonObject = com.google.gson.JsonObject().apply {
+        addProperty("object", `object`)
+        add("data", com.google.gson.JsonArray().also { array ->
+            data.forEach { item ->
+                array.add(com.google.gson.JsonObject().apply {
+                    addProperty("object", item.`object`)
+                    addProperty("index", item.index)
+                    val vector = item.embedding
+                    if (vector is FloatArray) {
+                        add("embedding", com.google.gson.JsonArray(vector.size).also { numbers -> vector.forEach { numbers.add(it) } })
+                    } else {
+                        addProperty("embedding", vector as String)
+                    }
+                })
+            }
+        })
+        addProperty("model", model)
+        add("usage", com.google.gson.JsonObject().apply {
+            addProperty("prompt_tokens", usage.prompt_tokens)
+            addProperty("total_tokens", usage.total_tokens)
+        })
+    }
+}
+
+/** One vector: [embedding] is a list of numbers, or a base64 string of packed little-endian float32 values. */
+data class EmbeddingData(
+    val `object`: String = "embedding",
+    val index: Int,
+    val embedding: Any
+)
+
+/** LiteRT-LM reports no token count for an embedding call, so both counts are 0. */
+data class EmbeddingUsage(
+    val prompt_tokens: Int = 0,
+    val total_tokens: Int = 0
+)

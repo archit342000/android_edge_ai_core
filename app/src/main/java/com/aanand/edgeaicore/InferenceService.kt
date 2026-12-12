@@ -89,8 +89,6 @@ class InferenceService : Service() {
 
         if (action == ACTION_UNLOAD_MODEL) return handleModelCommand(intent, startId)
 
-        if (action == ACTION_DEBUG_EMBED) return handleDebugEmbed(intent, startId)
-
         val prefs = getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE)
         // 3.0.0 kept one saved model in these prefs; it becomes one registry entry, once.
         registry.migrateLegacy(savedModel(prefs)) { legacyEntry(it) }
@@ -401,35 +399,6 @@ class InferenceService : Service() {
                     leaveForeground()
                     stopSelfResult(startId)
                 }
-            }
-        }
-        return START_STICKY
-    }
-
-    /**
-     * Debug builds only: embeds a fixed short text on one embedding model and logs how many values came back and how long it
-     * took, so a device check can prove an embedding call completes while a chat generation runs before the embeddings route
-     * exists. A release build ignores it. The text and the vector are never logged.
-     */
-    private fun handleDebugEmbed(intent: Intent?, startId: Int): Int {
-        satisfyForegroundStart()
-        val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-        val id = intent?.getStringExtra(EXTRA_MODEL_ID)
-        val manager = id?.let { host.embeddingManager(it) }
-        if (!debuggable || manager == null || !host.anyReady()) {
-            Log.w(TAG, "Ignoring a debug embedding call")
-            if (!host.anyInUse()) stopSelfResult(startId)
-            return START_STICKY
-        }
-        serviceScope.launch {
-            val startedAt = System.nanoTime()
-            try {
-                val vector = manager.embed(listOf(DEBUG_EMBED_TEXT)).single()
-                Log.i(TAG, "Debug embed: ${vector.size} values in ${(System.nanoTime() - startedAt) / 1_000_000} ms")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Debug embed failed: ${e.javaClass.simpleName}")
             }
         }
         return START_STICKY
@@ -817,10 +786,6 @@ class InferenceService : Service() {
         const val ACTION_UNLOAD_MODEL = "com.aanand.edgeaicore.UNLOAD_MODEL"
 
         const val EXTRA_MODEL_ID = "MODEL_ID"
-
-        /** Debug builds only: one embedding call on the model [EXTRA_MODEL_ID], logged as "Debug embed: n values in t ms". */
-        const val ACTION_DEBUG_EMBED = "com.aanand.edgeaicore.DEBUG_EMBED"
-        private const val DEBUG_EMBED_TEXT = "Edge AI Core embedding check"
 
         /** On a start with [EXTRA_MODEL_PATH]: add the model beside the loaded ones instead of replacing the chat model. */
         const val EXTRA_KEEP_OTHER_MODELS = "KEEP_OTHER_MODELS"
