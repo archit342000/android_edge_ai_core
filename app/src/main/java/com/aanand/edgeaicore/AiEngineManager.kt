@@ -807,7 +807,7 @@ class AiEngineManager(
     }
 
     /** `system` and `developer` messages never get here: [SystemPromptSplitter] turns them into the system instruction. */
-    private fun toLiteRTMessage(chatMessage: ChatMessage, toolNames: Map<String, String>): Message {
+    internal fun toLiteRTMessage(chatMessage: ChatMessage, toolNames: Map<String, String>): Message {
         if (chatMessage.role.equals("tool", ignoreCase = true)) {
             return OpenAIToolMapper.toToolMessage(chatMessage, toolNames)
         }
@@ -836,18 +836,11 @@ class AiEngineManager(
                                 Log.e(TAG, "Failed to decode base64 image", e)
                             }
                         }
-                    } else if (type == "audio_url" && obj.has("audio_url")) {
-                        val audioUrlObj = obj.get("audio_url").asJsonObject
-                        val url = audioUrlObj.get("url").asString
-                        if (url.startsWith("data:audio")) {
-                            try {
-                                val base64Data = url.substringAfter("base64,")
-                                val bytes = android.util.Base64.decode(base64Data, android.util.Base64.DEFAULT)
-                                contents.add(Content.AudioBytes(bytes))
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Failed to decode base64 audio", e)
-                            }
-                        }
+                    } else if (type == MessageParts.TYPE_AUDIO && obj.has(MessageParts.TYPE_AUDIO)) {
+                        // ChatRequestValidator has already refused anything but a well-formed, strictly decoded part
+                        val data = obj.get(MessageParts.TYPE_AUDIO).asJsonObject.get("data")?.takeIf { it.isJsonPrimitive }?.asString
+                        val bytes = data?.let { MessageParts.decodeBase64(it) }
+                        if (bytes != null) contents.add(Content.AudioBytes(bytes)) else Log.e(TAG, "An input_audio part could not be decoded")
                     }
                 }
             }

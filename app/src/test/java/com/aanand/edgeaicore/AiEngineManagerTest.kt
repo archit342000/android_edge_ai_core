@@ -1394,4 +1394,29 @@ class AiEngineManagerTest {
         manager.request(listOf(userChat("one"), assistantChat("calling"), userChat("two")))
         assertEquals(2, factory.engine.conversations.size) // no cache hit
     }
+
+    @Test
+    fun anInputAudioPartBecomesAudioBytesInOrderWithTheText() {
+        val manager = newManager(FakeEngineFactory())
+        val message = Gson().fromJson(
+            """{"role":"user","content":[{"type":"text","text":"transcribe"},{"type":"input_audio","input_audio":{"data":"aGk=","format":"wav"}}]}""",
+            ChatMessage::class.java
+        )
+        val contents = manager.toLiteRTMessage(message, emptyMap()).contents.contents
+        assertEquals(2, contents.size)
+        assertEquals("transcribe", (contents[0] as com.google.ai.edge.litertlm.Content.Text).text)
+        // Content.AudioBytes compares its array by identity: compare the bytes themselves
+        assertTrue("hi".toByteArray().contentEquals((contents[1] as com.google.ai.edge.litertlm.Content.AudioBytes).bytes))
+    }
+
+    @Test
+    fun anAudioUrlPartIsNoLongerReadAsAudio() {
+        // 4.0.0 break: audio_url was removed (the request is refused before this point; here it adds no audio)
+        val manager = newManager(FakeEngineFactory())
+        val message = Gson().fromJson(
+            """{"role":"user","content":[{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,aGk="}}]}""", ChatMessage::class.java
+        )
+        val contents = manager.toLiteRTMessage(message, emptyMap()).contents.contents
+        assertTrue(contents.none { it is com.google.ai.edge.litertlm.Content.AudioBytes })
+    }
 }

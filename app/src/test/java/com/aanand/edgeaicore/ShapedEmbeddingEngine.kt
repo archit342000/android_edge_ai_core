@@ -1,5 +1,6 @@
 package com.aanand.edgeaicore
 
+import com.google.ai.edge.litertlm.InputData
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -17,7 +18,24 @@ class ShapedEmbeddingEngine(
 ) : EmbeddingModelEngine {
     val calls = CopyOnWriteArrayList<List<String>>()
     val options = CopyOnWriteArrayList<EmbeddingRequestOptions>()
+    /** The items of every call that carried media, as the engine received them (text-only calls are in [calls]). */
+    val partCalls = CopyOnWriteArrayList<List<List<InputData>>>()
     @Volatile private var pinged = false
+
+    /** Text-only items go through [embed] as one call; an item with media gets a vector seeded from its bytes. */
+    override fun embedParts(items: List<List<InputData>>, options: EmbeddingRequestOptions): List<FloatArray> {
+        if (items.all { it.size == 1 && it[0] is InputData.Text }) return embed(items.map { (it[0] as InputData.Text).text }, options)
+        partCalls.add(items)
+        failure(items.map { "media" })?.let { throw it }
+        return items.map { parts -> vectorOf(parts.joinToString("|") { describe(it) }, options) }
+    }
+
+    private fun describe(part: InputData): String = when (part) {
+        is InputData.Text -> "t:" + part.text
+        is InputData.Image -> "i:" + part.bytes.contentHashCode()
+        is InputData.Audio -> "a:" + part.bytes.contentHashCode()
+        else -> "?"
+    }
 
     override fun embed(items: List<String>, options: EmbeddingRequestOptions): List<FloatArray> {
         if (!pinged) {

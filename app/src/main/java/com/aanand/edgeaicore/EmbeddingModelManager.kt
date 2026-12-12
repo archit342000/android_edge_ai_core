@@ -1,6 +1,7 @@
 package com.aanand.edgeaicore
 
 import android.util.Log
+import com.google.ai.edge.litertlm.InputData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -108,12 +109,24 @@ class EmbeddingModelManager(
     }
 
     /**
-     * Computes one vector per item.
+     * Computes one vector per text item.
      *
      * @throws ModelNotLoadedException when nothing is loaded
      * @throws EngineBusyException when more than [maxHeldRequests] calls are held, or the lock was not free within [queueWaitMs]
      */
-    suspend fun embed(items: List<String>, options: EmbeddingRequestOptions = EmbeddingRequestOptions()): List<FloatArray> {
+    suspend fun embed(items: List<String>, options: EmbeddingRequestOptions = EmbeddingRequestOptions()): List<FloatArray> =
+        withEngine { it.embed(items, options) }
+
+    /**
+     * Computes one vector per item, an item being its parts (text, image, audio) in order; same lock, cap and wait as [embed].
+     *
+     * @throws ModelNotLoadedException when nothing is loaded
+     * @throws EngineBusyException when more than [maxHeldRequests] calls are held, or the lock was not free within [queueWaitMs]
+     */
+    suspend fun embedParts(items: List<List<InputData>>, options: EmbeddingRequestOptions = EmbeddingRequestOptions()): List<FloatArray> =
+        withEngine { it.embedParts(items, options) }
+
+    private suspend fun withEngine(call: (EmbeddingModelEngine) -> List<FloatArray>): List<FloatArray> {
         if (!isModelLoaded) throw ModelNotLoadedException()
         if (held.incrementAndGet() > maxHeldRequests) {
             held.decrementAndGet()
@@ -126,7 +139,7 @@ class EmbeddingModelManager(
                 if (!acquired) throw EngineBusyException()
                 try {
                     val current = synchronized(engineLock) { engine } ?: throw ModelNotLoadedException()
-                    current.embed(items, options)
+                    call(current)
                 } finally {
                     lock.unlock()
                 }

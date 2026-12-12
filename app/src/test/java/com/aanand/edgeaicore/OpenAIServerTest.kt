@@ -704,10 +704,11 @@ class OpenAIServerTest {
         return manager
     }
 
+    // The audio request is an input_audio part: audio_url was removed in 4.0.0
     @Test
     fun imageAndAudioInputToATextOnlyModelGetFixed400sAndTheLoadCounterReturnsToZero() = withServer(textOnlyManager()) {
         val image = """{"model":"model","messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}]}]}"""
-        val audio = """{"model":"model","stream":true,"messages":[{"role":"user","content":[{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,AAAA"}}]}]}"""
+        val audio = """{"model":"model","stream":true,"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}]}]}"""
         for ((body, detail) in listOf(image to ErrorDetail.IMAGE_UNSUPPORTED, audio to ErrorDetail.AUDIO_UNSUPPORTED)) {
             val response = client.post("/v1/chat/completions") {
                 header(HttpHeaders.Authorization, "Bearer $validToken")
@@ -725,6 +726,26 @@ class OpenAIServerTest {
             setBody(chatBody)
         }
         assertEquals(HttpStatusCode.OK, ok.status)
+    }
+
+    @Test
+    fun anAudioUrlPartIs400AndAnInputAudioPartIsServed() = withServer(loadedManager()) {
+        // 4.0.0 break: audio_url is removed; input_audio is OpenAI's part
+        val audioUrl = """{"model":"model","messages":[{"role":"user","content":[{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,AAAA"}}]}]}"""
+        val removed = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(audioUrl)
+        }
+        assertEquals(HttpStatusCode.BadRequest, removed.status)
+        assertError(removed.bodyAsText(), ErrorDetail.invalidRequest(ChatRequestValidator.MESSAGE_AUDIO_URL_REMOVED))
+        val inputAudio = """{"model":"model","messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}]}]}"""
+        val served = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(inputAudio)
+        }
+        assertEquals(HttpStatusCode.OK, served.status)
     }
 
     @Test

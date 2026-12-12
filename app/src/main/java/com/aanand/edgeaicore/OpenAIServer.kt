@@ -439,7 +439,7 @@ class OpenAIServer(
                         activeEmbeddings.incrementAndGet()
                         heldByModel.getOrPut(embedding.entry.id) { AtomicInteger(0) }.incrementAndGet()
                         val fullDimension = embedding.manager.dimension ?: embedding.entry.dimension
-                        val outcome = EmbeddingRequestValidator.validate(request, fullDimension)
+                        val outcome = EmbeddingRequestValidator.validate(request, fullDimension, embedding.entry.inputs)
                         val job = outcome.job
                         if (job == null) {
                             call.respond(HttpStatusCode.BadRequest, ErrorResponse(outcome.error ?: ErrorDetail.INVALID_REQUEST_BODY))
@@ -457,7 +457,7 @@ class OpenAIServer(
                         coroutineScope {
                             val work = launch {
                                 try {
-                                    vectors = embedding.manager.embed(job.texts, options)
+                                    vectors = embedding.manager.embedParts(job.items, options)
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -487,7 +487,7 @@ class OpenAIServer(
                         }
                         val expectedLength = options.outputSize ?: fullDimension
                         val result = vectors
-                        if (result == null || result.size != job.texts.size ||
+                        if (result == null || result.size != job.items.size ||
                             result.any { it.isEmpty() || (expectedLength != null && it.size != expectedLength) }
                         ) {
                             Log.e(TAG, "The embedding engine returned vectors of an unexpected number or length")
@@ -678,6 +678,8 @@ class OpenAIServer(
         is ModelNotLoadedException -> HttpStatusCode.ServiceUnavailable to ErrorDetail.MODEL_NOT_LOADED.copy(param = ErrorDetail.PARAM_MODEL)
         is EmbeddingInputTooLongException ->
             HttpStatusCode.BadRequest to ErrorDetail.invalidRequest(EmbeddingInputTooLongException.MESSAGE).copy(param = EmbeddingRequestValidator.PARAM_INPUT)
+        is EmbeddingMediaUndecodableException ->
+            HttpStatusCode.BadRequest to ErrorDetail.invalidRequest(EmbeddingMediaUndecodableException.MESSAGE).copy(param = EmbeddingRequestValidator.PARAM_INPUT)
         else -> {
             // The class only: a native message could carry the input.
             Log.e(TAG, "Embedding failed: ${error.javaClass.simpleName}")
