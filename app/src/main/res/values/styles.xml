@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Console at Rest pieces (rule book Part 7), one style per piece the layouts use. Numbers come from tokens_*.xml and pieces.xml. -->
+<!-- Console at Rest pieces (rule book Part 7), one style per piece the layouts use. Numbers come from the Console at Rest views library (@dimen/console_*), type.xml and pieces.xml. -->
 <resources>
+    <!-- The default for a TextView that names no appearance: the body face. Only the appearance, never a font of its own, so an
+         appearance a layout sets (Sora headings, JetBrains Mono labels) is not overridden. -->
+    <style name="Widget.Console.TextView" parent="Widget.AppCompat.TextView">
+        <item name="android:textAppearance">@style/TextAppearance.Console</item>
+    </style>
+
     <!-- Buttons (7.1). Main: filled blue, at most one per screen. -->
     <style name="Widget.Console.Button" parent="Widget.Material3.Button">
         <item name="backgroundTint">@color/console_btn_main_bg</item>
@@ -15,10 +21,15 @@
         <item name="android:paddingEnd">@dimen/button_padding_horizontal</item>
         <item name="iconPadding">@dimen/button_icon_gap</item>
         <item name="iconSize">@dimen/button_icon_size</item>
+        <!-- The icon (the busy spinner) sits just before the words, the two centred together (.ui-button: gap 8, centred). -->
+        <item name="iconGravity">textStart</item>
         <item name="android:stateListAnimator">@animator/button_lift</item>
         <item name="rippleColor">@android:color/transparent</item>
         <item name="strokeWidth">@dimen/button_stroke_none</item>
         <item name="android:foreground">@drawable/focus_ring_control</item>
+        <!-- Words never wrap (rule book 7.1). -->
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
     </style>
 
     <!-- Quiet: blue tint, blue text. A helpful second action. -->
@@ -32,7 +43,7 @@
 
     <!-- Outline: thin edge. Neutral actions. -->
     <style name="Widget.Console.Button.Outline">
-        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="backgroundTint">@color/console_btn_clear_bg</item>
         <item name="strokeColor">@color/console_btn_outline_stroke</item>
         <item name="strokeWidth">@dimen/button_stroke</item>
         <item name="android:textColor">@color/console_btn_outline_fg</item>
@@ -43,7 +54,7 @@
 
     <!-- Plain: text only. The least important action; Cancel. -->
     <style name="Widget.Console.Button.Plain">
-        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="backgroundTint">@color/console_btn_clear_bg</item>
         <item name="android:textColor">@color/console_btn_plain_fg</item>
         <item name="iconTint">@color/console_btn_plain_fg</item>
         <item name="rippleColor">@color/console_well_ripple</item>
@@ -55,13 +66,34 @@
         <item name="backgroundTint">@color/console_btn_danger_bg</item>
     </style>
 
+    <!-- Icon button (7.1, .ui-icon-button): a square the touch size, no edge, the icon muted; pressed in (checked, aria-pressed) the
+         soft tint and the lit words' blue; switched off, the well and an edge-strong icon. The secret box's eye. -->
+    <style name="Widget.Console.IconButton" parent="Widget.Material3.Button.IconButton">
+        <item name="backgroundTint">@color/console_icon_btn_bg</item>
+        <item name="iconTint">@color/console_icon_btn_fg</item>
+        <item name="iconSize">@dimen/button_icon_size</item>
+        <item name="iconPadding">@dimen/icon_button_padding</item>
+        <item name="iconGravity">textStart</item>
+        <item name="android:minWidth">@dimen/piece_touch</item>
+        <item name="android:minHeight">@dimen/piece_touch</item>
+        <item name="android:insetTop">@dimen/button_inset</item>
+        <item name="android:insetBottom">@dimen/button_inset</item>
+        <item name="android:padding">@dimen/icon_button_padding</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Console.Control</item>
+        <item name="strokeWidth">@dimen/button_stroke_none</item>
+        <item name="rippleColor">@color/console_well_ripple</item>
+        <item name="android:foreground">@drawable/focus_ring_control</item>
+    </style>
+
     <!-- Switch (7.3): on or off, takes effect at once. -->
     <style name="Widget.Console.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
         <item name="android:thumb">@drawable/switch_thumb</item>
         <item name="track">@drawable/switch_track</item>
         <item name="thumbTint">@color/console_switch_thumb</item>
         <item name="trackTint">@color/console_switch_track</item>
-        <item name="trackDecorationTint">@android:color/transparent</item>
+        <!-- The edge: the control edge when off, none when switched off for good (rule book 2.1, 7.3). -->
+        <item name="trackDecoration">@drawable/switch_track_edge</item>
+        <item name="trackDecorationTint">@color/console_switch_track_edge</item>
         <item name="thumbIcon">@null</item>
         <item name="android:textAppearance">@style/TextAppearance.Console.Strong</item>
         <item name="android:textColor">@color/console_btn_outline_fg</item>
@@ -112,7 +144,7 @@
         <item name="titleTextAppearance">@style/TextAppearance.Console.Heading</item>
         <item name="titleTextColor">@color/console_fg</item>
         <item name="android:minHeight">@dimen/top_bar_height</item>
-        <item name="contentInsetStart">@dimen/page_padding_phone</item>
+        <item name="contentInsetStart">@dimen/console_page_padding_phone</item>
     </style>
 
     <!-- Navigation: bottom bar (phone), rail (600 to 1023), navigation panel (1024 and over). -->
@@ -144,8 +176,8 @@
     <style name="Widget.Console.Rail" parent="Widget.Material3.NavigationRailView">
         <item name="android:background">@drawable/float_background</item>
         <item name="backgroundTint">@null</item>
-        <item name="elevation">@dimen/elevation_rest</item>
-        <item name="android:minWidth">@dimen/rail</item>
+        <item name="elevation">@dimen/console_elevation_rest</item>
+        <item name="android:minWidth">@dimen/console_rail</item>
         <item name="itemIconTint">@color/console_nav_item</item>
         <item name="itemTextColor">@color/console_nav_item</item>
         <item name="itemIconSize">@dimen/nav_icon_size</item>
@@ -159,7 +191,7 @@
 
     <style name="Widget.Console.NavPanel" parent="Widget.Material3.NavigationView">
         <item name="android:background">@drawable/float_background</item>
-        <item name="elevation">@dimen/elevation_rest</item>
+        <item name="elevation">@dimen/console_elevation_rest</item>
         <item name="itemBackground">@drawable/nav_panel_item_background</item>
         <item name="itemTextColor">@color/console_nav_item</item>
         <item name="itemIconTint">@color/console_nav_item</item>
@@ -177,13 +209,23 @@
         <item name="android:paddingEnd">@dimen/nav_panel_padding_horizontal</item>
     </style>
 
-    <!-- Standard row (7.8): two lines and an action, at least the two-line height. -->
-    <style name="Widget.Console.Row" parent="">
-        <item name="android:orientation">horizontal</item>
-        <item name="android:gravity">center_vertical</item>
-        <item name="android:minHeight">@dimen/row_two_line_min_height</item>
-        <item name="android:paddingTop">@dimen/row_padding_vertical</item>
-        <item name="android:paddingBottom">@dimen/row_padding_vertical</item>
+    <!-- Boxed list (7.8, the block of a settings screen; the library's ConsoleRows, Boxed): one solid box, a hairline between rows.
+         The padding keeps the rows inside the box's edge. -->
+    <style name="Widget.Console.Rows.Boxed" parent="">
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/rows_boxed</item>
+        <item name="android:padding">@dimen/rule_thickness</item>
+        <item name="android:divider">@drawable/rows_divider</item>
+        <item name="android:showDividers">middle</item>
+    </style>
+
+    <!-- A row of a boxed list holding a setting: its words, then its control, stacked. -->
+    <style name="Widget.Console.Rows.Row" parent="">
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">@dimen/rows_padding_horizontal</item>
+        <item name="android:paddingEnd">@dimen/rows_padding_horizontal</item>
+        <item name="android:paddingTop">@dimen/rows_padding_vertical</item>
+        <item name="android:paddingBottom">@dimen/rows_padding_vertical</item>
     </style>
 
     <!-- Fold-open box (7.10): a row with an arrow that opens in place. -->
@@ -222,29 +264,33 @@
         <item name="android:textAppearance">@style/TextAppearance.Console.Code</item>
     </style>
 
-    <!-- Notice strip (7.11): a problem with this screen, with one action. -->
+    <!-- Notice strip (7.11): a problem with this screen, with one action under the words. Solid; ConsoleUi.showNotice sets its kind. -->
     <style name="Widget.Console.Notice" parent="">
         <item name="android:background">@drawable/notice_background</item>
-        <item name="android:orientation">horizontal</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:minHeight">@dimen/piece_touch</item>
         <item name="android:gravity">center_vertical</item>
-        <item name="android:paddingStart">@dimen/notice_padding_start</item>
-        <item name="android:paddingEnd">@dimen/notice_padding</item>
-        <item name="android:paddingTop">@dimen/notice_padding</item>
-        <item name="android:paddingBottom">@dimen/notice_padding</item>
+        <item name="android:paddingStart">@dimen/console_space_16</item>
+        <!-- The notice's 8 and the words' own 8 (.ui-notice__text padding-right). -->
+        <item name="android:paddingEnd">@dimen/console_space_16</item>
+        <item name="android:paddingTop">@dimen/console_space_8</item>
+        <item name="android:paddingBottom">@dimen/console_space_8</item>
     </style>
 
-    <!-- Explain card (7.11): before the phone's own "Allow?" box, with "Not now" as an equal choice. -->
+    <!-- Explain card (7.11): before the phone's own "Allow?" box, with "Not now" as an equal choice. Solid and flat. -->
     <style name="Widget.Console.ExplainCard" parent="">
         <item name="android:background">@drawable/card_background</item>
-        <item name="android:elevation">@dimen/elevation_rest</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:padding">@dimen/space_4</item>
+        <item name="android:padding">@dimen/explain_card_padding</item>
     </style>
 
-    <!-- Brief message (7.11): bottom centre, 2.6 s. -->
+    <!-- Brief message (7.11): bottom centre, 2.6 s; its kind's mark before the words (ConsoleUi.brief). -->
     <style name="Widget.Console.Brief" parent="">
         <item name="android:background">@drawable/brief_background</item>
-        <item name="android:elevation">@dimen/elevation_lift</item>
+        <item name="android:elevation">@dimen/console_elevation_lift</item>
+        <item name="android:minHeight">@dimen/piece_touch</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:drawablePadding">@dimen/console_space_12</item>
         <item name="android:paddingStart">@dimen/brief_padding_horizontal</item>
         <item name="android:paddingEnd">@dimen/brief_padding_horizontal</item>
         <item name="android:paddingTop">@dimen/brief_padding_vertical</item>
@@ -256,11 +302,13 @@
     <style name="Widget.Console.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
         <item name="backgroundTint">?attr/consolePop</item>
         <item name="shapeAppearance">@style/ShapeAppearance.Console.Sheet</item>
-        <item name="android:elevation">@dimen/elevation_lift</item>
+        <item name="android:elevation">@dimen/console_elevation_lift</item>
     </style>
 
     <style name="ThemeOverlay.Console.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Widget.Console.BottomSheet</item>
+        <!-- The scrim is the library's console_scrim, laid on the dialog's container by ConsoleUi.confirm, not the window's black dim. -->
+        <item name="android:backgroundDimEnabled">false</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="enableEdgeToEdge">true</item>
     </style>

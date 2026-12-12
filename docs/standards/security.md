@@ -3,7 +3,7 @@
 ## Threat model
 
 The app serves an LLM over HTTP to other apps. The API token is the only access control, and the server is reachable
-beyond the device only when the person turns on "Allow other devices on the network" (default off; the server then binds all interfaces). Treat every request as untrusted.
+beyond the device only when the person turns on "Allow other devices" (default off; the server then binds all interfaces). Treat every request as untrusted.
 
 ## Tokens
 
@@ -18,7 +18,7 @@ beyond the device only when the person turns on "Allow other devices on the netw
 ## Network
 
 - New server code must not widen exposure. A change to the bind address or port updates `docs/standards/api.md` and the README.
-- The server binds `127.0.0.1` unless `NetworkSetting` ("Allow other devices on the network", default off) is on. The setting is read from the app's own prefs file, never from an intent: `InferenceService` is exported, so an extra would let any app widen the bind.
+- The server binds `127.0.0.1` unless `NetworkSetting` ("Allow other devices", default off) is on. The setting is read from the app's own prefs file, never from an intent: `InferenceService` is exported, so an extra would let any app widen the bind.
 - `usesCleartextTraffic="true"` exists for the local HTTP server; do not add other cleartext endpoints.
 - The app makes no outbound calls. Adding one needs the owner's agreement (`AGENTS.md` rule 6).
 

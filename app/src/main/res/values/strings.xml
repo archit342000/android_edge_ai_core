@@ -3,207 +3,29 @@
          errors say what happened and then what to do, statuses read like "Ready". -->
     <string name="app_name">Edge AI Core</string>
 
-    <!-- Navigation and sections -->
+    <!-- Navigation -->
     <string name="nav_server">Server</string>
     <string name="nav_backend">Backend</string>
     <string name="nav_tokens">Tokens</string>
-    <string name="section_model">Model</string>
-    <string name="section_server">Server</string>
-    <string name="section_logs">Logs</string>
-    <string name="section_engine">Engine</string>
-    <string name="section_encoders">Encoders</string>
-    <string name="section_api_token">API token</string>
-    <string name="section_backup">Backup</string>
-    <string name="section_authorized_apps">Authorised apps</string>
-    <string name="fold_diagnostics_title">Diagnostics</string>
-    <string name="fold_diagnostics_summary">Tests and logs</string>
-    <string name="state_expanded">Open</string>
-    <string name="state_collapsed">Shut</string>
 
-    <!-- Server page -->
-    <string name="model_none">No model selected</string>
-    <string name="select_model">Select model</string>
-    <string name="enable_server">Run server</string>
-    <string name="allow_network">Allow other devices on the network</string>
-    <string name="allow_network_note">Off: only apps on this phone can reach the server. On: other devices on the same network can reach port 8080 with the token. Turn on only on a network you trust. If the server is running, changing it restarts the server.</string>
-    <string name="network_restarting">Restarting the server to apply the network setting.</string>
-    <string name="status_bind_failed">The server could not start listening. Is port 8080 in use? Use the button below, or switch the server on again.</string>
-    <string name="status_network_rebound">Ready. The network setting is applied.</string>
-    <string name="test_inference">Test chat</string>
-    <string name="test_multiturn">Test two turns</string>
-    <string name="test_vision">Test vision</string>
-    <string name="test_audio">Test audio</string>
-    <string name="test_health">Check health</string>
-    <string name="test_load">Check load</string>
-    <string name="try_again">Try again</string>
-
-    <!-- Status words (typewriter labels) and busy buttons -->
+    <!-- Status words (typewriter labels) -->
     <string name="status_word_off">Off</string>
     <string name="status_word_starting">Starting</string>
     <string name="status_word_ready">Ready</string>
-    <string name="status_word_error">Couldn\'t start</string>
-    <string name="busy_running">Running…</string>
-    <string name="busy_recording">Recording…</string>
-    <string name="busy_copying">Copying…</string>
-    <string name="busy_backing_up">Backing up…</string>
-    <string name="busy_restoring">Restoring…</string>
+    <string name="status_word_error">Couldn’t start</string>
 
     <!-- Why a control is switched off -->
     <string name="reason_select_model_first">Select a model first.</string>
     <string name="reason_wait_for_copy">Wait for the model to finish copying.</string>
     <string name="reason_start_server_first">Start the server to run these.</string>
     <string name="reason_generate_token_first">Generate a token first.</string>
+    <string name="reason_wait_for_probe">Wait for the size to be tried.</string>
+    <string name="reason_wait_for_test">Wait for the test to finish.</string>
 
-    <!-- Status detail lines sent by the service -->
-    <string name="status_service_starting">Starting the service…</string>
-    <string name="status_crash_loop">The last start crashed, so the server stopped. Try another backend or model, then start again.</string>
-    <string name="status_restoring">Restoring the last model…</string>
-    <string name="status_loading_model">Loading %1$s…</string>
-    <string name="status_model_missing">The model file is missing. Select the model again.</string>
-    <string name="status_no_model">There is no model to load. Select a model, then start the server.</string>
-    <string name="status_initializing">Starting the engine…</string>
-    <string name="status_verifying">Checking that the model answers…</string>
-    <string name="status_gpu_fallback">The GPU is unavailable. Loading on the CPU…</string>
-    <string name="status_loaded">Running on %1$s</string>
-    <string name="status_loaded_gpu_unavailable_part">, GPU unavailable</string>
-    <string name="status_loaded_mtp_part">, MTP %1$s</string>
-    <string name="status_loaded_context_part">, context limit %1$d</string>
-    <string name="status_verification_failed">The model didn\'t answer its check. Try another backend or model.</string>
-    <string name="status_unsupported_model">The app can\'t run this file. Select a .litertlm model.</string>
-    <string name="status_unsupported_model_kept">The app can\'t run that file. The previous model is still running.</string>
-    <string name="status_load_failed">The model couldn\'t load. Try another backend or model, or a smaller context size (Probe context in Diagnostics shows what fits).</string>
-    <string name="status_probe_killed">The app was stopped while probing the context size. Start the server again, with a smaller context size if it happens again.</string>
-    <string name="status_ping_success">Model answered the check</string>
-    <string name="status_ping_failed">Model did not answer the check yet; trying again</string>
-
-    <!-- Backend page -->
-    <string name="backend_title">Backend</string>
-    <string name="backend_help">The chip that runs the model. Some models only work on one of them.</string>
-    <string name="backend_cpu">CPU</string>
-    <string name="backend_gpu">GPU</string>
-    <string name="backend_npu">NPU</string>
-    <string name="context_size_title">Context size (tokens)</string>
-    <string name="optional">Optional</string>
-    <string name="context_size_hint">4096</string>
-    <string name="context_size_help">Memory for the conversation, input and output together. Leave it empty for the model\'s default (a model with a dynamic context, such as Gemma 4, then runs at 131072 tokens); smaller uses less memory. A model with a fixed context clamps a larger value to its maximum when the server starts; a model with a dynamic context keeps it.</string>
-    <string name="context_size_invalid">Enter a whole number above 0, or leave it empty.</string>
-    <string name="context_size_check_backend">Check the context size on the Backend page.</string>
-    <string name="speculative_title">Speculative decoding</string>
-    <string name="speculative_help">Faster replies for models that include a drafter, such as Gemma 4. Adaptive uses it only while it is faster.</string>
-    <string name="speculative_off">Off</string>
-    <string name="speculative_on">On</string>
-    <string name="speculative_adaptive">Adaptive</string>
-    <string name="encoder_vision_title">Vision encoder</string>
-    <string name="encoder_audio_title">Audio encoder</string>
-    <string name="encoder_help">Where the image and sound parts of a model run. Auto follows the backend above; models without them ignore this.</string>
-    <string name="encoder_auto">Auto</string>
-    <string name="settings_saving">Saving</string>
-    <string name="settings_saved">Saved</string>
-    <string name="settings_note">Applies the next time the server starts.</string>
-
-    <!-- Tokens page -->
-    <string name="no_token_generated">No token yet. Generate one to let apps connect.</string>
-    <string name="generate_token">Generate token</string>
-    <string name="copy_token">Copy token</string>
-    <string name="delete_token">Delete token</string>
-    <string name="token_copied">Token copied</string>
-    <string name="token_deleted">Token deleted</string>
-    <string name="token_generated">New token generated</string>
-    <string name="backup_tokens">Back up tokens</string>
-    <string name="restore_tokens">Restore tokens</string>
-    <string name="backup_secret">The backup file holds your token. Keep it secret.</string>
-    <string name="tokens_backed_up">Tokens backed up</string>
-    <string name="tokens_restored">Tokens restored</string>
-    <string name="backup_error">Couldn\'t back up the tokens. Try saving them somewhere else.</string>
-    <string name="restore_error">Couldn\'t restore the tokens. Pick a backup file made by this app.</string>
-    <string name="no_authorized_apps">No apps authorised yet. Apps that connect with a token show up here.</string>
-    <string name="app_has_token">Connects with an API token</string>
-    <string name="revoke_access">Revoke access</string>
-
-    <!-- Sheets, cards and brief messages -->
+    <!-- Buttons of the confirming sheet and the explain cards -->
     <string name="cancel">Cancel</string>
     <string name="not_now">Not now</string>
-    <string name="delete_token_title">Delete this token?</string>
-    <string name="delete_token_body">Apps that use it lose access. This cannot be undone.</string>
-    <string name="revoke_title">Revoke access for %1$s?</string>
-    <string name="revoke_body">Its open conversations close and it can no longer connect. This cannot be undone.</string>
-    <string name="explain_notifications_title">Show a notification while the server runs?</string>
-    <string name="explain_notifications_body">Android shows a notification so the server can keep running after you leave the app.</string>
-    <string name="explain_notifications_allow">Allow notifications</string>
-    <string name="explain_battery_title">Let the server run in the background?</string>
-    <string name="explain_battery_body">Android may stop the server to save battery. Allowing this keeps it running while other apps use it.</string>
-    <string name="explain_battery_allow">Allow background use</string>
-    <string name="explain_microphone_title">Use the microphone for the audio test?</string>
-    <string name="explain_microphone_body">The test records 5 s of sound and sends it to the server on this phone. Nothing leaves the device.</string>
-    <string name="explain_microphone_allow">Allow microphone</string>
-    <string name="microphone_off">The microphone is off for this app. Turn it on in system settings to run the audio test.</string>
-    <string name="service_unreachable">Couldn\'t reach the server service. Try again.</string>
 
     <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
     <string name="log_status">Status: %1$s</string>
-    <string name="log_mic_denied">Microphone permission denied.</string>
-    <string name="log_mic_missing">The microphone permission is missing.</string>
-    <string name="log_token_restored">Restored the saved API token.</string>
-    <string name="log_model_restored">Model: %1$s</string>
-    <string name="log_health">Health check: %1$s</string>
-    <string name="log_health_failed">Health check failed: %1$s</string>
-    <string name="log_load">Requests running: %1$d</string>
-    <string name="log_load_failed">Load check failed: %1$s</string>
-    <string name="log_starting">Starting the server…</string>
-    <string name="log_stopping">Stopping the server…</string>
-    <string name="log_backed_up">Tokens backed up to %1$s</string>
-    <string name="log_backup_failed">Backup failed: %1$s</string>
-    <string name="log_restored">Tokens restored from %1$s</string>
-    <string name="log_restore_failed">Restore failed: %1$s</string>
-    <string name="log_revoked">Revoked access for %1$s.</string>
-    <string name="log_recording">Recording for 5 s…</string>
-    <string name="log_recording_done">Recording finished.</string>
-    <string name="log_recording_failed">Recording failed: %1$s</string>
-    <string name="log_copying_model">Copying the model…</string>
-    <string name="log_model_copied">Model copied to %1$s</string>
-    <string name="log_copy_failed">Couldn\'t copy the model: %1$s</string>
-    <string name="log_image_unreadable">Couldn\'t read that image. Pick another one.</string>
-    <string name="log_test_started">%1$s: started</string>
-    <string name="log_test_finished">%1$s: finished</string>
-    <string name="log_test_failed">%1$s: failed. %2$s</string>
-    <string name="log_user">You: %1$s</string>
-    <string name="log_assistant">"Model: "</string>
-    <string name="log_error_unreadable">No error details</string>
-
-    <!-- What the diagnostics tests send to the model -->
-    <string name="test_prompt_hello">Hello!</string>
-    <string name="test_prompt_first">Hello! Who are you?</string>
-    <string name="test_prompt_second">What was my first message to you? Quote it.</string>
-    <string name="test_prompt_image">What is in this image?</string>
-    <string name="test_prompt_audio">What is in this audio?</string>
-
-    <!-- Foreground notification (its look is out of scope; only its words follow Part 9) -->
-    <string name="notification_channel_id" translatable="false">inference_channel</string>
-    <string name="notification_channel_name">Server</string>
-    <string name="notification_title">Edge AI Core is serving</string>
-    <string name="notification_content">Apps on this phone can use the model.</string>
-
-    <!-- Context of the running model (Server and Backend tabs) -->
-    <string name="context_server_model">Running %1$s. Model maximum in tokens: %2$d</string>
-    <string name="context_server_model_dynamic">Running %1$s. Model maximum in tokens: %2$d; its context can go above it</string>
-    <string name="context_server_model_undeclared">Running %1$s: the model declares no maximum</string>
-    <string name="context_server_lines">%1$s\n%2$s</string>
-    <string name="context_server_size">Context in tokens: %1$d</string>
-    <string name="context_server_size_default">Context: model default</string>
-    <string name="context_note_clamped">The running model (%1$s) allows a context of up to %2$d.</string>
-    <string name="context_note_dynamic">The running model (%1$s) declares a maximum of %2$d; its context can go above it.</string>
-
-    <!-- Context probe (Diagnostics) -->
-    <string name="probe_hint">Probe size (tokens)</string>
-    <string name="probe_button">Probe context</string>
-    <string name="probe_size_invalid">Enter a whole number above 0.</string>
-    <string name="probe_start_failed">The probe could not be started.</string>
-    <string name="log_probe_loaded">Probe at %1$d: loaded in %2$.1f s on %3$s. Memory %4$d MB (the model added %5$d MB). The model is back as it was.</string>
-    <string name="log_probe_clamped">Probe at %1$d: the model\'s maximum is %2$d, which it used. Loaded in %3$.1f s on %4$s. Memory %5$d MB (the model added %6$d MB). The model is back as it was.</string>
-    <string name="log_probe_failed">Probe at %1$d: did not load. The model is back as it was.</string>
-    <string name="log_probe_timeout">Probe at %1$d: did not finish loading in time. The model is back as it was.</string>
-    <string name="log_probe_not_restored">Probe at %1$d: did not load, and the model could not be put back. Start the server again.</string>
-    <string name="log_probe_busy">Probe refused: a request or a model load is running.</string>
-    <string name="log_probe_no_model">Probe refused: no model is running.</string>
-    <string name="log_probe_killed">Probe at %1$d: the app was stopped while loading. The size may be too large for this phone.</string>
 </resources>

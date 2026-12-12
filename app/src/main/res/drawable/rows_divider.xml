@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The hairline between two rows of a boxed list (.ui-rows, boxed kind: border-top 1px edge from the second row on) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <size android:height="@dimen/rule_thickness" />
+    <solid android:color="@color/console_edge" />
+</shape>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The switch track's edge (rule book 2.1): the control edge when off, blue when on, none when switched off for good. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:color="@android:color/transparent" />
+    <item android:state_checked="true" android:color="@color/console_accent" />
+    <item android:color="@color/console_edge_control" />
+</selector>

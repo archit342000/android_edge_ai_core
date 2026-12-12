@@ -159,24 +159,8 @@ class TokenManager private constructor(private val context: Context) {
         }
     }
 
-    fun revokeTokenByPackage(packageName: String): Boolean = synchronized(dataLock) {
-        val token = tokenMap.remove(packageName)
-        if (token != null) {
-            validTokens.remove(token)
-            persistTokens()
-            Log.i(TAG, "Revoked token for $packageName")
-            true
-        } else {
-            false
-        }
-    }
-    
     fun getAllTokens(): Set<String> = synchronized(dataLock) {
         tokenMap.values.toSet()
-    }
-    
-    fun getTokenMappings(): Map<String, String> = synchronized(dataLock) {
-        tokenMap.toMap()
     }
     
     fun addTokens(tokens: Set<String>) = synchronized(dataLock) {

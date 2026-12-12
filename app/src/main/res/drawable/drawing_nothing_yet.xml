@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small dotted drawing for "nothing here yet" (rule book 2.7), made from the design repository's drawing data, not by hand:
+     the rings of ConsoleIcons.DeadEndEmpty (android/compose) with ConsoleRules' stroke 1.7, dash 0.1 and gap 3.4 on the
+     24 grid, spaced as the library's React DottedDrawing spaces them since design PR 33: each ring a whole number of evenly
+     spaced dots, round(length / 3.5), the first half a step in; the centre one dot of the same size. Each dot is one
+     filled circle; DottedDrawingTest checks them.
+     The Tokens tab's "No token yet" shows it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="@dimen/drawing_size"
+    android:height="@dimen/drawing_size"
+    android:tint="@color/console_accent_text"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="@android:color/white" android:pathData="M19.977,13.756a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M18.633,17a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M16.15,19.483a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M12.906,20.827a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M9.394,20.827a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M6.15,19.483a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M3.667,17a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M2.323,13.756a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M2.323,10.244a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M3.667,7a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M6.15,4.517a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M9.394,3.173a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M12.906,3.173a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M16.15,4.517a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M18.633,7a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M19.977,10.244a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M15.4,13.76a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M12.91,16.25a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M9.39,16.25a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M6.9,13.76a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M6.9,10.24a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M9.39,7.75a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M12.91,7.75a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M15.4,10.24a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+    <path android:fillColor="@android:color/white" android:pathData="M11.15,12a0.85,0.85 0,1 1,1.7,0a0.85,0.85 0,1 1,-1.7,0z" />
+</vector>

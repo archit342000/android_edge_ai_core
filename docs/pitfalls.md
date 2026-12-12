@@ -4,7 +4,7 @@ Known traps in the current code. Each is recorded, not yet fixed. Fix one only a
 
 ## Server and API
 
-1. *(Removed.)* The server now binds `127.0.0.1` unless "Allow other devices on the network" is on (`OpenAIServer.start(allowNetwork)`, `NetworkSetting`); with it on, only the token protects the port. The number is kept because docs and tickets cite later entries.
+1. *(Removed.)* The server now binds `127.0.0.1` unless "Allow other devices" is on (`OpenAIServer.start(allowNetwork)`, `NetworkSetting`); with it on, only the token protects the port. The number is kept because docs and tickets cite later entries.
 2. *(Removed.)* Error bodies and SSE error events carry only fixed messages: request checks (`ChatRequestValidator`, `OpenAIToolMapper`) throw fixed, documented texts, and for anything else `OpenAIServer.clientError` gives the catalogue entry (`ErrorDetail`) of a known exception or a fixed fallback (`Bad request`, `Inference failed`); the detail goes to the log. The number is kept because docs and tickets cite later entries.
 3. **"Model not loaded" on chat becomes 400.** `generateConversationResponseAsync` throws `ModelNotLoadedException` (an `IllegalStateException`) when no engine is loaded.
    For a non-streaming request the outer `catch` turns it into `400 Bad Request`, not `503`.
@@ -23,7 +23,7 @@ Known traps in the current code. Each is recorded, not yet fixed. Fix one only a
 
 11. **Stale AIDL flag.** `buildFeatures { aidl = true }` remains in `app/build.gradle.kts` although `app/src/main/aidl/` was removed in 2.0.0.
 12. **Missing ProGuard file.** `buildTypes.release` references `proguard-rules.pro`, which does not exist. Minify is off, so this matters only if someone enables it.
-13. **No signing config.** `./gradlew assembleRelease` gives an unsigned APK under `app/build/`. Release APKs are signed in Android Studio (`docs/release.md`).
+13. *(Removed.)* `./gradlew assembleRelease` signs with the release key when the `edgeaicore.release.*` Gradle properties are set (`scripts/setup-release-signing.sh`, `docs/release.md`), and builds unsigned without them. The number is kept because docs and tickets cite later entries.
 14. *(Removed.)* The JVM 1.8 target and `-Xskip-metadata-version-check` went away with the LiteRT-LM 0.19.1 upgrade. The number is kept because docs and tickets cite later entries.
 15. *(Removed.)* The themes no longer set `windowLightNavigationBar`; the bar icon colours are set in code for every API level. The number is kept because docs and tickets cite later entries.
 
@@ -42,11 +42,11 @@ Known traps in the current code. Each is recorded, not yet fixed. Fix one only a
     NPU-only encoders are treated as absent. Phone GPU vision is untested.
 21. **An unsupported or corrupt model must not reach the engine.** `AiEngineManager.loadModel` first reads the file with `ModelInspector` (LiteRT-LM `ModelInfo`) and rejects what it cannot read,
     what is not an LLM, or what has no text input with `UnsupportedModelException`; the service then shows "The app can't run this file" (an error), clears the crash flag, and keeps the running model with its saved settings
-    (status ready, "... The previous model is still running"); with no model loaded it drops the saved path and stays up without one (health 503). The running model is closed only after the new file passed inspection. A random-bytes file and a truncated real model were both rejected this way on `0.19.1` (the process survived). Native aborts inside `Engine.initialize()`
+    (status ready, "... The previous model is still running"); with no model loaded it drops the saved path and the service stops (nothing listens on 8080). The running model is closed only after the new file passed inspection. A random-bytes file and a truncated real model were both rejected this way on `0.19.1` (the process survived). Native aborts inside `Engine.initialize()`
     for a file whose metadata reads fine are still possible (Gemma 4 aborted with `0.9.0-alpha02`: `Unknown model type: tf_lite_end_of_vision`; it loads with `0.19.1`). The crash-loop guard
     stays for those: it refuses the sticky restart until a new model path is sent.
 22. **GPU "loads" before it fails.** With `BACKEND=GPU` and no OpenCL, `Engine.initialize()` can fail (the loader then retries on CPU at once) or succeed and fail on the first request (`Can not find OpenCL library`). The service treats both as a GPU failure:
-    the readiness ping gets 2 attempts on GPU, then the engine is closed and reloaded on CPU, the log says `Model loaded successfully (CPU, GPU unavailable)` and the status line `Running on CPU, GPU unavailable`; `/v1/health` reports the backend in use.
+    the readiness ping gets 2 attempts on GPU, then the engine is closed and reloaded on CPU, the log says `Model loaded successfully (CPU, GPU unavailable)` and the service's status detail `Running on CPU, GPU unavailable` (the Server tab shows only "Running on CPU"); `/v1/health` reports the backend in use.
     Measured on the emulator with LiteRT-LM 0.19.1 (2026-11-09, two runs): the whole fallback took 12 to 27 s and almost all of it is the failing GPU `Engine.initialize()` (10 to 24 s); closing the failed engine took 0 ms, the model inspection 16 to 27 ms and the CPU load under 1 s, so there is no app-side wait to remove (the 115 s once seen on an older build did not reproduce).
     `crashed_during_init` now stays set until the readiness check (and a CPU fallback) has finished, so a native abort during the first request is caught by the crash-loop guard like an abort during the load (checked with `kill -6` in the ping window: the sticky restart was refused, a manual start reset the flag). A non-crash kill in that window (a few seconds) also refuses the next sticky restart; start the service again.
     The saved backend stays GPU, so a restart tries GPU again. A GPU failure after the ping (mid-session) is not handled: it reaches the chat handler as a 500, with no automatic fallback.

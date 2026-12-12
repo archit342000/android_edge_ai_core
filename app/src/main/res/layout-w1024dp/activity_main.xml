@@ -28,7 +28,7 @@
 
         <FrameLayout
             android:id="@+id/nav_frame"
-            android:layout_width="@dimen/side_panel"
+            android:layout_width="@dimen/console_side_panel"
             android:layout_height="match_parent">
 
             <com.aanand.edgeaicore.SphereFrostView
@@ -42,6 +42,7 @@
                 tools:ignore="InconsistentLayout"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                app:headerLayout="@layout/panel_head"
                 app:menu="@menu/bottom_nav_menu" />
         </FrameLayout>
 
@@ -94,12 +95,14 @@
                         tools:ignore="InconsistentLayout"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/status_line_gap"
+                        android:layout_marginStart="@dimen/status_light_word_gap"
                         android:textAppearance="@style/TextAppearance.Console.Label"
                         android:textColor="@color/console_fg" />
                 </LinearLayout>
 
                 <View
+                    android:id="@+id/header_tick_rule"
+                    tools:ignore="InconsistentLayout"
                     android:layout_width="match_parent"
                     android:layout_height="@dimen/tick_rule_height"
                     android:background="@drawable/tick_rule" />

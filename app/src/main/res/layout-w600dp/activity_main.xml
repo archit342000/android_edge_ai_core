@@ -40,8 +40,9 @@
             <com.google.android.material.navigationrail.NavigationRailView
                 android:id="@+id/nav_rail"
                 tools:ignore="InconsistentLayout"
-                android:layout_width="@dimen/rail"
+                android:layout_width="@dimen/console_rail"
                 android:layout_height="match_parent"
+                app:headerLayout="@layout/rail_head"
                 app:menu="@menu/bottom_nav_menu" />
         </FrameLayout>
 

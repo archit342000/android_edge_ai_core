@@ -3,9 +3,23 @@ plugins {
 
 }
 
+// Release signing (docs/release.md): scripts/setup-release-signing.sh writes these properties to
+// ~/.gradle/gradle.properties once per machine. Without them (or with any blank) the release APK is built unsigned.
+val releaseSigningProps: Map<String, String?> =
+    listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .associateWith { providers.gradleProperty("edgeaicore.release.$it").orNull?.takeIf(String::isNotBlank) }
+val releaseSigning: Map<String, String>? =
+    releaseSigningProps.takeIf { props -> props.values.all { it != null } }?.mapValues { it.value.orEmpty() }
+if (releaseSigning == null && releaseSigningProps.values.any { it != null }) {
+    // Names only, never values: a partial set (for example a misspelt name) would otherwise be silently unsigned.
+    val missing = releaseSigningProps.filterValues { it == null }.keys.joinToString { "edgeaicore.release.$it" }
+    logger.warn("Release signing is off: $missing missing or blank, so the release APK is unsigned (docs/release.md).")
+}
+
 android {
     namespace = "com.aanand.edgeaicore"
-    compileSdk = 34
+    // 36 because the Console at Rest views library requires it (checkDebugAarMetadata); targetSdk stays 34.
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.aanand.edgeaicore"
@@ -17,8 +31,20 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        releaseSigning?.let { props ->
+            create("release") {
+                storeFile = file(props.getValue("storeFile"))
+                storePassword = props.getValue("storePassword")
+                keyAlias = props.getValue("keyAlias")
+                keyPassword = props.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -61,9 +87,17 @@ kotlin {
     }
 }
 
-// ConsoleTokensTest reads the resource files from disk, so a resource change must re-run the unit tests.
+// ConsoleTokensTest reads the app's and the views library's resource files from disk, and DottedDrawingTest the compose
+// library's drawing data, so a change to any of them must re-run the unit tests. The directories come from the included
+// design build (settings.gradle.kts).
+val consoleViewsRes = gradle.includedBuild("android").projectDir.resolve("views/src/main/res")
+val consoleComposeSrc = gradle.includedBuild("android").projectDir.resolve("compose/src/main/kotlin")
 tasks.withType<Test>().configureEach {
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(consoleViewsRes).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(consoleComposeSrc).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("consoleViewsRes", consoleViewsRes.path)
+    systemProperty("consoleComposeSrc", consoleComposeSrc.path)
 }
 
 configurations.all {
@@ -76,6 +110,11 @@ configurations.all {
 }
 
 dependencies {
+
+    // Console at Rest, built from the design checkout (settings.gradle.kts, docs/standards/dependencies.md).
+    implementation("dev.architanand.console:views:1.7.3")
+    implementation("dev.architanand.console:sphere:1.7.3")
+    implementation("dev.architanand.console:tokens:1.7.3")
 
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")

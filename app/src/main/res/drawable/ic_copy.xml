@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ConsoleIcons.Copy (android/compose): two overlapping sheets, 2 px round line on the 24 grid. Tinted where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="@dimen/button_icon_size"
+    android:height="@dimen/button_icon_size"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M11,9L18,9a2,2 0,0 1,2 2L20,18a2,2 0,0 1,-2 2L11,20a2,2 0,0 1,-2 -2L9,11a2,2 0,0 1,2 -2zM5,15L5,6a2,2 0,0 1,2 -2L16,4"
+        android:strokeWidth="2"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

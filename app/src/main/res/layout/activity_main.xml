@@ -30,8 +30,19 @@
                 android:id="@+id/toolbar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/page_panel"
+                android:background="@null"
                 app:title="@string/nav_server" />
+
+            <!-- One rule under the top bar on the reading pages (the drawings), no band behind it; hidden on Server. -->
+            <View
+                android:id="@+id/toolbar_rule"
+                tools:ignore="InconsistentLayout"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/rule_thickness"
+                android:layout_gravity="bottom"
+                android:background="@color/console_edge"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
         </FrameLayout>
 
         <FrameLayout

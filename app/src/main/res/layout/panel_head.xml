@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The navigation panel's head: the app's mark and its name (rule book 2.8 rule 9, 5.3). The mark is decoration beside the name. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/brand_head_padding"
+    android:paddingEnd="@dimen/brand_head_padding"
+    android:paddingBottom="@dimen/brand_head_margin_bottom">
+
+    <ImageView
+        android:layout_width="@dimen/brand_mark_size"
+        android:layout_height="@dimen/brand_head_height"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_mark" />
+
+    <TextView
+        android:id="@+id/tv_brand_name"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/brand_head_height"
+        android:layout_marginStart="@dimen/brand_head_gap"
+        android:gravity="center_vertical"
+        android:text="@string/app_name"
+        android:textAppearance="@style/TextAppearance.Console.Heading"
+        android:textColor="@color/console_fg" />
+</LinearLayout>

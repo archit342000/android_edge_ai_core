@@ -20,6 +20,13 @@ class ContextReadingTest {
     }
 
     @Test
+    fun whatTheModelRunsWithIsCarriedIntoTheReadingAndDefaultsToNone() {
+        val runs = RunsWith("GPU", "adaptive", "GPU", "CPU")
+        assertEquals(runs, requireNotNull(ContextReading.from(model(4096, false, 2048), 2048, runs)).runs)
+        assertNull(requireNotNull(ContextReading.from(model(4096, false, 2048), 2048)).runs)
+    }
+
+    @Test
     fun aClampedRequestIsReadWithTheClampedEffectiveContext() {
         val reading = requireNotNull(ContextReading.from(model(4096, false, 4096), 10_000))
         assertEquals(ContextReading("gemma", 4096, false, 10_000, 4096), reading)

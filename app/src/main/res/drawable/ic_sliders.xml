@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The design icon set's sliders (icon-paths.ts): the Backend row of a failure, as edge.mjs draws it. Outline icon: 2 line on a 24 grid, rounded ends and joins (rule book 2.6). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="@dimen/row_icon_size"
+    android:height="@dimen/row_icon_size"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M4,6h8M18,6h2M4,12h2M12,12h8M4,18h10M20,18h0"
+        android:strokeWidth="2"
+        android:strokeColor="@color/console_fg"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M15,6m-2.2,0a2.2,2.2 0,1 1,4.4 0a2.2,2.2 0,1 1,-4.4 0"
+        android:strokeWidth="2"
+        android:strokeColor="@color/console_fg"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M9,12m-2.2,0a2.2,2.2 0,1 1,4.4 0a2.2,2.2 0,1 1,-4.4 0"
+        android:strokeWidth="2"
+        android:strokeColor="@color/console_fg"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M17,18m-2.2,0a2.2,2.2 0,1 1,4.4 0a2.2,2.2 0,1 1,-4.4 0"
+        android:strokeWidth="2"
+        android:strokeColor="@color/console_fg"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

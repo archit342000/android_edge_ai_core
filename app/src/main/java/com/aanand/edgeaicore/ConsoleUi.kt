@@ -19,14 +19,18 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.widget.TextViewCompat
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
+import dev.architanand.console.views.R as ConsoleR
+import kotlin.math.ceil
 
 /**
- * The Console at Rest pieces `MainActivity` shows from code: the brief message, the confirming sheet, the explain card, the
- * busy spinner on buttons and the working movements (pulsing status light, working dots). With the system's animations
- * off, looping movements draw their first frame and stay still. Main thread only.
+ * The Console at Rest pieces `MainActivity` and its tabs show from code: the brief message, the confirming sheet, the
+ * explain card, the notice strip, the busy spinner on buttons and the working movements (pulsing status light, working
+ * dots). With the system's animations off, looping movements draw their first frame and stay still. Main thread only.
  */
 class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) {
     private val res = context.resources
@@ -77,8 +81,11 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
         }
     }
 
-    /** Shows [text] at the bottom centre for 2.6 s (rule book 7.11), replacing any brief message already showing. */
-    fun brief(text: CharSequence) {
+    /**
+     * Shows [text] at the bottom centre for 2.6 s (rule book 7.11), with its [kind]'s mark before it and no cross, replacing any
+     * brief message already showing.
+     */
+    fun brief(text: CharSequence, kind: BriefKind = BriefKind.INFO) {
         brief?.let {
             it.removeCallbacks(hideBrief)
             briefHost.removeView(it)
@@ -86,6 +93,12 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
         val view = TextView(context, null, 0, R.style.Widget_Console_Brief).apply {
             this.text = text
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            val icon = ContextCompat.getDrawable(context, kind.icon)?.mutate()?.apply {
+                val size = res.getDimensionPixelSize(R.dimen.brief_icon_size)
+                setBounds(0, 0, size, size)
+            }
+            setCompoundDrawablesRelative(icon, null, null, null)
+            TextViewCompat.setCompoundDrawableTintList(this, ContextCompat.getColorStateList(context, kind.iconColour))
         }
         val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
@@ -100,8 +113,9 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
     }
 
     /**
-     * A sheet rising from the bottom that confirms something that cannot be undone (rule book 7.11): [title] is the question,
-     * then Cancel and the red [action]. Back or Cancel closes it without acting.
+     * A sheet rising from the bottom that confirms something that cannot be undone (rule book 7.11, Part 6): its handle, [title]
+     * as the question, [body] saying what is lost, the red [action] and a plain Cancel under it, over the library's scrim.
+     * Back or Cancel closes it without acting.
      */
     fun confirm(title: CharSequence, body: CharSequence, action: CharSequence, onConfirm: () -> Unit) {
         val dialog = BottomSheetDialog(context)
@@ -117,6 +131,9 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
             }
         }
         dialog.setContentView(sheet)
+        // The window's own dim is off (ThemeOverlay.Console.BottomSheetDialog): the full-window container takes the scrim colour.
+        dialog.findViewById<View>(com.google.android.material.R.id.container)
+            ?.setBackgroundColor(ContextCompat.getColor(dialog.context, ConsoleR.color.console_scrim))
         dialog.setOnDismissListener { if (this.sheet === dialog) this.sheet = null }
         this.sheet?.dismiss()
         this.sheet = dialog
@@ -129,7 +146,10 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
         sheet = null
     }
 
-    /** Fills an explain card ([card] is an included `view_explain_card`) and wires its two equal buttons. */
+    /**
+     * Fills an explain card ([card] is an included `view_explain_card`) and wires its two equal buttons, side by side, or one above
+     * the other, the allow button first, when a label would not fit its half (checked now and whenever the row's width changes).
+     */
     fun bindExplainCard(
         card: View, title: CharSequence, body: CharSequence, allow: CharSequence, buttonsEnabled: Boolean,
         onAllow: () -> Unit, onNotNow: () -> Unit,
@@ -147,7 +167,81 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
             isEnabled = buttonsEnabled
             setOnClickListener { onNotNow() }
         }
+        val row = card.findViewById<LinearLayout>(R.id.row_explain_buttons)
+        if (row.getTag(R.id.row_explain_buttons) == null) {
+            row.setTag(R.id.row_explain_buttons, true)
+            row.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                if (right - left != oldRight - oldLeft) row.post { stackExplainButtonsIfCramped(row) }
+            }
+        }
+        row.post { stackExplainButtonsIfCramped(row) }
         if (arriving) arrive(card)
+    }
+
+    /**
+     * The explain card's two buttons stack, the allow button first and each full width, when either whole label is wider than its
+     * half of the row (a button's words never wrap and are never cut, rule book 7.1). The gap is always the side-by-side one, so
+     * the same width gives the same answer whichever way the row stands. Nothing is decided before the row has a width.
+     */
+    private fun stackExplainButtonsIfCramped(row: LinearLayout) {
+        if (row.width == 0) return
+        val notNow = row.findViewById<MaterialButton>(R.id.btn_explain_not_now)
+        val allow = row.findViewById<MaterialButton>(R.id.btn_explain_allow)
+        val gap = res.getDimensionPixelSize(ConsoleR.dimen.console_space_8)
+        val buttons = listOf(notNow, allow)
+        // Side by side, the layout gives each button a whole number of pixels, the smaller half when the width is odd.
+        val half = (row.width - row.paddingLeft - row.paddingRight - gap) / 2
+        val cramped = SegmentFit.mustStack(
+            trackInner = (2 * half + gap).toFloat(),
+            margins = gap.toFloat(),
+            segmentPadding = buttons.maxOf { it.paddingLeft + it.paddingRight }.toFloat(),
+            longestWords = buttons.map { ceil(it.paint.measureText(it.text.toString())) },
+        )
+        val orientation = if (cramped) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        if (row.orientation == orientation) return
+        row.orientation = orientation
+        val focused = buttons.firstOrNull { it.isFocused }
+        row.removeAllViews()
+        for (button in if (cramped) listOf(allow, notNow) else listOf(notNow, allow)) {
+            val width = if (cramped) ViewGroup.LayoutParams.MATCH_PARENT else 0
+            row.addView(button, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                weight = if (cramped) 0f else 1f
+                if (button === notNow) {
+                    if (cramped) topMargin = gap else marginEnd = gap
+                }
+            })
+        }
+        focused?.requestFocus()
+    }
+
+    /**
+     * Shows the notice strip [notice] (an included `view_notice`, rule book 7.11) with its [words] and [kind]. With an [action] it has
+     * that one button under the words, pressable when [actionEnabled]; without one, no button. A notice that was hidden arrives.
+     * This is the one way to show a notice.
+     */
+    fun showNotice(
+        notice: View, words: CharSequence, kind: NoticeKind, action: CharSequence? = null, actionEnabled: Boolean = true,
+        onAction: (() -> Unit)? = null,
+    ) {
+        val arriving = notice.visibility != View.VISIBLE
+        notice.visibility = View.VISIBLE
+        notice.setBackgroundResource(kind.background)
+        notice.findViewById<TextView>(R.id.tv_notice_text).apply {
+            text = words
+            TextViewCompat.setCompoundDrawableTintList(this, ContextCompat.getColorStateList(context, kind.light))
+        }
+        notice.findViewById<MaterialButton>(R.id.btn_notice_action).apply {
+            visibility = if (action == null) View.GONE else View.VISIBLE
+            text = action
+            isEnabled = actionEnabled
+            setOnClickListener { onAction?.invoke() }
+        }
+        if (arriving) arrive(notice)
+    }
+
+    /** Hides the notice strip [notice]. */
+    fun hideNotice(notice: View) {
+        notice.visibility = View.GONE
     }
 
     /** msgIn: a card or notice arriving rises and fades in; nothing moves when animations are off. */
@@ -156,9 +250,15 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
         AnimatorInflater.loadAnimator(context, R.animator.msg_in).apply { setTarget(view) }.start()
     }
 
-    /** Shows or clears the busy state of [button]: a small spinner before [busyLabel], or its own [label]. */
+    /**
+     * Shows or clears the busy state of [button]: a small spinner before [busyLabel], or its own [label]. A busy button keeps its
+     * resting look (rule book 7.1) rather than the switched-off one: it is enabled but cannot be pressed. Call it after setting
+     * the button's `isEnabled` for this render; not busy, it only gives the button back its presses and leaves `isEnabled` alone.
+     */
     fun setBusy(button: MaterialButton, busy: Boolean, label: CharSequence, busyLabel: CharSequence) {
         if (busy) {
+            button.isEnabled = true
+            button.isClickable = false
             if (button.icon !is SpinnerDrawable) {
                 val spinner = SpinnerDrawable(button.currentTextColor)
                 button.icon = spinner
@@ -170,6 +270,7 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
             }
             button.text = busyLabel
         } else {
+            button.isClickable = true
             stopLoop(button)
             button.icon = null
             button.text = label

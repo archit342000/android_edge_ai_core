@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Opaque fills for controls (rule book 3.3 rule 2, 7.1): the library's translucent well and soft blue laid over the page colour,
+     so no dot of the sphere shows through an off button, a switch track, a tinted button, a text box or a pick. ConsoleTokensTest
+     checks each against the library's colours. -->
+<resources>
+    <color name="solid_well">#FFE7E5E2</color>
+    <color name="solid_accent_soft">#FFD8E2EA</color>
+</resources>

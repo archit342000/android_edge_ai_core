@@ -40,7 +40,7 @@ boot about 30 s, build and install a few seconds, model copy about 70 s for 3.6 
 | Install | `install` | `adb install -r`, grants runtime permissions and whitelists the app from battery optimisation, so the Server page shows no explain card |
 | Model | `model [FILE]` | `adb push` to `/data/local/tmp`, then `run-as` copies it into the app's `files/` (debug builds only), and seeds `litertlm_prefs` `model_path` so the UI flow needs no file picker |
 | Start | `start [CPU\|GPU\|NPU]` | `am start-foreground-service` with `MODEL_PATH` and `BACKEND` extras (and `SPECULATIVE_DECODING` from `SPEC`, if set); waits for `Model loaded successfully (<backend in use>)` in logcat; `Ping failed` lines are retries, not errors |
-| Token | `token` | Taps Generate token in the Tokens tab, reads the token with `run-as` into `~/.cache/edgeaicore-device/token` (mode 600). Never print it. |
+| Token | `token` | Taps Generate token in the Tokens tab (`btn_generate_first` with no token); with one it taps Replace token (`btn_replace_token`) and confirms the sheet that asks first (`btn_sheet_confirm`), reads the token with `run-as` (a release build has no `run-as`: it presses the eye, `btn_show_token`, and reads the token from the screen) into `~/.cache/edgeaicore-device/token` (mode 600). Never print it. The screen shows only the token's last four characters until the eye is pressed, so a step that reads the token from the screen presses the eye first; `ui` and UI dumps then hold the whole token, so never keep or print them while it shows. |
 | Forward | `forward` | `adb forward tcp:18080 tcp:8080`; the API is then `http://127.0.0.1:18080` |
 | Stop | `stop-service` | Sends `ACTION_STOP` |
 
@@ -48,9 +48,9 @@ boot about 30 s, build and install a few seconds, model copy about 70 s for 3.6 
 
 - **REST:** `api METHOD PATH [JSON]` sends the saved token and prints the body plus `[HTTP nnn]`. Check failure paths too (no token gives 401).
 - **UI:** `ui` lists on-screen text, ids and bounds; `tap ID` taps by resource id (`nav_server`, `nav_backend`, `nav_tokens`, `switch_enable_server`, `btn_test_inference`, ...).
-  For a full UI flow: `model`, then `tap nav_backend`, `tap rb_cpu`, `tap nav_server`, `tap switch_enable_server`, and poll `ui` until `tv_status_word` shows `READY` (the label is in capitals, and `ui` reads it that way; at 1024 dp and wider the status is in `tv_header_status_word` instead).
-  The test buttons are inside the Diagnostics box: `tap nav_server`, `tap fold_diagnostics`, and scroll (`adb shell input swipe 540 1800 540 900 300`) before tapping one. **Probe context** is the last row: tap `et_probe_context`, `adb shell input text 131072`, `input keyevent KEYCODE_ENTER`, tap `btn_probe_context`; the service logs `Context probe result: ...` and the app logs the line shown in `docs/larger-context.md`. The button only works from the app: an intent sent from adb carries no claim and is ignored.
-- **Network bind:** `adb shell ss -ltn | grep :8080` shows `127.0.0.1:8080` by default and `*:8080` after `tap switch_allow_network` (the service rebinds without reloading the model: no new `Model loaded successfully` in `logs`). From the device, `adb shell nc -w 3 <eth0 address> 8080` is refused by default and connects with the setting on (`ip -4 addr show eth0` gives the address).
+  For a full UI flow: `model`, then `tap nav_backend`, `tap rb_cpu`, `tap nav_server`, `tap switch_enable_server`, and poll `ui` until `tv_headline` shows `Ready` (the state is the headline; `tv_status_word` is only the app's name in the light's label; at 1024 dp and wider the header of Backend and Tokens also shows the status in `tv_header_status_word`; on Server it shows the tab's name only).
+  The test buttons are inside the Tests and logs box: `tap nav_server`, `tap fold_diagnostics` (the tab becomes a reading screen from its top), and scroll (`adb shell input swipe 540 1800 540 900 300`) before tapping one. **Try this size** is under the tests: tap `et_probe_context`, `adb shell input text 131072`, `input keyevent KEYCODE_ENTER`, tap `btn_probe_context`; the service logs `Context probe result: ...` and the app logs the line shown in `docs/larger-context.md`. The button only works from the app: an intent sent from adb carries no claim and is ignored.
+- **Network bind:** `adb shell ss -ltn | grep :8080` shows `127.0.0.1:8080` by default and `*:8080` after `tap switch_allow_network` (the service rebinds without reloading the model: the status reads Starting, "Restarting to apply the network setting…", then Ready, and no new `Model loaded successfully` appears in `logs`). From the device, `adb shell nc -w 3 <eth0 address> 8080` is refused by default and connects with the setting on (`ip -4 addr show eth0` gives the address).
 - **Token backup:** `adb shell run-as com.aanand.edgeaicore head -c 40 files/auth_tokens_backup.json | od -c` starts with byte `001` and holds no token text; deleting `shared_prefs/edge_ai_core_tokens_v2.xml` only (after `am force-stop`) and starting the service restores the token from the encrypted file.
 - **Look:** the rail frame by `adb shell wm size 1600x2560` and `wm density 320` (800 dp wide), the navigation panel frame by `wm size 2560x1600` and `wm density 240` (1707 dp; reset with `wm size reset`, `wm density reset`); night by `cmd uimode night yes`;
   solid surfaces on API 31+ by `adb shell am start -n com.aanand.edgeaicore/.MainActivity --ez console_solid true` (debug builds); large text by
@@ -76,7 +76,9 @@ Models: text-only and multimodal `.litertlm` models load (encoders only when the
 | `litert-community/gemma-4-E2B-it-litert-lm` (2.6 GB), image and audio | vision CPU and audio CPU: image (a generated red PNG) answered "Red", audio (a generated 440 Hz WAV) answered (emulator, 2026-11-09). Chat as below. |
 | `litert-community/gemma-4-E2B-it-litert-lm` (2.6 GB) | loads on CPU, chat works (emulator `claude_edgeaicore_api34`, 2026-11-09; aborted natively with `0.9.0-alpha02`) |
 
-A corrupt file (random bytes) or a truncated model is rejected before the engine is created: the log shows `ModelInspector: Model metadata could not be read`, the process survives, `/v1/health` is 503, and a valid model loads afterwards (checked on the emulator, 2026-11-09).
+A corrupt file (random bytes) or a truncated model is rejected before the engine is created: the log shows `ModelInspector: Model metadata could not be read`, the process survives, and a valid model loads afterwards (checked on the emulator, 2026-11-09). With no model running the service then stops ("The app can't run this file" stays shown) and `/v1/health` is refused.
+
+A start with no model to load (no model extras and no saved model: a sticky restart after the saved model is cleared, or `am start-foreground-service` with no extras on a fresh install) posts the foreground notification and removes it at once: on the API 34 emulator (2026-12-12) screencaps every 0.15 s from the start never showed the app's icon in the status bar, and `dumpsys notification` listed none.
 
 Speculative decoding (MTP, `SPEC=OFF|ON|ADAPTIVE scripts/device.sh start`; the app's setting is Adaptive by default): Gemma 4 E2B has a drafter, Gemma 3n does not
 (the log says `Speculative decoding off (unsupported model)`). Decode speed on the emulator CPU (same prompt, temperature 0, 3 runs, 2026-11-09; rate = (completion tokens - 1) / (time of the last content chunk - the first), each run generated 891 tokens):
@@ -100,15 +102,40 @@ Context probe (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug build;
 | Probe on Qwen3-0.6B at 2048 and 8192 | 2048 loaded; 8192 clamped to 4096 |
 | Probe pressed while a streamed request runs | refused as busy; the stream finished with `[DONE]` |
 | Stop sent 0.3 and 0.6 s into a probe | the restored engine was closed, no model stayed loaded, the service ended, a later start worked |
-| Process killed (`run-as ... kill -9`) during the probe load | the sticky restart showed "The app was stopped while probing the context size" and did not reload; a manual start worked |
+| Process killed (`run-as ... kill -9`) during the probe load | the sticky restart showed "The app was stopped while trying a context size" and did not reload; a manual start worked |
 | Model switch sent 1 s into a probe | waited for the probe, then loaded and became READY |
 | Probe intent from adb with no claim | ignored, with the server ready or off (when off the service ended itself, no notification stayed) |
 | Stop followed at once by a start | the start is lost, with or without a probe (existing behaviour, not caused by the probe) |
 
+The notification while serving and the icons (emulator `claude_edgeaicore_api34`, CPU, 2026-12-12, debug build):
+
+| Check | Result |
+|-------|--------|
+| Server ready, shade pulled down (`cmd statusbar expand-notifications`) | the chip `ic_notification`, "Edge AI Core is serving", "Apps on this phone can use the model."; the chip in the status bar |
+| Allow other devices turned on, then off, while ready | the same notification's line becomes "Apps on this phone and devices on your network can use the model." and back |
+| Press from another app, the app on Backend; with no activity; after the activity was recreated from saved state on Tokens | opens on Server each time, one activity |
+| A swipe in the shade on Android 14 | removes it (as before this change); the service stays in the foreground and the server keeps answering; a network toggle does not bring it back |
+| Home screen icon, plain and with themed icons on (Pixel launcher `icon_themed`), day and night | the family's chip on the night tile; one-colour when themed |
+
+The integrated build (emulator `claude_edgeaicore_api34`, CPU, 2026-12-12, debug build, every story together):
+
+| Check | Result |
+|-------|--------|
+| Notification while the model loads (shade pulled down) | "Edge AI Core is starting", "The model is loading." |
+| Notification while ready, Allow other devices off and on | "Edge AI Core is serving" with "Apps on this phone can use the model." and with "Apps on this phone and devices on your network can use the model." |
+| Port 8080 taken (`nc -s 10.0.2.15 -l -p 8080` in `adb shell`) while Allow other devices is turned on, model kept | the headline reads Couldn’t start and the notification "Edge AI Core couldn’t start", "Couldn’t open port 8080. Open the app to try again."; Try again, with the port free, brings back "serving" |
+| Stop from the Server tab | the notification goes with the service |
+| Open Server, left alone, no touch | the sphere comes to rest 5.6 to 5.8 s after it wakes, as before the library engine (measured on the same emulator run: 5.75 5.77 5.74 s before, 5.74 5.64 5.72 s after) |
+| Animator duration scale 0 | two screenshots 1.5 s apart are identical |
+| Tests and logs open (night and day) | the page is a reading screen on the reading panel, the sphere behind glass; the context size box and the log box are opaque: no dot-coloured pixel inside either (measured on screenshots, 0 of 45,000 and 0 of 590,000 pixels); the open Server hero, the light and its label included, is centred |
+| Install over `develop`'s debug build (`4cd2155`) with a token, the model, context size 8192, CPU, speculative decoding On, vision CPU and Allow other devices on | the token, backend and network preference files are byte-identical after the install, and the tabs show every choice |
+
 ## Using a phone
 
 Connect over USB, or pair with `adb pair` for wireless debugging, find the serial with `adb devices`, then run the same commands with `SERIAL=<serial>`
-(skip `boot` and `down`). `model` and `token` use `run-as`, so they need the debug build. A debug build cannot update a release install (different signing keys);
+(skip `boot` and `down`). `model` uses `run-as`, so it needs the debug build, and `start` points at the copy in `files/`. On a release build (a test-only path; delete the file afterwards),
+`adb push` the model to `/data/local/tmp`, `adb shell chmod 644` it, and start the service with that path:
+`adb shell am start-foreground-service -n com.aanand.edgeaicore/.InferenceService --es MODEL_PATH /data/local/tmp/<file> --es BACKEND CPU`. A debug build cannot update a release install (different signing keys);
 uninstall the release first, which deletes its tokens and models.
 
 ## Installable APKs
@@ -116,7 +143,7 @@ uninstall the release first, which deletes its tokens and models.
 | APK | Command | Output | Installs over the release app? |
 |-----|---------|--------|-------------------------------|
 | Debug | `./gradlew assembleDebug` | `app/build/outputs/apk/debug/app-debug.apk` | no (debug key) |
-| Release | see `docs/release.md` (Android Studio or CLI signing) | `app/release/` or `app/build/outputs/apk/release/` | yes, if signed with the release key |
+| Release | `./gradlew assembleRelease`, signed once the machine is set up (`docs/release.md`) | `app/release/` or `app/build/outputs/apk/release/` | yes, if signed with the release key |
 
 Install with `adb install -r <apk>` (USB or wireless debugging), or copy the APK to the phone and open it.
 
@@ -141,10 +168,10 @@ Context display (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug buil
 
 | Model | Size set | Server tab / result | `/v1/models` `context_length` | PSS | Engine init |
 |-------|----------|---------------------|-------------------------------|-----|-------------|
-| Qwen3-0.6B (4096, fixed) | empty | "Context: model default" | 4096 (the declared maximum, as AEAC-31 records it) | | |
+| Qwen3-0.6B (4096, fixed) | empty | "The model’s own" | 4096 (the declared maximum, as AEAC-31 records it) | | |
 | Qwen3-0.6B | 2048 | "Context in tokens: 2048" | 2048 | | |
 | Qwen3-0.6B | 50000 | clamped to 4096, log "above the model's maximum 4096, using 4096"; Backend note names the model and 4096 | 4096 | | |
-| Gemma 4 E2B (4096, dynamic) | empty | "Context: model default" (measured before AEAC-34; now it runs at 131072 and the Server tab shows it) | 4096 (now 131072) | 1.53 GB | 1.2 s |
+| Gemma 4 E2B (4096, dynamic) | empty | "The model’s own" (measured before AEAC-34; now it runs at 131072 and the Server tab shows it) | 4096 (now 131072) | 1.53 GB | 1.2 s |
 | Gemma 4 E2B | 32768 | loads, short chat "pong"; no clamp | 32768 | 2.33 GB | 1.9 s |
 | Gemma 4 E2B | 65536 | loads, chat works; no clamp | 65536 | 2.33 GB | 2.0 s |
 | Gemma 4 E2B | 131072 | loads, chat works; no clamp | 131072 | 2.33 GB | 2.0 s |

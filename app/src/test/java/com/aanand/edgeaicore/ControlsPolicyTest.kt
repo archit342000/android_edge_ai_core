@@ -13,7 +13,10 @@ class ControlsPolicyTest {
         model: Boolean = true,
         token: Boolean = true,
         busy: Set<BusyTask> = emptySet(),
-    ) = ControlsPolicy.compute(ControlsState(ServerStatusSnapshot(kind, "detail"), pending, model, token, busy))
+    ) = ControlsPolicy.compute(
+        // The kind is what these tests vary; the first reason of that kind stands in for it (OFF: STOPPED, ERROR: PORT_IN_USE).
+        ControlsState(ServerStatusSnapshot(StatusReason.entries.first { it.kind == kind }, "detail"), pending, model, token, busy)
+    )
 
     @Test
     fun offWithAModelLetsTheServerStart() {
@@ -136,6 +139,26 @@ class ControlsPolicyTest {
     }
 
     @Test
+    fun withATokenGeneratingReplacesItAndAsksFirstWithNoneItJustGenerates() {
+        assertEquals(TokenAction.REPLACE, ControlsPolicy.tokenAction(tokenExists = true))
+        assertEquals(TokenAction.GENERATE, ControlsPolicy.tokenAction(tokenExists = false))
+    }
+
+    @Test
+    fun withoutATokenItsControlsHideAndBackUpIsOffForThatReason() {
+        val c = state(token = false)
+        assertFalse(c.tokenControlsShown)
+        assertEquals(ControlState(enabled = false, busy = false), c.backup)
+        assertEquals(OffReason.GENERATE_TOKEN_FIRST, c.tokenReason)
+        assertEquals(ControlState(enabled = true, busy = false), c.restore)
+        val t = state(token = true)
+        assertTrue(t.tokenControlsShown)
+        assertEquals(ControlState(enabled = true, busy = false), t.backup)
+        // The token deleted while a backup runs: it stays busy until it ends.
+        assertTrue(state(token = false, busy = setOf(BusyTask.BACKUP)).backup.busy)
+    }
+
+    @Test
     fun theProbeIsEnabledWhenReadyAndNothingIsBusy() {
         val c = state(ServerStatus.READY)
         assertEquals(ControlState(enabled = true), c.tests.getValue(BusyTask.PROBE_CONTEXT))
@@ -161,5 +184,118 @@ class ControlsPolicyTest {
         assertFalse(state(ServerStatus.OFF).tests.getValue(BusyTask.PROBE_CONTEXT).enabled)
         assertEquals(OffReason.START_SERVER_FIRST, state(ServerStatus.STARTING).testsReason)
         assertFalse(state(ServerStatus.READY, pending = PendingAction.STOP).tests.getValue(BusyTask.PROBE_CONTEXT).enabled)
+    }
+
+    private val reading = ContextReading("gemma", 4096, false, 2048, 2048)
+    private fun serverState(
+        reason: StatusReason, model: Boolean = true, pending: PendingAction = PendingAction.NONE, busy: Set<BusyTask> = emptySet(),
+        replaced: Boolean = false, allowNetwork: Boolean = false, context: ContextReading? = null,
+    ) = ControlsPolicy.compute(
+        ControlsState(ServerStatusSnapshot(reason, "detail", context), pending, model, true, busy, allowNetwork, replaced)
+    )
+
+    @Test
+    fun noModelIsOffWithSelectModelAsTheMainButtonAndNoModelBox() {
+        val c = serverState(StatusReason.NO_MODEL, model = false)
+        assertTrue(c.selectModelAsMain)
+        assertFalse(c.showModelBox)
+        assertNull(c.errorAction)
+        assertEquals(RunLine.SELECT_MODEL_FIRST, c.run)
+        assertEquals(HeroLine.NO_MODEL, c.hero)
+        assertFalse(c.showBackendRow)
+    }
+
+    @Test
+    fun aModelBeingCopiedShowsTheBoxAndMakesRunServerWait() {
+        val c = serverState(StatusReason.STOPPED, model = false, busy = setOf(BusyTask.MODEL_COPY))
+        assertFalse(c.selectModelAsMain)
+        assertTrue(c.showModelBox)
+        assertEquals(RunLine.WAIT_FOR_COPY, c.run)
+        assertEquals(HeroLine.COPYING, c.hero)
+        assertTrue(c.working)
+    }
+
+    @Test
+    fun startingIsOnAndWaitingAndARestartMakesBothSwitchesWait() {
+        val starting = serverState(StatusReason.LOADING_MODEL)
+        assertTrue(starting.switchChecked)
+        assertFalse(starting.switchEnabled)
+        assertEquals(RunLine.STARTING, starting.run)
+        assertTrue(starting.networkEnabled)
+        val restarting = serverState(StatusReason.RESTARTING_FOR_NETWORK, context = reading)
+        assertFalse(restarting.switchEnabled)
+        assertFalse(restarting.networkEnabled)
+        assertEquals(RunLine.RESTARTING, restarting.run)
+    }
+
+    @Test
+    fun offWithAModelSaysWhatTurningItOnDoes() {
+        val c = serverState(StatusReason.STOPPED)
+        assertEquals(HeroLine.START_TO_USE, c.hero)
+        assertEquals(RunLine.PHONE_ONLY, c.run)
+        assertTrue(c.showModelBox)
+    }
+
+    @Test
+    fun readyWithTheNetworkOnSaysSoInTheRunLine() {
+        assertEquals(RunLine.PHONE_AND_NETWORK, serverState(StatusReason.RUNNING, allowNetwork = true, context = reading).run)
+        assertEquals(RunLine.PHONE_ONLY, serverState(StatusReason.RUNNING, context = reading).run)
+    }
+
+    @Test
+    fun aFileFaultOffersSelectModelUntilAnotherFileIsPicked() {
+        for (reason in listOf(StatusReason.MODEL_MISSING, StatusReason.UNSUPPORTED_MODEL)) {
+            assertEquals(ErrorAction.SELECT_MODEL, serverState(reason).errorAction)
+            assertEquals(ErrorAction.TRY_AGAIN, serverState(reason, replaced = true).errorAction)
+            assertEquals(ErrorAction.SELECT_MODEL, serverState(reason, model = false).errorAction)
+        }
+        for (reason in listOf(StatusReason.LOAD_FAILED, StatusReason.VERIFICATION_FAILED, StatusReason.PORT_IN_USE)) {
+            assertEquals(ErrorAction.TRY_AGAIN, serverState(reason).errorAction)
+        }
+        assertTrue(serverState(StatusReason.LOAD_FAILED).showBackendRow)
+        assertFalse(serverState(StatusReason.PORT_IN_USE).showBackendRow)
+    }
+
+    @Test
+    fun aKeptModelAfterARejectedFileIsReadyWithAnAmberNoticeAndNoAction() {
+        val c = serverState(StatusReason.UNSUPPORTED_MODEL_KEPT, context = reading)
+        assertTrue(c.keptNotice)
+        assertNull(c.errorAction)
+        assertFalse(serverState(StatusReason.RUNNING, context = reading).keptNotice)
+    }
+
+    @Test
+    fun whileASizeIsTriedTheTestsSayWaitForItAndTheProbeHasNoLineOfItsOwn() {
+        val c = state(ServerStatus.READY, busy = setOf(BusyTask.PROBE_CONTEXT))
+        assertEquals(OffReason.WAIT_FOR_PROBE, c.testsReason)
+        assertNull(c.probeReason)
+    }
+
+    @Test
+    fun whileATestRunsTheProbeSaysWaitForItAndTheTestsHaveNoLine() {
+        for (task in ControlsPolicy.TESTS) {
+            val c = state(ServerStatus.READY, busy = setOf(task))
+            assertEquals(task.name, OffReason.WAIT_FOR_TEST, c.probeReason)
+            assertNull(task.name, c.testsReason)
+        }
+    }
+
+    @Test
+    fun withTheServerNotReadyOneLineAboveTheTestsSpeaksForBoth() {
+        for (busy in listOf(emptySet(), setOf(BusyTask.TEST_INFERENCE), setOf(BusyTask.PROBE_CONTEXT))) {
+            for (kind in listOf(ServerStatus.OFF, ServerStatus.STARTING, ServerStatus.ERROR)) {
+                val c = state(kind, busy = busy)
+                assertEquals("$kind $busy", OffReason.START_SERVER_FIRST, c.testsReason)
+                assertNull("$kind $busy", c.probeReason)
+            }
+        }
+        assertNull(state(ServerStatus.READY, pending = PendingAction.STOP, busy = setOf(BusyTask.TEST_LOAD)).probeReason)
+    }
+
+    @Test
+    fun readyAndIdleHasNoReasonLine() {
+        val c = state(ServerStatus.READY)
+        assertNull(c.testsReason)
+        assertNull(c.probeReason)
     }
 }
