@@ -127,6 +127,7 @@ The integrated build (emulator `claude_edgeaicore_api34`, CPU, 2026-12-12, debug
 | Stop from the Server tab | the notification goes with the service |
 | Open Server, left alone, no touch | the sphere comes to rest 5.6 to 5.8 s after it wakes, as before the library engine (measured on the same emulator run: 5.75 5.77 5.74 s before, 5.74 5.64 5.72 s after) |
 | Animator duration scale 0 | two screenshots 1.5 s apart are identical |
+| Tests and logs open (night and day) | the page is a reading screen on the reading panel, the sphere behind glass; the context size box and the log box are opaque: no dot-coloured pixel inside either (measured on screenshots, 0 of 45,000 and 0 of 590,000 pixels); the open Server hero, the light and its label included, is centred |
 | Install over `develop`'s debug build (`4cd2155`) with a token, the model, context size 8192, CPU, speculative decoding On, vision CPU and Allow other devices on | the token, backend and network preference files are byte-identical after the install, and the tabs show every choice |
 
 ## Using a phone
