@@ -17,7 +17,7 @@ compatibility, a bare token. Missing or unknown tokens get `401` with code `inva
 
 | Method and path | Success | Errors |
 |-----------------|---------|--------|
-| `POST /v1/chat/completions` | `200` JSON `ChatCompletionResponse`, or an SSE stream when `stream: true` | `400`, `401`, `500`, `503`, `504` |
+| `POST /v1/chat/completions` | `200` JSON `ChatCompletionResponse`, or an SSE stream when `stream: true` | `400`, `401`, `404`, `500`, `503`, `504` |
 | `GET /v1/models` | `200 {"object": "list", "data": [<model>]}`, `data` empty while a model loads (see Models) | `401` |
 | `GET /v1/health` | `200 {"status": "ok", "backend": "<CPU|GPU|NPU>"}` | `401`, `503` `model_not_loaded` |
 | `GET /v1/load` | `200 {"load": N}` (active chat requests) | `401`, `503` |
@@ -27,7 +27,7 @@ compatibility, a bare token. Missing or unknown tokens get `401` with code `inva
 
 | Field | Type | Default |
 |-------|------|---------|
-| `model` | string, echoed back | `"litertlm-model"` |
+| `model` | string, required: the id of a chat model from `GET /v1/models` (the file's name without its extension); the response's `model` is that id | (none: `400`) |
 | `messages` | list of `{role, content}`, required | (none) |
 | `temperature` | number | `0.8` |
 | `top_p` | number | `0.95` |
@@ -106,7 +106,7 @@ The context size set in the app is clamped to the model's maximum when the model
 
 | Field | Meaning |
 |-------|---------|
-| `id` | the model file's name without `.litertlm`, `.bin` or `.tflite` (never the directory). Informational: a chat request may name any `model` |
+| `id` | the model file's name without `.litertlm`, `.bin` or `.tflite` (never the directory). the `model` a chat request names |
 | `object`, `owned_by` | `"model"`, `"user"` |
 | `created` | when the model was loaded (epoch seconds), the same on every call |
 | `context_length` | the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. Recorded once at load as `LoadedModel.contextLength`, the value later features read |
@@ -116,19 +116,26 @@ The context size set in the app is clamped to the model's maximum when the model
 
 While a model loads or reloads, the answer is `200` with `"data": []`, so a client can tell it from a server error; with no model to load the server is not running (see Errors). Not yet observed on a device: that a model loaded with no context size runs at its declared maximum.
 
+## Model routing
+
+Every chat request names its model in `model`. The checks run in this order, after the body is read and before any generation, so a stream is never started for them: they are real HTTP errors, never an SSE event.
+`model` missing or empty gives `400`; an id the registry does not know gives `404`; an embedding model (the wrong kind for the endpoint) gives `400`, whatever its state; a chat model that is not ready gives `503`, with `Retry-After: 5` only while it loads.
+This is a 4.0.0 break: a made-up `model` used to be answered by the loaded model, and chat while a model loaded was `400`. Health, load and the model list still describe the first ready chat model until their own stories.
+
 ## Errors
 
 | Status | When |
 |--------|------|
-| `400` | body cannot be read (malformed JSON, wrong types, missing `messages` or `role`, empty body, wrong content type): fixed message `Invalid request body`, never the input or an exception text; a field is out of range (see Chat request), an `image_url` part for a model without a vision encoder or an `audio_url` part for a model without an audio encoder (`Model does not support image input` / `... audio input`), the request has no non-system message (only `system`/`developer` messages, or an empty `messages` array), or any other exception before or during a non-streaming generation: `Model not loaded` when no model is loaded, otherwise the fixed `Bad request` (never the exception text) |
+| `400` | body cannot be read (malformed JSON, wrong types, missing `messages` or `role`, empty body, wrong content type): fixed message `Invalid request body`, never the input or an exception text; a field is out of range (see Chat request), an `image_url` part for a model without a vision encoder or an `audio_url` part for a model without an audio encoder (`Model does not support image input` / `... audio input`), the request has no non-system message (only `system`/`developer` messages, or an empty `messages` array), the `model` is missing or empty, or names an embedding model (see Model routing), or any other exception before or during a non-streaming generation: the fixed `Bad request` (never the exception text) |
 | `401` | missing or invalid token |
+| `404` | `model_not_found`: the `model` of a chat request names no model of this server (`The model '<id>' does not exist`, the id the client sent) |
 | `500` | the engine reported an error (fixed message `Inference failed`, never the exception text), returned no text (`Empty response from model`, non-streaming), or its token usage could not be read (`Token usage unavailable`) |
-| `503` | model not loaded (`/health`, `/v1/health`, `/v1/load`) while a model loads, copies or reloads (see below); or `Server busy` on chat (more than 4 requests held at once, refused at once, or a request waited more than 120 s for the engine), with `Retry-After: 5`; on a stream only the refused-at-once case is a real 503, a queue-wait timeout arrives as a `server_busy` error event without `[DONE]` (the 200 had already started) |
+| `503` | `model_not_loaded`: the model a chat request names is known but not loaded (`Retry-After: 5` while it loads; none when it is unloaded or failed, because a retry does not help until the user loads it), or, on `/health`, `/v1/health` and `/v1/load`, a model loads, copies or reloads (see below); or `Server busy` on chat (more than 4 requests held at once, refused at once, or a request waited more than 120 s for the engine), with `Retry-After: 5`; on a stream only the refused-at-once case is a real 503, a queue-wait timeout arrives as a `server_busy` error event without `[DONE]` (the 200 had already started) |
 | `504` | `Generation timed out`: one generation ran for 10 minutes and was stopped (on a stream: an error event without `[DONE]`) |
 
 A 503 `model_not_loaded` comes only from a running server while a model loads, copies or reloads (trying a context size reloads it): the app is starting the server, or putting a model back. A server with no model to load is not running: the app publishes Off ("No model yet") and nothing listens on port 8080, on any interface, whatever the network setting; the same after a start that failed with no model left (Couldn't start). What a client sees:
 
-- **Running, model loading:** `/health`, `/v1/health` and `/v1/load` answer `503 model_not_loaded`, `/v1/models` answers `200` with `"data": []`, chat answers `400 Model not loaded`. Retry shortly. The Android chatbot says "The engine has no model loaded. Load one in the engine, then try again."
+- **Running, model loading:** `/health`, `/v1/health` and `/v1/load` answer `503 model_not_loaded`, `/v1/models` answers `200` with `"data": []`, chat answers `503 model_not_loaded` with `Retry-After: 5`. Retry shortly. The Android chatbot says "The engine has no model loaded. Load one in the engine, then try again."
 - **Not running (no model, off, or a start that failed with no model left):** the connection is refused. The Android chatbot says "The engine could not be reached. Check that it is running, then try again."
 - **Port 8080 taken by another app (Couldn’t start, "Couldn’t open port 8080"):** nothing of Edge AI Core listens, even when its model stays loaded; a client reaches whatever holds the port, or is refused once that app lets it go.
 
@@ -138,7 +145,7 @@ Every error body, and every SSE error event, is OpenAI's nested shape (`ErrorRes
 {"error": {"message": "Server busy", "type": "server_error", "code": "server_busy", "param": null}}
 ```
 
-`message` is the fixed text from the table, never exception text. `type` is `invalid_request_error`, `authentication_error` or `server_error`. `code` is a stable snake_case string clients may branch on. `param` is always present and always `null` for now (reserved for the offending field). The statuses, `Retry-After` and messages are unchanged. The catalogue is `ErrorDetail`'s companion object in `OpenAIModels.kt`.
+`message` is the fixed text from the table, never exception text. `type` is `invalid_request_error`, `authentication_error` or `server_error`. `code` is a stable snake_case string clients may branch on. `param` is always present: the name of the offending request field (`model` for the model errors above), else `null`. The statuses, `Retry-After` and messages are unchanged. The catalogue is `ErrorDetail`'s companion object in `OpenAIModels.kt`.
 
 | Case | Status | `type` | `code` | `message` |
 |------|--------|--------|--------|-----------|
@@ -147,7 +154,10 @@ Every error body, and every SSE error event, is OpenAI's nested shape (`ErrorRes
 | field out of range, tool or format input | 400 | `invalid_request_error` | `invalid_request` | the fixed validator text |
 | no non-system message | 400 | `invalid_request_error` | `invalid_request` | messages must include a non-system message |
 | image or audio part, no encoder | 400 | `invalid_request_error` | `unsupported_input` | Model does not support image input / audio input |
-| chat while a model loads | 400 | `server_error` | `model_not_loaded` | Model not loaded |
+| `model` missing or empty | 400 | `invalid_request_error` | `invalid_request` | model is required (`param` `model`) |
+| `model` names no model | 404 | `invalid_request_error` | `model_not_found` | The model '<id>' does not exist (`param` `model`) |
+| the model is an embedding model | 400 | `invalid_request_error` | `invalid_request` | The model '<id>' does not support this endpoint (`param` `model`) |
+| chat for a model that is loading, unloaded or failed | 503 | `server_error` | `model_not_loaded` | Model not loaded (`param` `model`; `Retry-After: 5` only while it loads) |
 | any other failure before generation | 400 | `invalid_request_error` | `bad_request` | Bad request |
 | busy | 503 | `server_error` | `server_busy` | Server busy |
 | health or load while a model loads | 503 | `server_error` | `model_not_loaded` | Model not loaded |

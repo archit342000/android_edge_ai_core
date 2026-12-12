@@ -93,6 +93,7 @@ Limits: at most 4 chat requests are held at once (the next gets `503 Server busy
 **Tool calling, JSON output and thinking** (supported by models such as Gemma 4; the app does not check support up front, see `docs/standards/api.md`):
 ```json
 {
+  "model": "gemma-4-e2b",
   "messages": [{"role": "user", "content": "Weather in Paris?"}],
   "tools": [{"type": "function", "function": {"name": "get_weather", "description": "Current weather",
              "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}}}],
@@ -121,7 +122,7 @@ Names the loaded model and what a client can rely on:
   "context_length": 8192, "max_context_length": 32768, "dynamic_context": false,
   "capabilities": {"vision": true, "audio": false, "tools": true, "thinking": true}}]}
 ```
-`id` is the model file's name without its extension (a chat request may name any `model`). `context_length` is the effective context in tokens (the size set in the app after the clamp to the model's maximum, else the model's declared maximum), `max_context_length` the maximum the model file declares; each is left out when unknown. `dynamic_context` is true when that maximum is not a hard limit (`context_length` may exceed it). `created` is when the model was loaded, in epoch seconds. `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works. While a model loads, `data` is an empty list; with no model to load the server is not running.
+`id` is the model file's name without its extension (a chat request's `model` must be the id of one of the server's chat models). `context_length` is the effective context in tokens (the size set in the app after the clamp to the model's maximum, else the model's declared maximum), `max_context_length` the maximum the model file declares; each is left out when unknown. `dynamic_context` is true when that maximum is not a hard limit (`context_length` may exceed it). `created` is when the model was loaded, in epoch seconds. `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works. While a model loads, `data` is an empty list; with no model to load the server is not running.
 
 ### Health Check
 **GET** `/v1/health`
@@ -177,7 +178,7 @@ for line in response.iter_lines():
 3.  **Reuse**: send the assistant's reply back exactly as received (unchanged text); an edited or trimmed reply, a changed earlier message or different settings make the server rebuild the context (correct, just slower).
 4.  **Streaming**: Use `stream: true` for the best user experience, as Large Language Models can take time to generate full responses. Closing a connection, streaming or not, cancels the request at once: a request still waiting for the engine gives up its place, and a running one stops before generating any more text. The engine does not interrupt the initial prompt processing, so a request dropped during it keeps the engine busy until that part ends.
 5.  **Token usage**: responses carry real `usage` (prompt, completion, total and cached prompt tokens). For streams, send `"stream_options": {"include_usage": true}` to get a final usage chunk before `data: [DONE]`.
-6.  **Error Handling**: Check for HTTP status codes: 401 for an invalid token; while a model loads or reloads, chat answers 400 `Model not loaded` and `/health`, `/v1/health` and `/v1/load` answer 503; with no model to load the server is not running and the connection is refused; when another app holds port 8080 nothing of Edge AI Core listens (`docs/standards/api.md`). Every error body (and every streamed error event) is OpenAI's `{"error": {"message", "type", "code", "param"}}`; branch on `error.code` (the list is in `docs/standards/api.md`), and expect `param` to be `null`.
+6.  **Error Handling**: Check for HTTP status codes: 401 for an invalid token; while a model loads or reloads, chat for that model answers 503 `Model not loaded` (with `Retry-After: 5` while it loads) and `/health`, `/v1/health` and `/v1/load` answer 503; with no model to load the server is not running and the connection is refused; when another app holds port 8080 nothing of Edge AI Core listens (`docs/standards/api.md`). Every error body (and every streamed error event) is OpenAI's `{"error": {"message", "type", "code", "param"}}`; branch on `error.code` (the list is in `docs/standards/api.md`), and `param` names the offending field (`model` for the errors below) and is `null` when no single field is at fault. `model` is required: a missing or empty `model` is `400`, an unknown id `404` (`model_not_found`), an embedding model on chat `400`, a model that is not loaded `503` (`model_not_loaded`; `Retry-After: 5` only while it loads).
 
 ---
 

@@ -6,8 +6,7 @@ Known traps in the current code. Each is recorded, not yet fixed. Fix one only a
 
 1. *(Removed.)* The server now binds `127.0.0.1` unless "Allow other devices" is on (`OpenAIServer.start(allowNetwork)`, `NetworkSetting`); with it on, only the token protects the port. The number is kept because docs and tickets cite later entries.
 2. *(Removed.)* Error bodies and SSE error events carry only fixed messages: request checks (`ChatRequestValidator`, `OpenAIToolMapper`) throw fixed, documented texts, and for anything else `OpenAIServer.clientError` gives the catalogue entry (`ErrorDetail`) of a known exception or a fixed fallback (`Bad request`, `Inference failed`); the detail goes to the log. The number is kept because docs and tickets cite later entries.
-3. **"Model not loaded" on chat becomes 400.** `generateConversationResponseAsync` throws `ModelNotLoadedException` (an `IllegalStateException`) when no engine is loaded.
-   For a non-streaming request the outer `catch` turns it into `400 Bad Request`, not `503`.
+3. **"Model not loaded" on chat is decided by the route, before the engine.** `ModelRouter.resolveChat` answers `503 model_not_loaded` for a known model that is not ready. `generateConversationResponseAsync` still throws `ModelNotLoadedException` if the model is unloaded between the route and the engine call: a non-streaming reply turns it into `503` (`OpenAIServer`), a stream (already `200`) sends an error event.
 4. **`/v1/health` and root `/health` duplicate the same handler.** Change both or neither.
 5. **The raw token is accepted without `Bearer `.** `extractToken` strips the prefix if present and otherwise uses the whole header value.
 6. *(Removed.)* REST requests now reuse the cached engine conversation when they extend the previous one (`ConversationCache`). The number is kept because docs and tickets cite later entries.
