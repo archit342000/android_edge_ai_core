@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Backend: a reading column of settings in two boxed lists (edge.mjs backend()). Settings apply at once; the light at the top reads
-     Saving, then Saved, or Not saved while the context size box holds a bad number. -->
+<!-- One model's page (edge.mjs MP): the facts, Keep loaded, the Engine and Encoders settings, and Remove model. Settings apply at once; the
+     light at the Engine heading reads Saving, then Saved, or Not saved while the context size box holds a bad number. -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/page_backend"
+    android:id="@+id/page_model"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipToPadding="false"
@@ -15,7 +15,7 @@
         android:layout_height="wrap_content">
 
         <LinearLayout
-            android:id="@+id/backend_panel"
+            android:id="@+id/model_panel"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             app:layout_constraintEnd_toEndOf="parent"
@@ -32,10 +32,73 @@
             android:paddingTop="@dimen/console_space_16"
             android:paddingBottom="@dimen/console_space_48">
 
+            <!-- The facts (7.8): the label in grey, the value beside it; filled by ModelPage from row_fact.xml. -->
+            <LinearLayout
+                style="@style/Widget.Console.Rows.Boxed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:id="@+id/model_facts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="@dimen/console_space_16"
+                    android:paddingTop="@dimen/console_space_12"
+                    android:paddingEnd="@dimen/console_space_16"
+                    android:paddingBottom="@dimen/console_space_12" />
+            </LinearLayout>
+
+            <!-- Keep loaded: a switch row; its second line is the model's state, or why it cannot load (the off look, 7.1). -->
+            <LinearLayout
+                style="@style/Widget.Console.Rows.Boxed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/console_space_12">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="@dimen/rows_padding_horizontal"
+                    android:paddingTop="@dimen/rows_padding_vertical"
+                    android:paddingEnd="@dimen/rows_padding_horizontal"
+                    android:paddingBottom="@dimen/rows_padding_vertical">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/console_space_12"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:labelFor="@id/switch_keep_loaded"
+                            android:text="@string/keep_loaded_title"
+                            android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                        <TextView
+                            android:id="@+id/tv_keep_loaded_line"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+                    </LinearLayout>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switch_keep_loaded"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- The section name, and at its right the save light and word (the status line piece). -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/console_space_12"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -122,6 +185,7 @@
 
                 <!-- Context size keeps the app's order: the label with "optional", the box, what is wrong or worth knowing, the help. -->
                 <LinearLayout
+                    android:id="@+id/row_context_size"
                     style="@style/Widget.Console.Rows.Row"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content">
@@ -185,6 +249,7 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/row_speculative"
                     style="@style/Widget.Console.Rows.Row"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content">
@@ -356,8 +421,77 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/console_space_12"
-                android:text="@string/settings_note"
+                android:text="@string/model_settings_note"
                 android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+
+            <!-- Remove model: a row that asks first in place (7.8); the question is the ConfirmRowView below it. -->
+            <LinearLayout
+                android:id="@+id/box_remove"
+                style="@style/Widget.Console.Rows.Boxed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/console_space_12">
+
+                <LinearLayout
+                    android:id="@+id/row_remove"
+                    style="@style/Widget.Console.FoldHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/row_two_line_min_height"
+                    android:paddingTop="@dimen/row_padding_vertical"
+                    android:paddingBottom="@dimen/row_padding_vertical">
+
+                    <ImageView
+                        android:layout_width="@dimen/row_icon_size"
+                        android:layout_height="@dimen/row_icon_size"
+                        android:layout_marginEnd="@dimen/console_space_12"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_trash"
+                        app:tint="@color/console_muted" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/console_space_12"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/remove_model_title"
+                            android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/remove_model_line"
+                            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="@dimen/model_chevron_size"
+                        android:layout_height="@dimen/model_chevron_size"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_chevron"
+                        app:tint="@color/console_muted" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Holds the question; hidden on the page of a model other than the one being removed. -->
+            <FrameLayout
+                android:id="@+id/confirm_remove_host"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/console_space_12">
+
+                <com.aanand.edgeaicore.ConfirmRowView
+                    android:id="@+id/confirm_remove"
+                    style="@style/Widget.Console.ConfirmRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </FrameLayout>
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.core.widget.NestedScrollView>

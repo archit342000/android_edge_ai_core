@@ -30,10 +30,11 @@ class ConfirmRowPolicyTest {
     }
 
     @Test
-    fun aBusyRowSwitchesBothButtonsOffAndTheRedOneIsBusy() {
+    fun aBusyRowSwitchesKeepOffAndTheRedVerbIsBusyKeepingItsOwnLook() {
         val look = ConfirmRowPolicy.look(ConfirmRowState.BUSY)
         assertTrue(look.visible)
-        assertFalse(look.verbEnabled)
+        // Corrects AEAC-61: a busy button keeps its own look (rule book 7.1), so the red verb stays red; only Keep takes the off look.
+        assertTrue(look.verbEnabled)
         assertFalse(look.keepEnabled)
         assertTrue(look.verbBusy)
         assertFalse("focus does not jump while it works", look.focusOnKeep)

@@ -145,6 +145,8 @@
         <item name="titleTextColor">@color/console_fg</item>
         <item name="android:minHeight">@dimen/top_bar_height</item>
         <item name="contentInsetStart">@dimen/console_page_padding_phone</item>
+        <!-- A model page's Back sits level with the title, not at the bar's foot. -->
+        <item name="buttonGravity">center_vertical</item>
     </style>
 
     <!-- Navigation: bottom bar (phone), rail (600 to 1023), navigation panel (1024 and over). -->

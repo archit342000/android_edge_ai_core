@@ -25,7 +25,7 @@
     <string name="try_again">Try again</string>
 
     <!-- The context size check when the server is switched on -->
-    <string name="context_size_check_backend">Check the context size in the model’s settings.</string>
+    <string name="context_size_check_backend">Check the context size on the model’s page.</string>
 
     <!-- Explain cards and brief messages -->
     <string name="explain_notifications_title">Show a notification while the server runs?</string>

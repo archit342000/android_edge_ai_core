@@ -183,12 +183,12 @@ Context display (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug buil
 |-------|----------|---------------------|-------------------------------|-----|-------------|
 | Qwen3-0.6B (4096, fixed) | empty | "The model’s own" | 4096 (the declared maximum, as AEAC-31 records it) | | |
 | Qwen3-0.6B | 2048 | "Context in tokens: 2048" | 2048 | | |
-| Qwen3-0.6B | 50000 | clamped to 4096, log "above the model's maximum 4096, using 4096"; Backend note names the model and 4096 | 4096 | | |
+| Qwen3-0.6B | 50000 | clamped to 4096, log "above the model's maximum 4096, using 4096"; the model page note names the model and 4096 | 4096 | | |
 | Gemma 4 E2B (4096, dynamic) | empty | "The model’s own" (measured before AEAC-34; now it runs at 131072 and the Server tab shows it) | 4096 (now 131072) | 1.53 GB | 1.2 s |
 | Gemma 4 E2B | 32768 | loads, short chat "pong"; no clamp | 32768 | 2.33 GB | 1.9 s |
 | Gemma 4 E2B | 65536 | loads, chat works; no clamp | 65536 | 2.33 GB | 2.0 s |
 | Gemma 4 E2B | 131072 | loads, chat works; no clamp | 131072 | 2.33 GB | 2.0 s |
-| Gemma 4 E2B | 50000 | kept; Backend note says its context can go above 4096 | 50000 | | |
+| Gemma 4 E2B | 50000 | kept; the model page note says its context can go above 4096 | 50000 | | |
 
 A 13,909-token prompt (about 3,000 numbers) to Gemma 4 E2B: with the size empty the request failed (`500 inference_failed`, 1 s; measured when an empty size meant the engine's 4096 default), with 32768 it was answered (416 s of prefill on the emulator CPU). Since AEAC-34 an empty size on a dynamic model runs at 131072 (`ContextLimit.DYNAMIC_DEFAULT`), a fixed model keeps its own default, and an explicit size wins.
 

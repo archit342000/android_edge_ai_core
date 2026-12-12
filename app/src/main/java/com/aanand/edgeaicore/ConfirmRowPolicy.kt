@@ -7,7 +7,7 @@ enum class ConfirmRowState { REST, ASKING, BUSY }
 data class ConfirmRowLook(
     /** The row is the question (otherwise it is not shown: the screen's own row is). */
     val visible: Boolean,
-    /** The red verb can be pressed; switched off it takes the off look (7.1). */
+    /** The red verb has its own (red) look: true while asking and while it is busy, which keeps its own look (7.1); it cannot be pressed while busy. */
     val verbEnabled: Boolean,
     /** Keep can be pressed; switched off it takes the off look (7.1). */
     val keepEnabled: Boolean,
@@ -28,7 +28,7 @@ object ConfirmRowPolicy {
     fun look(state: ConfirmRowState): ConfirmRowLook = when (state) {
         ConfirmRowState.REST -> ConfirmRowLook(visible = false, verbEnabled = false, keepEnabled = false, verbBusy = false, focusOnKeep = false, backKeeps = false)
         ConfirmRowState.ASKING -> ConfirmRowLook(visible = true, verbEnabled = true, keepEnabled = true, verbBusy = false, focusOnKeep = true, backKeeps = true)
-        ConfirmRowState.BUSY -> ConfirmRowLook(visible = true, verbEnabled = false, keepEnabled = false, verbBusy = true, focusOnKeep = false, backKeeps = false)
+        ConfirmRowState.BUSY -> ConfirmRowLook(visible = true, verbEnabled = true, keepEnabled = false, verbBusy = true, focusOnKeep = false, backKeeps = false)
     }
 
     /** The bin was pressed. A row that is already asking, or running its action, stays as it is. */

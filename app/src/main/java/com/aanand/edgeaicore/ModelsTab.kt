@@ -27,7 +27,7 @@ import java.io.IOException
 
 /**
  * The Models tab: Add model, the phone's memory, and the models of [ModelRegistry] by kind, each a row that opens the model
- * (until each model has its own page, the Backend settings page). With none, the dead end of rule book 7.13.
+ * (its own page). With none, the dead end of rule book 7.13.
  *
  * Adding a model picks a file, refuses it before anything is copied when its id is taken or LiteRT-LM cannot read it, reads its kind,
  * copies it into the app's files while its row shows how far it is, and then adds an entry to the registry with Keep loaded off.
@@ -69,6 +69,8 @@ class ModelsTab(
     fun restore() {
         val uiPath = activity.getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE).getString(LEGACY_KEY_MODEL_PATH, null)
         InferenceService.migrateLegacyModel(activity, registry, uiPath)
+        // The single set of settings 3.0.0 kept becomes the settings of that model (every model has its own now).
+        ModelPage.migrateLegacySettings(activity, registry, uiPath)
         // A copy cut short by the process ending leaves its .part file; none is being written when nothing is checking.
         if (!checking) activity.filesDir.listFiles { f -> f.name.endsWith(PART_SUFFIX) }?.forEach { it.delete() }
         btnAdd.setOnClickListener { openPicker() }

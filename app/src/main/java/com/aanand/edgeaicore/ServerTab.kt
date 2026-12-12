@@ -37,7 +37,7 @@ import dev.architanand.console.views.R as ConsoleR
  */
 class ServerTab(
     private val host: TabHost,
-    private val backend: BackendTab,
+    private val modelPage: ModelPage,
     private val notificationPermissionLauncher: ActivityResultLauncher<String>,
     private val batteryExemptionLauncher: ActivityResultLauncher<Intent>,
 ) {
@@ -81,7 +81,7 @@ class ServerTab(
     private var networkAddress: String? = null
     private var addressJob: Job? = null
     private var replacedAfter: ServerStatusSnapshot? = null
-    // What the last start tried, so a failure names it even after the person changes the Backend tab or the file.
+    // What the last start tried, so a failure names it even after the person changes the model's settings or the file.
     private var triedFile: String? = null
     private var triedBackend: String? = null
 
@@ -191,7 +191,7 @@ class ServerTab(
         boxModel.visibility = if (c.showModelBox || c.showBackendRow) View.VISIBLE else View.GONE
         rowModel.visibility = if (c.showModelBox) View.VISIBLE else View.GONE
         rowBackend.visibility = if (c.showBackendRow) View.VISIBLE else View.GONE
-        tvBackendChip.text = triedBackend ?: backend.chosenBackend()
+        tvBackendChip.text = triedBackend ?: startEntry?.backend.orEmpty()
         startEntry?.let(::showModelEntry)
 
         renderErrorNotice(c, status)
@@ -207,7 +207,7 @@ class ServerTab(
         HeroLine.NO_MODEL -> activity.getString(R.string.status_no_model)
         HeroLine.STEP -> status.detail
         HeroLine.TRIED -> activity.getString(
-            R.string.hero_tried, triedFile ?: startEntry?.let { File(it.path).name }.orEmpty(), triedBackend ?: backend.chosenBackend(),
+            R.string.hero_tried, triedFile ?: startEntry?.let { File(it.path).name }.orEmpty(), triedBackend ?: startEntry?.backend.orEmpty(),
         )
         HeroLine.PORT_MODEL_KEPT -> activity.getString(R.string.server_port_model_kept)
     }
@@ -353,17 +353,18 @@ class ServerTab(
 
     /** Switching the server on (or "Try again"): checks the context size, then asks the service to start. */
     private fun requestStart() {
-        val contextTokens = backend.contextSizeForStart()
-        if (contextTokens == null) {
+        val entry = startEntry
+        // A bad number in the model's own context size box is not saved: the server does not start that model until it is fixed.
+        if (entry != null && modelPage.contextSizeInvalid(entry.id)) {
             host.ui.brief(activity.getString(R.string.context_size_check_backend))
             host.render()
             return
         }
         pendingAction = PendingAction.START
-        triedFile = startEntry?.let { File(it.path).name }
-        triedBackend = backend.chosenBackend()
+        triedFile = entry?.let { File(it.path).name }
+        triedBackend = entry?.backend
         try {
-            startInferenceService(contextTokens)
+            startInferenceService(entry)
             host.appendLog(activity.getString(R.string.log_starting))
             host.ripple()
         } catch (e: IllegalStateException) {
@@ -416,14 +417,20 @@ class ServerTab(
         host.ui.brief(activity.getString(R.string.service_unreachable))
     }
 
-    /** Starts the service with the settings on screen; [contextTokens] is the checked context size (0 = model default). */
-    private fun startInferenceService(contextTokens: Int) {
+    /** Starts the service with the settings the model's own page saved ([entry]'s, so a start never changes them); a null context size is the model's default. */
+    private fun startInferenceService(entry: ModelEntry?) {
         val intent = Intent(activity, InferenceService::class.java).apply {
-            putExtra(InferenceService.EXTRA_MODEL_PATH, startEntry?.path)
+            putExtra(InferenceService.EXTRA_MODEL_PATH, entry?.path)
             // The other models added on the Models tab are not replaced by this one.
             putExtra(InferenceService.EXTRA_KEEP_OTHER_MODELS, true)
+            if (entry != null) {
+                putExtra(InferenceService.EXTRA_BACKEND, entry.backend)
+                putExtra(InferenceService.EXTRA_MAX_NUM_TOKENS, entry.maxNumTokens ?: 0)
+                putExtra(InferenceService.EXTRA_SPECULATIVE_DECODING, entry.speculative)
+                putExtra(InferenceService.EXTRA_VISION_BACKEND, entry.visionBackend)
+                putExtra(InferenceService.EXTRA_AUDIO_BACKEND, entry.audioBackend)
+            }
         }
-        backend.fillStartIntent(intent, contextTokens)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             activity.startForegroundService(intent)
         } else {
