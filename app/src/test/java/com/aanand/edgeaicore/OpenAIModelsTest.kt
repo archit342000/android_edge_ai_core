@@ -226,7 +226,7 @@ class OpenAIModelsTest {
         )
         val json = com.google.gson.JsonParser.parseString(Gson().toJson(entry)).asJsonObject
         assertEquals(
-            // kind and input_modalities are new in 4.0.0 (additive); backend is new too but null here, so omitted.
+            // kind and input_modalities are new in this change (additive); backend is new too but null here, so omitted.
             listOf("id", "object", "created", "owned_by", "kind", "input_modalities", "context_length", "max_context_length", "dynamic_context", "capabilities"),
             json.keySet().toList()
         )

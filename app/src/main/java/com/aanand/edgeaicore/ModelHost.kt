@@ -82,7 +82,8 @@ class ModelHost(
                     }
                 }
             }
-            if (info == null) Log.w(TAG, "A ready model has no engine state to list (id length ${entry.id.length})")
+            // Normal for a moment while a model unloads (the engine leaves before the state does).
+            if (info == null) Log.d(TAG, "A ready model has no engine state to list (id length ${entry.id.length})")
             info
         }
         return ModelInfo.inListOrder(listed)

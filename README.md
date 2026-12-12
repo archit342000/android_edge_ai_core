@@ -130,7 +130,7 @@ Lists every model that is ready now, chat models first, then embedding models, e
 
 Chat entries also have `context_length`, the effective context in tokens (the size set in the app after the clamp to the model's maximum, else the model's declared maximum), and `max_context_length`, the maximum the model file declares; each is left out when unknown. `dynamic_context` is true when that maximum is not a hard limit (`context_length` may exceed it). In `capabilities`, `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works.
 
-Embedding entries have `dimensions`, the full vector length, and `supported_dimensions`, the lengths a vector can be cut to. While no model is ready, `data` is an empty list.
+Embedding entries have `dimensions`, the full vector length, and `supported_dimensions`, the lengths a vector can be cut to. While no model is ready, `data` is an empty list; with no model to load the server is not running.
 
 ### Retrieve a Model
 **GET** `/v1/models/{id}`
@@ -194,7 +194,7 @@ for line in response.iter_lines():
 3.  **Reuse**: send the assistant's reply back exactly as received (unchanged text); an edited or trimmed reply, a changed earlier message or different settings make the server rebuild the context (correct, just slower).
 4.  **Streaming**: Use `stream: true` for the best user experience, as Large Language Models can take time to generate full responses. Closing a connection, streaming or not, cancels the request at once: a request still waiting for the engine gives up its place, and a running one stops before generating any more text. The engine does not interrupt the initial prompt processing, so a request dropped during it keeps the engine busy until that part ends.
 5.  **Token usage**: responses carry real `usage` (prompt, completion, total and cached prompt tokens). For streams, send `"stream_options": {"include_usage": true}` to get a final usage chunk before `data: [DONE]`.
-6.  **Error Handling**: Check for HTTP status codes: 401 for an invalid token; while a model loads or reloads, chat answers 400 `Model not loaded` and `/health`, `/v1/health` and `/v1/load` answer 503; with no model to load the server is not running and the connection is refused; when another app holds port 8080 nothing of Edge AI Core listens (`docs/standards/api.md`). Every error body (and every streamed error event) is OpenAI's `{"error": {"message", "type", "code", "param"}}`; branch on `error.code` (the list is in `docs/standards/api.md`), and expect `param` to be `null`.
+6.  **Error Handling**: Check for HTTP status codes: 401 for an invalid token; while a model loads or reloads, chat answers 400 `Model not loaded` and `/health`, `/v1/health` and `/v1/load` answer 503; with no model to load the server is not running and the connection is refused; when another app holds port 8080 nothing of Edge AI Core listens (`docs/standards/api.md`). Every error body (and every streamed error event) is OpenAI's `{"error": {"message", "type", "code", "param"}}`; branch on `error.code` (the list is in `docs/standards/api.md`), and expect `param` to be `null`, or the name of the offending field (`model` for `model_not_found`).
 
 ---
 

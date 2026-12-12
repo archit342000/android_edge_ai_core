@@ -1247,6 +1247,15 @@ class OpenAIServerTest {
     }
 
     @Test
+    fun anUnknownPathOutsideV1NeedsNoToken() = withServer(newManager(FakeEngineFactory())) {
+        for (path in listOf("/elsewhere", "/")) {
+            val response = client.get(path)
+            assertEquals(path, HttpStatusCode.NotFound, response.status)
+            assertError(response.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: GET $path")
+        }
+    }
+
+    @Test
     fun anEncodedV1PathStillNeedsATokenBeforeAnUnknownUrlIsAnswered() = withServer(newManager(FakeEngineFactory())) {
         for (path in listOf("/%76%31/nope", "/%76%31/models", "/v%31/nope")) {
             val response = client.get(path)
@@ -1259,8 +1268,10 @@ class OpenAIServerTest {
     fun anEncodedIdIsDecodedAndAnEmptyOrTrailingSlashIdIsNotAModel() = withModels(listOf(chatInfo("my model"))) {
         assertEquals(HttpStatusCode.OK, client.get("/v1/models/my%20model", auth).status)
         assertEquals(HttpStatusCode.NotFound, client.get("/v1/models/missing/", auth).status)
-        // An empty id is no model: pinned as a 404 (not the list).
-        assertEquals(HttpStatusCode.NotFound, client.get("/v1/models/", auth).status)
+        // An empty id is no model and no list: it is an unknown URL.
+        val empty = client.get("/v1/models/", auth)
+        assertEquals(HttpStatusCode.NotFound, empty.status)
+        assertError(empty.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: GET /v1/models/")
     }
 
     @Test

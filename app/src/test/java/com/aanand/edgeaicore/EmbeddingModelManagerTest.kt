@@ -154,7 +154,7 @@ class EmbeddingModelManagerTest {
     }
 
     @Test
-    fun theLoadTimeIsTheClockAtLoadStaysTheSameAndGoesWithTheEngine() = runBlocking {
+    fun loadedAtSecondsIsFixedAtLoadAndClearedOnClose() = runBlocking {
         val manager = EmbeddingModelManager(FakeEmbeddingFactory(dimension = 4))
         assertNull(manager.loadedAtSeconds)
         var now = 1_000L

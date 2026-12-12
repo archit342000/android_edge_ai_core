@@ -5,9 +5,9 @@ import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.ContentType
 import io.ktor.http.URLDecodeException
 import io.ktor.http.decodeURLPart
-import io.ktor.http.ContentType
 import io.ktor.serialization.gson.gson
 import io.ktor.server.application.Application
 import io.ktor.server.application.call
@@ -122,7 +122,7 @@ class OpenAIServer(
 
     private fun Application.configureRouting() {
         routing {
-            route("/v1") {
+            route("/$V1") {
                 // Chat Completions
                 post("/chat/completions") {
                     val aiEngineManager = chatSource()
@@ -387,8 +387,8 @@ class OpenAIServer(
                         return@get
                     }
 
-                    // One read of the ready models: each entry is read from its model's current state (a model closing at that moment may show no backend). No model (also while one reloads)
-                    // is an empty list, so a client can tell it from a server error.
+                    // One read of the ready models; a model closing at that moment may show no backend.
+                    // No model (also while one reloads) is an empty list, so a client can tell it from a server error.
                     call.respond(ModelListResponse(data = ModelInfo.inListOrder(modelsSource())))
                 }
 
@@ -477,7 +477,7 @@ class OpenAIServer(
     private fun isUnderV1(path: String): Boolean {
         val first = path.removePrefix("/").substringBefore('/')
         return try {
-            first.decodeURLPart() == "v1"
+            first.decodeURLPart() == V1
         } catch (e: URLDecodeException) {
             true
         }
@@ -519,6 +519,9 @@ class OpenAIServer(
 
     companion object {
         private const val TAG = "OpenAIServer"
+
+        /** The first path segment of the API routes. */
+        private const val V1 = "v1"
 
         /** The port the server listens on. */
         const val PORT = 8080
