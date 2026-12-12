@@ -74,6 +74,8 @@
     <dimen name="nav_item_padding">10dp</dimen>
     <dimen name="nav_item_gap">12dp</dimen>
     <dimen name="nav_icon_size">24dp</dimen>
+    <!-- docs/apps/edge.md "Server on a tablet (rail)": each tab in the rail is 48 by 48 (CAR-2). Material adds 2 above and below each tile of its own, so the tabs are 52 apart (the drawing's are 50). -->
+    <dimen name="rail_tile">48dp</dimen>
     <!-- .side: padding 16px 12px, floating with a gap around it (rule book 5.3) -->
     <dimen name="nav_panel_padding_vertical">16dp</dimen>
     <dimen name="nav_panel_padding_horizontal">12dp</dimen>
@@ -220,7 +222,7 @@
     <!-- hand-off "Server on a tablet": the Server tab is one centred column, 32rem (512) at most -->
     <dimen name="server_measure">512dp</dimen>
 
-    <!-- rule book 2.3: settings and forms are never wider than 40rem -->
+    <!-- rule book 2.3: settings and forms are never wider than 40rem; every reading screen is this one column: Tokens, Models, a model's page and the Server tab with Tests and logs open (CAR-2: 640, not 44rem) -->
     <dimen name="settings_measure">640dp</dimen>
 
     <!-- The named movements (tokens.css keyframes). Each ends at rest: no offset. -->

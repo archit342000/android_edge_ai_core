@@ -59,6 +59,9 @@ class ServerTab(
         activity.findViewById(R.id.tv_headline), activity.findViewById(R.id.tv_server_address), activity.findViewById(R.id.server_controls),
     )
     private val openSpacing = Spacing(openBlock.paddingTop, openBlock.paddingBottom, serverPanel.paddingTop, foldBox.marginTop)
+    /** The width the words of the open block and the boxes keep: the open screen's 32rem, or a reading screen's 640 dp ([setReading]). */
+    private var columnPx = activity.resources.getDimensionPixelSize(R.dimen.server_measure)
+    private val columns: List<ReadingColumn>
     private val tvSwitchReason: TextView = activity.findViewById(R.id.tv_switch_reason)
     private val tvHeadline: TextView = activity.findViewById(R.id.tv_headline)
     private val tvServerAddress: TextView = activity.findViewById(R.id.tv_server_address)
@@ -96,6 +99,7 @@ class ServerTab(
     val replacedSinceFailure: Boolean get() = replacedAfter != null && replacedAfter === ServerStatusStore.current
 
     init {
+        columns = listOf(ReadingColumn.attach(openBlock) { columnPx }, ReadingColumn.attach(serverPanel) { columnPx })
         tvServerAddress.text = MainActivity.SERVER_ADDRESS
         // The top block stands bare on the open sphere (rule book 3.3): its dots give way to each line and to the light.
         DotSphereView.markBare(DotSphereView.Bare.WORDS, tvStatusWord, tvHeadline, tvStatus, tvServerAddress, tvNetworkAddress)
@@ -110,9 +114,15 @@ class ServerTab(
         reading = open
         readingHidden.forEach { it.visibility = if (open) View.GONE else View.VISIBLE }
         tvStatusAside.visibility = if (open) View.VISIBLE else View.GONE
-        // The open screen centres the whole hero, the light and its label included; the reading screen is a status line from edge to edge
+        // The open screen centres the whole hero, the light and its label included; the reading screen is a status line across the column
         // on the reading panel (the page's panel, as Backend and Tokens have), so the sphere is behind glass.
         statusLine.updateLayoutParams<ViewGroup.LayoutParams> { width = if (open) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT }
+        val measure = when (FramePolicy.serverColumnMeasure(open)) {
+            FramePolicy.Measure.READING -> R.dimen.settings_measure
+            FramePolicy.Measure.OPEN_SCREEN -> R.dimen.server_measure
+        }
+        columnPx = activity.resources.getDimensionPixelSize(measure)
+        columns.forEach { it.update() }
         serverColumn.setBackgroundResource(if (open) R.drawable.page_panel else 0)
         serverColumn.elevation = activity.resources.getDimension(if (open) R.dimen.page_panel_elevation else R.dimen.elevation_none)
         val r = activity.resources
