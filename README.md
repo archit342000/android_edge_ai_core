@@ -134,7 +134,7 @@ image = client.embeddings.create(model="embeddinggemma-2-740m",
     input=[[{"type": "image_url", "image_url": {"url": f"data:image/png;base64,{cat}"}}]])   # one image, one vector
 mixed = [{"type": "text", "text": "a cat"}, {"type": "input_audio", "input_audio": {"data": wav_base64, "format": "wav"}}]
 ```
-Parts are `text`, `image_url` (a base64 data URL of PNG or JPEG; WebP is accepted by the server but the engine cannot decode it) and `input_audio` (`format` `wav` or `mp3`); a model without that input gets `400 unsupported_input`, an image or audio the engine cannot read `400 Input could not be decoded`, and the decoded media of a request may total 32 MiB. The 1024-token limit counts the whole item: an image costs about 128 tokens and audio about 25 a second (8 images or 40 s of audio at most). The chat route takes the same `input_audio` part (it replaces 3.0.0's `audio_url`, which is now a `400`). The full contract, with every error, is `docs/standards/api-embeddings.md`.
+Parts are `text`, `image_url` (a base64 data URL of PNG or JPEG; WebP is accepted by the server but the engine cannot decode it) `input_audio` (`format` `wav` or `mp3`) and `video_url` (a base64 data URL of an MP4, read as at most 16 frames by the app's own sampling; limits in `api-embeddings.md`); a model without that input gets `400 unsupported_input`, an image or audio the engine cannot read `400 Input could not be decoded`, and the decoded media of a request may total 32 MiB. The 1024-token limit counts the whole item: an image costs about 128 tokens and audio about 25 a second (7 to 8 images or 40 s of audio at most). The chat route takes the same `input_audio` part (it replaces 3.0.0's `audio_url`, which is now a `400`). The full contract, with every error, is `docs/standards/api-embeddings.md`.
 
 ### List Models
 **GET** `/v1/models`
@@ -150,7 +150,7 @@ Lists every model that is ready now, chat models first, then embedding models, e
    "kind": "embedding", "input_modalities": ["text", "image", "audio"], "backend": "CPU",
    "dimensions": 768, "supported_dimensions": [768, 512, 256, 128]}]}
 ```
-`id` is the model file's name without its extension (a chat request's `model` must be the id of one of the server's chat models; percent-encode an id in the retrieve URL). `kind` is `chat` or `embedding`; `input_modalities` lists what the model accepts (`text`, `image`, `audio`); `backend` is the one in use (`CPU`, `GPU` or `NPU`). `created` is when the model was loaded, in epoch seconds.
+`id` is the model file's name without its extension (a chat request's `model` must be the id of one of the server's chat models; percent-encode an id in the retrieve URL). `kind` is `chat` or `embedding`; `input_modalities` lists what the model accepts (`text`, `image`, `audio`, `video` for an embedding model with image input); `backend` is the one in use (`CPU`, `GPU` or `NPU`). `created` is when the model was loaded, in epoch seconds.
 
 Chat entries also have `context_length`, the effective context in tokens (the size set in the app after the clamp to the model's maximum, else the model's declared maximum), and `max_context_length`, the maximum the model file declares; each is left out when unknown. `dynamic_context` is true when that maximum is not a hard limit (`context_length` may exceed it). In `capabilities`, `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works.
 

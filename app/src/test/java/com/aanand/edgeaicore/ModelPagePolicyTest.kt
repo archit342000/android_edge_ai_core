@@ -75,13 +75,18 @@ class ModelPagePolicyTest {
         assertEquals(TakesWords.TEXT_PICTURES, takes(EntryKind.CHAT, true, false))
         assertEquals(TakesWords.TEXT_SOUND, takes(EntryKind.CHAT, false, true))
         assertEquals(TakesWords.TEXT_PICTURES_SOUND, takes(EntryKind.CHAT, true, true))
-        // No "video" until the app can embed video (AEAC-60): an embedding model reads like a chat model.
-        assertEquals(TakesWords.TEXT_PICTURES_SOUND, takes(EntryKind.EMBEDDING, true, true))
+        // An embedding model with image input also takes video (the app reads it as frames, AEAC-60).
+        assertEquals(TakesWords.TEXT_PICTURES_SOUND_VIDEO, takes(EntryKind.EMBEDDING, true, true))
+        assertEquals(TakesWords.TEXT_PICTURES_VIDEO, takes(EntryKind.EMBEDDING, true, false))
+        assertEquals(TakesWords.TEXT_SOUND, takes(EntryKind.EMBEDDING, false, true))
+        assertEquals(TakesWords.TEXT, takes(EntryKind.EMBEDDING, false, false))
     }
 
     @Test
-    fun takesWordsNeverMentionVideo() {
+    fun onlyTheEmbeddingTakesWordsMentionVideo() {
         assertEquals("Text, pictures and sound", StringResources.get("strings_models.xml", "takes_text_pictures_sound"))
+        assertEquals("Text, pictures, sound and video", StringResources.get("strings_models.xml", "takes_text_pictures_sound_video"))
+        assertEquals("Text, pictures and video", StringResources.get("strings_models.xml", "takes_text_pictures_video"))
         for (name in listOf("takes_text", "takes_text_pictures", "takes_text_sound", "takes_text_pictures_sound")) {
             assertFalse(name, StringResources.get("strings_models.xml", name).contains("video"))
         }

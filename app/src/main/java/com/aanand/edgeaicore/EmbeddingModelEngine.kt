@@ -7,7 +7,19 @@ import com.google.ai.edge.litertlm.EmbeddingOptions
 import com.google.ai.edge.litertlm.InputData
 
 /** What to compute: vectors normalised to length 1 by default, optionally cut to [outputSize] values. */
-data class EmbeddingRequestOptions(val normalize: Boolean = true, val outputSize: Int? = null)
+data class EmbeddingRequestOptions(
+    val normalize: Boolean = true,
+    val outputSize: Int? = null,
+    /** The vision tokens each image costs; null leaves the engine's own cost. Set for the frames of a video. */
+    val visionTokensPerImage: Int? = null
+)
+
+/** The library's options for a call. */
+internal fun nativeOptions(options: EmbeddingRequestOptions) = EmbeddingOptions(
+    normalize = options.normalize,
+    outputSize = options.outputSize,
+    visionTokensPerImage = options.visionTokensPerImage
+)
 
 /**
  * The part of the LiteRT-LM `EmbeddingEngine` that [EmbeddingModelManager] uses, so the manager can be tested with a fake
@@ -44,7 +56,7 @@ class LiteRtEmbeddingModelEngine(private val engine: EmbeddingEngine) : Embeddin
         embedParts(items.map { listOf<InputData>(InputData.Text(it)) }, options)
 
     override fun embedParts(items: List<List<InputData>>, options: EmbeddingRequestOptions): List<FloatArray> {
-        val native = EmbeddingOptions(normalize = options.normalize, outputSize = options.outputSize)
+        val native = nativeOptions(options)
         return refusingBadInput {
             if (items.size == 1) listOf(engine.computeEmbedding(items[0], native).embedding)
             else engine.computeEmbeddingBatch(items, native).map { it.embedding }

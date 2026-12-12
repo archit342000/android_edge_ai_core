@@ -22,6 +22,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.io.File
 import kotlin.coroutines.EmptyCoroutineContext
 
 class InferenceService : Service() {
@@ -69,6 +70,7 @@ class InferenceService : Service() {
             chatSource = { host.primaryChat() ?: idleChat },
             router = ModelRouter.of(host),
             modelsSource = host::readyModels,
+            videoDecoder = MediaVideoFrameDecoder(File(cacheDir, "video"), RetrieverVideoExtractor(MediaMetadataRetrieverReader.Factory)),
             isValidToken = tokenManager::isValidToken
         )
         createNotificationChannel()

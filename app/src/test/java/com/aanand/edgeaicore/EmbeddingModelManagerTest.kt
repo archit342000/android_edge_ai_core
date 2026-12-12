@@ -2,6 +2,7 @@ package com.aanand.edgeaicore
 
 import com.google.ai.edge.litertlm.InputData
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -207,6 +208,66 @@ class EmbeddingModelManagerTest {
             fail("expected EngineBusyException")
         } catch (e: EngineBusyException) {
             // expected: the same cap as embed
+        }
+    }
+
+    private fun group(index: Int, text: String, options: EmbeddingRequestOptions = EmbeddingRequestOptions(), log: MutableList<String>? = null) =
+        EmbeddingCallGroup(listOf(index), options) {
+            log?.add("make $text")
+            listOf(listOf<InputData>(InputData.Text(text)))
+        }
+
+    @Test
+    fun embedGroupsRunsTheGroupsInOrderUnderOneLockHoldAndOneHeldCall() = runBlocking {
+        val log = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val engine = object : EmbeddingModelEngine {
+            override fun embed(items: List<String>, options: EmbeddingRequestOptions) = items.map { FloatArray(4) { 0.5f } }
+            override fun embedParts(items: List<List<InputData>>, options: EmbeddingRequestOptions): List<FloatArray> {
+                log.add("embed ${(items[0][0] as InputData.Text).text} tokens=${options.visionTokensPerImage}")
+                return items.map { FloatArray(4) { 0.5f } }
+            }
+            override fun close() = Unit
+        }
+        val manager = EmbeddingModelManager { engine }
+        manager.load(entry(), null)
+        manager.maxHeldRequests = 1
+        val results = manager.embedGroups(listOf(group(0, "a", log = log), group(1, "b", EmbeddingRequestOptions(visionTokensPerImage = 32), log)))
+        assertEquals(listOf(1, 1), results.map { it.size })
+        // each group is made just before it runs, in order
+        assertEquals(listOf("make a", "embed a tokens=null", "make b", "embed b tokens=32"), log.toList().filterNot { it == "embed Hello tokens=null" })
+        // the held slot was released: a second call with the cap at 1 is not refused
+        assertEquals(1, manager.embedGroups(listOf(group(0, "c"))).size)
+    }
+
+    @Test
+    fun embedGroupsStopsBeforeTheNextGroupWhenTheCallerIsCancelled() = runBlocking {
+        val manager = EmbeddingModelManager { PartsEngine() }
+        manager.load(entry(), null)
+        val made = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val inFirst = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val first = EmbeddingCallGroup(listOf(0), EmbeddingRequestOptions()) {
+            made.add("first")
+            inFirst.countDown()
+            release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            listOf(listOf<InputData>(InputData.Text("a")))
+        }
+        val job = launch(kotlinx.coroutines.Dispatchers.Default) { manager.embedGroups(listOf(first, group(1, "b", log = made))) }
+        inFirst.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        job.cancel()
+        release.countDown()
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals(listOf("first"), made.toList())
+    }
+
+    @Test
+    fun embedGroupsWithNothingLoadedIsRefused() = runBlocking {
+        try {
+            EmbeddingModelManager(FakeEmbeddingFactory()).embedGroups(listOf(group(0, "x")))
+            fail("expected ModelNotLoadedException")
+        } catch (e: ModelNotLoadedException) {
+            // expected
         }
     }
 }

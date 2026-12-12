@@ -189,7 +189,9 @@ class EmbeddingRequestValidatorTest {
         assertRefusedM(input("[[1]]"), "input", shape)
         assertRefusedM(input("""[{}]"""), "input", type)
         assertRefusedM(input("""[{"type":5}]"""), "input", type)
-        assertRefusedM(input("""[{"type":"video_url"}]"""), "input", type)
+        // AEAC-60 adds video_url as a part (a new 4.0.0 part, not a break): a part with no url is a bad video part
+        assertRefusedM(input("""[{"type":"video_url"}]"""), "input", EmbeddingRequestValidator.MESSAGE_PART_VIDEO)
+        assertRefusedM(input("""[{"type":"video"}]"""), "input", type)
         // 4.0.0 break: audio_url is no longer a part
         assertRefusedM(input("""[{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,AAAA"}}]"""), "input", type)
         assertRefusedM(input("[{\"type\":\"text\"}]"), "input", EmbeddingRequestValidator.MESSAGE_PART_TEXT)
@@ -286,5 +288,66 @@ class EmbeddingRequestValidatorTest {
         val outcome = validate(input("[${image("data:image/png;base64,SECRET*")}]"), inputs = media)
         assertFalse(outcome.error!!.message.contains("SECRET"))
         assertFalse(validate(input("[${text("secret words")},{\"type\":\"secret\"}]")).error!!.message.contains("secret"))
+    }
+
+    private val mp4 = "data:video/mp4;base64,"
+    private fun video(url: String = mp4 + "AAAA") = """{"type":"video_url","video_url":{"url":"$url"}}"""
+    private val withVideo = InputModes(image = true, audio = true)
+
+    @Test
+    fun aVideoPartLeavesAPlaceholderAndItsBytesInTheJob() {
+        val job = validate(input("[${text()},${video()},${image()}]"), inputs = withVideo).job!!
+        val parts = job.items.single()
+        assertEquals(3, parts.size)
+        assertTrue(parts[0] is InputData.Text && parts[1] is InputData.Image && parts[2] is InputData.Image)
+        assertEquals(0, (parts[1] as InputData.Image).bytes.size)
+        val part = job.videos.single()
+        assertEquals(0, part.item)
+        assertEquals(1, part.position)
+        assertArrayEquals(byteArrayOf(0, 0, 0), part.bytes)
+    }
+
+    @Test
+    fun aVideoNeedsImageInput() {
+        assertUnsupported(input("[${video()}]"), ErrorDetail.VIDEO_UNSUPPORTED, InputModes())
+        assertUnsupported(input("[${video()}]"), ErrorDetail.VIDEO_UNSUPPORTED, InputModes(audio = true))
+        assertNotNull(validate(input("[${video()}]"), inputs = InputModes(image = true)).job)
+    }
+
+    @Test
+    fun aVideoOfAnotherContainerIsUnsupportedBeforeTheCapAndTheBase64() {
+        for (url in listOf("data:video/webm;base64,AAAA", "data:video/quicktime;base64,AAAA", "data:video/mp4;codecs=avc1;base64,AAAA", "data:video/webm;base64,AA*A")) {
+            assertUnsupported(input("[${video(url)}]"), ErrorDetail.VIDEO_NOT_MP4, withVideo)
+            assertUnsupported(input("[${video(url)}]"), ErrorDetail.VIDEO_NOT_MP4, withVideo, maxMedia = 1)
+        }
+    }
+
+    @Test
+    fun aMalformedVideoPartIsRefusedWithItsMessage() {
+        val bad = EmbeddingRequestValidator.MESSAGE_PART_VIDEO
+        assertRefusedM(input("[${video("https://x/y.mp4")}]"), "input", bad)
+        assertRefusedM(input("[${video("AAAA")}]"), "input", bad)
+        assertRefusedM(input("""[{"type":"video_url","video_url":"x"}]"""), "input", bad)
+        assertRefusedM(input("""[{"type":"video_url","video_url":{"url":5}}]"""), "input", bad)
+        assertRefusedM(input("[${video(mp4)}]"), "input", EmbeddingRequestValidator.MESSAGE_MALFORMED_BASE64)
+        assertRefusedM(input("[${video(mp4 + "AAA")}]"), "input", EmbeddingRequestValidator.MESSAGE_MALFORMED_BASE64)
+        assertRefusedM(input("[${video(mp4 + "AA*A")}]"), "input", EmbeddingRequestValidator.MESSAGE_MALFORMED_BASE64)
+    }
+
+    @Test
+    fun theVideoBytesCountTowardTheMediaCap() {
+        // 8 characters decode to at most 6 bytes: 6 + 6 is 12
+        val two = input("[${video(mp4 + "AAAAAAAA")},${audio("AAAAAAAA")}]")
+        assertNotNull(validate(two, inputs = media, maxMedia = 12).job)
+        assertEquals(EmbeddingRequestValidator.MESSAGE_MEDIA_TOO_LARGE, validate(two, inputs = media, maxMedia = 11).error!!.message)
+    }
+
+    @Test
+    fun atMostFourVideosPerRequestAcrossItems() {
+        val four = input("[${video()},${video()}]", "[${video()},${video()}]")
+        val job = validate(four, inputs = withVideo).job!!
+        assertEquals(listOf(0 to 0, 0 to 1, 1 to 0, 1 to 1), job.videos.map { it.item to it.position })
+        val five = input("[${video()},${video()}]", "[${video()},${video()},${video()}]")
+        assertRefused(five, "input", "Input holds more than 4 videos", inputs = withVideo)
     }
 }

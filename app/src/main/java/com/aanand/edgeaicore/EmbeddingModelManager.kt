@@ -4,6 +4,9 @@ import android.util.Log
 import com.google.ai.edge.litertlm.InputData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -115,7 +118,7 @@ class EmbeddingModelManager(
      * @throws EngineBusyException when more than [maxHeldRequests] calls are held, or the lock was not free within [queueWaitMs]
      */
     suspend fun embed(items: List<String>, options: EmbeddingRequestOptions = EmbeddingRequestOptions()): List<FloatArray> =
-        withEngine { it.embed(items, options) }
+        withEngine { engine, _ -> engine.embed(items, options) }
 
     /**
      * Computes one vector per item, an item being its parts (text, image, audio) in order; same lock, cap and wait as [embed].
@@ -124,9 +127,27 @@ class EmbeddingModelManager(
      * @throws EngineBusyException when more than [maxHeldRequests] calls are held, or the lock was not free within [queueWaitMs]
      */
     suspend fun embedParts(items: List<List<InputData>>, options: EmbeddingRequestOptions = EmbeddingRequestOptions()): List<FloatArray> =
-        withEngine { it.embedParts(items, options) }
+        withEngine { engine, _ -> engine.embedParts(items, options) }
 
-    private suspend fun withEngine(call: (EmbeddingModelEngine) -> List<FloatArray>): List<FloatArray> {
+    /**
+     * Runs [groups] one after the other in one held slot and one lock hold: for each, the request's job is checked (a client
+     * that left stops the loop before the next group, with a [CancellationException]), the group makes its items (decoding a
+     * video), and the engine embeds them. One list of vectors per group, in group order. Same cap and wait as [embed].
+     *
+     * @throws ModelNotLoadedException when nothing is loaded
+     * @throws EngineBusyException when more than [maxHeldRequests] calls are held, or the lock was not free within [queueWaitMs]
+     */
+    suspend fun embedGroups(groups: List<EmbeddingCallGroup>): List<List<FloatArray>> =
+        withEngine { engine, job ->
+            groups.map { group ->
+                job.ensureActive()
+                val items = group.items()
+                job.ensureActive()
+                engine.embedParts(items, group.options)
+            }
+        }
+
+    private suspend fun <T> withEngine(call: (EmbeddingModelEngine, Job) -> T): T {
         if (!isModelLoaded) throw ModelNotLoadedException()
         if (held.incrementAndGet() > maxHeldRequests) {
             held.decrementAndGet()
@@ -139,7 +160,7 @@ class EmbeddingModelManager(
                 if (!acquired) throw EngineBusyException()
                 try {
                     val current = synchronized(engineLock) { engine } ?: throw ModelNotLoadedException()
-                    call(current)
+                    call(current, coroutineContext.job)
                 } finally {
                     lock.unlock()
                 }

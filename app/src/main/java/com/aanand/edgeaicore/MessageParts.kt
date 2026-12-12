@@ -7,6 +7,9 @@ object MessageParts {
     const val TYPE_TEXT = "text"
     const val TYPE_IMAGE = "image_url"
 
+    /** The video part of an embeddings item: a base64 data URL of an MP4. Not a chat part. */
+    const val TYPE_VIDEO = "video_url"
+
     /** OpenAI's audio part: `input_audio` with base64 `data` and a `format`. */
     const val TYPE_AUDIO = "input_audio"
 

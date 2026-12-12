@@ -9,6 +9,15 @@ import org.junit.Test
 
 class EmbeddingModelEngineTest {
     @Test
+    fun theNativeOptionsCarryTheVisionCostOnlyWhenSet() {
+        val plain = nativeOptions(EmbeddingRequestOptions(normalize = true, outputSize = 256))
+        assertEquals(true, plain.normalize)
+        assertEquals(256, plain.outputSize)
+        assertEquals(null, plain.visionTokensPerImage)
+        assertEquals(32, nativeOptions(EmbeddingRequestOptions(visionTokensPerImage = 32)).visionTokensPerImage)
+    }
+
+    @Test
     fun theNativeTooLongStatusIsRecognised() {
         val native = RuntimeException(
             "ComputeEmbedding failed: INVALID_ARGUMENT: ERROR: [embedding_engine_impl.cc:1619]\n" +

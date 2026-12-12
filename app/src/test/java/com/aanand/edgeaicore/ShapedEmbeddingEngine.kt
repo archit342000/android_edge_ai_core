@@ -20,12 +20,15 @@ class ShapedEmbeddingEngine(
     val options = CopyOnWriteArrayList<EmbeddingRequestOptions>()
     /** The items of every call that carried media, as the engine received them (text-only calls are in [calls]). */
     val partCalls = CopyOnWriteArrayList<List<List<InputData>>>()
+    /** The options of every call in [partCalls], in the same order. */
+    val partOptions = CopyOnWriteArrayList<EmbeddingRequestOptions>()
     @Volatile private var pinged = false
 
     /** Text-only items go through [embed] as one call; an item with media gets a vector seeded from its bytes. */
     override fun embedParts(items: List<List<InputData>>, options: EmbeddingRequestOptions): List<FloatArray> {
         if (items.all { it.size == 1 && it[0] is InputData.Text }) return embed(items.map { (it[0] as InputData.Text).text }, options)
         partCalls.add(items)
+        partOptions.add(options)
         failure(items.map { "media" })?.let { throw it }
         return items.map { parts -> vectorOf(parts.joinToString("|") { describe(it) }, options) }
     }

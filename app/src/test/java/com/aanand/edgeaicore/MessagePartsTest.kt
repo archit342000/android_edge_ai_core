@@ -17,6 +17,13 @@ class MessagePartsTest {
 
     // The audio case uses input_audio: audio_url was removed in 4.0.0 (see theRemovedAudioUrlPartIsNoLongerAnAudioPart)
     @Test
+    fun theVideoPartTypeIsNotAChatPart() {
+        assertEquals("video_url", MessageParts.TYPE_VIDEO)
+        assertFalse(MessageParts.hasImage(listOf(message(MessageParts.TYPE_VIDEO))))
+        assertFalse(MessageParts.hasAudio(listOf(message(MessageParts.TYPE_VIDEO))))
+    }
+
+    @Test
     fun imageAndAudioPartsAreFound() {
         assertTrue(MessageParts.hasImage(listOf(message("text", "image_url"))))
         assertFalse(MessageParts.hasAudio(listOf(message("text", "image_url"))))

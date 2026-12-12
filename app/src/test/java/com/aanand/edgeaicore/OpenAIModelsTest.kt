@@ -319,6 +319,17 @@ class OpenAIModelsTest {
     }
 
     @Test
+    fun anEmbeddingModelWithImageInputAlsoListsVideoAfterAudio() {
+        fun modalities(inputs: InputModes) = ModelInfo.fromEmbedding("e", 1L, "CPU", inputs, 768).input_modalities
+        assertEquals(listOf("text", "image", "audio", "video"), modalities(InputModes(image = true, audio = true)))
+        assertEquals(listOf("text", "image", "video"), modalities(InputModes(image = true)))
+        assertEquals(listOf("text", "audio"), modalities(InputModes(audio = true)))
+        assertEquals(listOf("text"), modalities(InputModes()))
+        // a chat model never lists video
+        assertEquals(listOf("text", "image", "audio"), InputModality.of(text = true, image = true, audio = true))
+    }
+
+    @Test
     fun anEmbeddingEntryOfUnknownLengthOmitsDimensions() {
         val json = com.google.gson.JsonParser.parseString(Gson().toJson(ModelInfo.fromEmbedding("e", 1L, "CPU", InputModes(), null))).asJsonObject
         assertFalse(json.has("dimensions"))

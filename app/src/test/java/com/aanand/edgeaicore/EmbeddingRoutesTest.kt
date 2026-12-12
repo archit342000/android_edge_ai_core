@@ -59,10 +59,11 @@ class EmbeddingRoutesTest {
         entries: List<ModelEntry>,
         managers: Map<String, EmbeddingModelManager>,
         chat: AiEngineManager? = null,
-        onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = { _, _ -> null }
+        onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = { _, _ -> null },
+        videoDecoder: VideoFrameDecoder = VideoFrameDecoder.NONE
     ): OpenAIServer {
         val router = ModelRouter({ id -> entries.firstOrNull { it.id == id } }, { id -> chat.takeIf { id == "chat" } }, { id -> managers[id] })
-        return OpenAIServer(chatSource = { chat ?: AiEngineManager(FakeEngineFactory()) }, router = router, onClientGone = onClientGone, isValidToken = { it == token })
+        return OpenAIServer(chatSource = { chat ?: AiEngineManager(FakeEngineFactory()) }, router = router, onClientGone = onClientGone, videoDecoder = videoDecoder, isValidToken = { it == token })
     }
 
     private fun run(server: OpenAIServer, block: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
@@ -99,6 +100,20 @@ class EmbeddingRoutesTest {
     /** A server whose embedding model `e` takes images and audio too. */
     private fun withMedia(engine: ShapedEmbeddingEngine = ShapedEmbeddingEngine()): OpenAIServer =
         server(listOf(entry("e", inputs = InputModes(image = true, audio = true))), mapOf("e" to loaded(engine)))
+
+    private val mp4Part = """{"type":"video_url","video_url":{"url":"data:video/mp4;base64,AAAA"}}"""
+    private val webmPart = """{"type":"video_url","video_url":{"url":"data:video/webm;base64,AAAA"}}"""
+
+    /** A server whose embedding model `e` takes images, audio and so video, with [decoder] for the video. */
+    private fun withVideo(
+        engine: ShapedEmbeddingEngine = ShapedEmbeddingEngine(),
+        decoder: VideoFrameDecoder = FakeVideoDecoder(),
+        configure: EmbeddingModelManager.() -> Unit = {},
+        onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = { _, _ -> null }
+    ): OpenAIServer = server(
+        listOf(entry("e", inputs = InputModes(image = true, audio = true))), mapOf("e" to loaded(engine).also(configure)),
+        onClientGone = onClientGone, videoDecoder = decoder
+    )
 
     private val pngPart = """{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}"""
     private val wavPart = """{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}"""
@@ -643,6 +658,159 @@ class EmbeddingRoutesTest {
             gate.countDown()
             assertEquals(HttpStatusCode.OK, first.await().status)
             assertEquals(listOf(listOf("first")), engine.calls.toList())
+        }
+    }
+
+
+    @Test
+    fun aFiveSecondVideoGivesOneUnitVectorFromFiveFramesInTimeOrder() {
+        val engine = ShapedEmbeddingEngine()
+        run(withVideo(engine, FakeVideoDecoder(frames = 5))) {
+            val response = embed("""{"model":"e","input":[[$mp4Part]]}""")
+            assertEquals(HttpStatusCode.OK, response.status)
+            val data = json(response.bodyAsText())["data"].asJsonArray
+            assertEquals(1, data.size())
+            assertEquals(1.0, norm(floats(data[0])), 1e-5)
+            val parts = engine.partCalls.single().single()
+            assertEquals(listOf<Byte>(0, 1, 2, 3, 4), parts.map { (it as com.google.ai.edge.litertlm.InputData.Image).bytes.single() })
+            assertEquals(VideoSampling.VISION_TOKENS_PER_FRAME, engine.partOptions.single().visionTokensPerImage)
+        }
+    }
+
+    @Test
+    fun textBesideAVideoKeepsItsPlace() {
+        val engine = ShapedEmbeddingEngine()
+        run(withVideo(engine, FakeVideoDecoder(frames = 2))) {
+            val response = embed("""{"model":"e","input":[[{"type":"text","text":"task"},$mp4Part,{"type":"text","text":"end"}]]}""")
+            assertEquals(HttpStatusCode.OK, response.status)
+            val parts = engine.partCalls.single().single()
+            assertEquals(listOf("Text", "Image", "Image", "Text"), parts.map { it.javaClass.simpleName })
+        }
+    }
+
+    @Test
+    fun twoVideosOfOneItemGetEightFramesEach() {
+        val decoder = FakeVideoDecoder(frames = 30)
+        val engine = ShapedEmbeddingEngine()
+        run(withVideo(engine, decoder)) {
+            assertEquals(HttpStatusCode.OK, embed("""{"model":"e","input":[[$mp4Part,$mp4Part]]}""").status)
+            assertEquals(listOf(8, 8), decoder.maxFramesAsked.toList())
+            assertEquals(16, engine.partCalls.single().single().size)
+        }
+    }
+
+    @Test
+    fun aPlainImageItemBesideAVideoKeepsItsDefaultCostAndTheAnswerKeepsTheOrder() {
+        val engine = ShapedEmbeddingEngine()
+        run(withVideo(engine, FakeVideoDecoder(frames = 3))) {
+            val together = json(embed("""{"model":"e","input":[[$pngPart],[$mp4Part]]}""").bodyAsText())["data"].asJsonArray
+            assertEquals(listOf(0, 1), together.map { it.asJsonObject["index"].asInt })
+            assertEquals(2, engine.partCalls.size)
+            assertEquals(null, engine.partOptions[0].visionTokensPerImage)
+            assertEquals(VideoSampling.VISION_TOKENS_PER_FRAME, engine.partOptions[1].visionTokensPerImage)
+            // item 0 is the same vector as when the image is sent alone
+            val alone = json(embed("""{"model":"e","input":[[$pngPart]]}""").bodyAsText())["data"].asJsonArray
+            assertArrayEquals(floats(alone[0]), floats(together[0]), 1e-6f)
+        }
+    }
+
+    @Test
+    fun aVideoTheDecoderRefusesIs400UnsupportedInputAndTheEngineIsNeverCalled() {
+        val engine = ShapedEmbeddingEngine()
+        run(withVideo(engine, FakeVideoDecoder(failure = VideoUnsupportedException()))) {
+            val response = embed("""{"model":"e","input":[[$mp4Part]]}""")
+            assertEquals(HttpStatusCode.BadRequest, response.status)
+            assertError(response.bodyAsText(), "invalid_request_error", "unsupported_input", "input", "Video must be an MP4 the phone can decode")
+            assertTrue(engine.partCalls.isEmpty())
+        }
+    }
+
+    @Test
+    fun anUnexpectedDecoderFailureIs500WithTheFixedMessage() {
+        run(withVideo(decoder = FakeVideoDecoder(failure = IllegalStateException("secret detail")))) {
+            val response = embed("""{"model":"e","input":[[$mp4Part]]}""")
+            assertEquals(HttpStatusCode.InternalServerError, response.status)
+            assertError(response.bodyAsText(), "server_error", "inference_failed", null)
+            assertFalse(response.bodyAsText().contains("secret"))
+        }
+    }
+
+    @Test
+    fun aVideoForAModelWithoutImageInputOrOfAnotherContainerIsUnsupportedInput() {
+        run(single()) {
+            val response = embed("""{"model":"e","input":[[$mp4Part]]}""")
+            assertEquals(HttpStatusCode.BadRequest, response.status)
+            assertError(response.bodyAsText(), "invalid_request_error", "unsupported_input", "input", "Model does not support video input")
+        }
+        val decoder = FakeVideoDecoder()
+        run(withVideo(decoder = decoder)) {
+            val response = embed("""{"model":"e","input":[[$webmPart]]}""")
+            assertError(response.bodyAsText(), "invalid_request_error", "unsupported_input", "input", "Video must be an MP4")
+            assertTrue(decoder.videos.isEmpty())
+        }
+    }
+
+    @Test
+    fun theDecodeRunsInsideTheHeldSlotSoAFullCapRefusesAtOnce() {
+        val gate = CountDownLatch(1)
+        val decoder = FakeVideoDecoder(gate = gate)
+        run(withVideo(decoder = decoder, configure = { maxHeldRequests = 1 })) {
+            val first = scope.async { embed("""{"model":"e","input":[[$mp4Part]]}""") }
+            waitUntil { decoder.videos.size >= 1 }
+            val started = System.currentTimeMillis()
+            val refused = embed("""{"model":"e","input":"b"}""")
+            assertEquals(HttpStatusCode.ServiceUnavailable, refused.status)
+            assertError(refused.bodyAsText(), "server_error", "server_busy", null)
+            assertTrue("refused before the decode finished", System.currentTimeMillis() - started < 5_000)
+            assertEquals(1, decoder.videos.size)
+            gate.countDown()
+            assertEquals(HttpStatusCode.OK, first.await().status)
+        }
+    }
+
+    @Test
+    fun theDecodeHoldsTheModelsLockSoAWaitingCallTimesOut() {
+        val gate = CountDownLatch(1)
+        val decoder = FakeVideoDecoder(gate = gate)
+        run(withVideo(decoder = decoder, configure = { queueWaitMs = 150 })) {
+            val first = scope.async { embed("""{"model":"e","input":[[$mp4Part]]}""") }
+            waitUntil { decoder.videos.size >= 1 }
+            val waited = embed("""{"model":"e","input":"b"}""")
+            assertEquals(HttpStatusCode.ServiceUnavailable, waited.status)
+            assertError(waited.bodyAsText(), "server_error", "server_busy", null)
+            gate.countDown()
+            first.await()
+        }
+    }
+
+    @Test
+    fun aClientThatLeavesDuringTheFirstVideoStopsTheLoopBeforeTheSecond() {
+        val gate = CountDownLatch(1)
+        val decoder = FakeVideoDecoder(gate = gate)
+        val engine = ShapedEmbeddingEngine()
+        val leave = AtomicReference<(() -> Unit)?>(null)
+        val watch: (ApplicationCall, () -> Unit) -> DisposableHandle? = { _, onGone ->
+            leave.set(onGone)
+            null
+        }
+        run(withVideo(engine, decoder, onClientGone = watch)) {
+            val request = scope.async { embed("""{"model":"e","input":[[$mp4Part],[$mp4Part]]}""") }
+            waitUntil { decoder.videos.size >= 1 && leave.get() != null }
+            leave.get()!!.invoke()
+            gate.countDown()
+            request.await()
+            // the decode that was running finished; nothing else was decoded or embedded
+            assertEquals(1, decoder.videos.size)
+            assertTrue(engine.partCalls.isEmpty())
+        }
+    }
+
+    @Test
+    fun aRequestWithoutVideoNeverTouchesTheDecoder() {
+        val decoder = FakeVideoDecoder()
+        run(withVideo(decoder = decoder)) {
+            assertEquals(HttpStatusCode.OK, embed("""{"model":"e","input":[[$pngPart]]}""").status)
+            assertTrue(decoder.videos.isEmpty())
         }
     }
 

@@ -249,6 +249,15 @@ data class ErrorDetail(
         /** 400: an audio part for a model without an audio encoder. */
         val AUDIO_UNSUPPORTED = ErrorDetail("Model does not support audio input", TYPE_INVALID_REQUEST, CODE_UNSUPPORTED_INPUT)
 
+        /** 400: a video part for an embedding model without image input (a video is read as frames, which are images). */
+        val VIDEO_UNSUPPORTED = ErrorDetail("Model does not support video input", TYPE_INVALID_REQUEST, CODE_UNSUPPORTED_INPUT)
+
+        /** 400: a video data URL of a type other than `video/mp4`. */
+        val VIDEO_NOT_MP4 = ErrorDetail("Video must be an MP4", TYPE_INVALID_REQUEST, CODE_UNSUPPORTED_INPUT)
+
+        /** 400: the bytes are not an MP4 the phone can decode. */
+        val VIDEO_UNDECODABLE = ErrorDetail(VideoUnsupportedException.MESSAGE, TYPE_INVALID_REQUEST, CODE_UNSUPPORTED_INPUT)
+
         /** 400: any other unexpected failure outside generation. */
         val BAD_REQUEST = ErrorDetail("Bad request", TYPE_INVALID_REQUEST, CODE_BAD_REQUEST)
 
@@ -367,8 +376,11 @@ object InputModality {
     const val IMAGE = "image"
     const val AUDIO = "audio"
 
-    fun of(text: Boolean, image: Boolean, audio: Boolean): List<String> =
-        listOfNotNull(TEXT.takeIf { text }, IMAGE.takeIf { image }, AUDIO.takeIf { audio })
+    /** An embedding model with image input also takes video (the app reads it as frames). */
+    const val VIDEO = "video"
+
+    fun of(text: Boolean, image: Boolean, audio: Boolean, video: Boolean = false): List<String> =
+        listOfNotNull(TEXT.takeIf { text }, IMAGE.takeIf { image }, AUDIO.takeIf { audio }, VIDEO.takeIf { video })
 }
 
 /** The `kind` of a model entry. */
@@ -398,7 +410,7 @@ data class ModelInfo(
     val owned_by: String = "user",
     /** `chat` or `embedding` ([ModelKindName]). */
     val kind: String = ModelKindName.CHAT,
-    /** What the model accepts: `text`, `image`, `audio` ([InputModality]). */
+    /** What the model accepts: `text`, `image`, `audio`, `video` ([InputModality]). */
     val input_modalities: List<String> = listOf(InputModality.TEXT),
     /** The backend in use (`CPU`, `GPU` or `NPU`); omitted when unknown. */
     val backend: String? = null,
@@ -440,7 +452,7 @@ data class ModelInfo(
             id = id,
             created = createdSeconds,
             kind = ModelKindName.EMBEDDING,
-            input_modalities = InputModality.of(inputs.text, inputs.image, inputs.audio),
+            input_modalities = InputModality.of(inputs.text, inputs.image, inputs.audio, video = inputs.image),
             backend = backend,
             context_length = null,
             max_context_length = null,

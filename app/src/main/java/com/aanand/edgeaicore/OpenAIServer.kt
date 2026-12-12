@@ -66,6 +66,8 @@ class OpenAIServer(
      * [modelsSource], the same list `GET /v1/models` shows.
      */
     private val readyModels: () -> List<String> = { modelsSource().map { it.id } },
+    /** Turns the video of an embeddings item into frames; by default none is available and a video is refused. */
+    private val videoDecoder: VideoFrameDecoder = VideoFrameDecoder.NONE,
     private val isValidToken: (String?) -> Boolean
 ) {
     /** A server over one fixed chat model. */
@@ -451,13 +453,15 @@ class OpenAIServer(
                             outputSize = job.dimensions?.takeIf { fullDimension == null || it < fullDimension }
                         )
                         var vectors: List<FloatArray>? = null
+                        val groups = if (job.videos.isEmpty()) null else VideoEmbedding.groups(job, options, videoDecoder)
                         var failure: Exception? = null
                         val clientGone = java.util.concurrent.atomic.AtomicBoolean(false)
                         // The call is a child job so a client that leaves while it waits for the model's lock leaves the queue.
                         coroutineScope {
                             val work = launch {
                                 try {
-                                    vectors = embedding.manager.embedParts(job.items, options)
+                                    vectors = if (groups == null) embedding.manager.embedParts(job.items, options)
+                                    else VideoEmbedding.assemble(job.items.size, groups, embedding.manager.embedGroups(groups))
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -678,6 +682,8 @@ class OpenAIServer(
         is ModelNotLoadedException -> HttpStatusCode.ServiceUnavailable to ErrorDetail.MODEL_NOT_LOADED.copy(param = ErrorDetail.PARAM_MODEL)
         is EmbeddingInputTooLongException ->
             HttpStatusCode.BadRequest to ErrorDetail.invalidRequest(EmbeddingInputTooLongException.MESSAGE).copy(param = EmbeddingRequestValidator.PARAM_INPUT)
+        is VideoUnsupportedException ->
+            HttpStatusCode.BadRequest to ErrorDetail.VIDEO_UNDECODABLE.copy(param = EmbeddingRequestValidator.PARAM_INPUT)
         is EmbeddingMediaUndecodableException ->
             HttpStatusCode.BadRequest to ErrorDetail.invalidRequest(EmbeddingMediaUndecodableException.MESSAGE).copy(param = EmbeddingRequestValidator.PARAM_INPUT)
         else -> {

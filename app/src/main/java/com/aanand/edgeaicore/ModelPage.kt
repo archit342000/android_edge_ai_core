@@ -204,6 +204,8 @@ class ModelPage(private val host: TabHost) {
         TakesWords.TEXT_PICTURES -> R.string.takes_text_pictures
         TakesWords.TEXT_SOUND -> R.string.takes_text_sound
         TakesWords.TEXT_PICTURES_SOUND -> R.string.takes_text_pictures_sound
+        TakesWords.TEXT_PICTURES_VIDEO -> R.string.takes_text_pictures_video
+        TakesWords.TEXT_PICTURES_SOUND_VIDEO -> R.string.takes_text_pictures_sound_video
     }
 
     /** "768, or 512, 256 or 128 when asked": the model's own length, then the shorter ones it gives when asked. */

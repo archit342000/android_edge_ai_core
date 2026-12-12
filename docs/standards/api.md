@@ -113,7 +113,7 @@ The context size set in the app is clamped to the model's maximum when the model
 | `object`, `owned_by` | `"model"`, `"user"` |
 | `created` | when the model was loaded (epoch seconds), the same on every call |
 | `kind` | `"chat"` or `"embedding"` |
-| `input_modalities` | what the model accepts, from `"text"`, `"image"`, `"audio"` (`"video"` joins when video input ships). For a chat model, an encoder exists (not the file's metadata); for an embedding model, the file's inputs |
+| `input_modalities` | what the model accepts, from `"text"`, `"image"`, `"audio"`, `"video"` (an embedding model with image input also takes video, read as frames). For a chat model, an encoder exists (not the file's metadata); for an embedding model, the file's inputs |
 | `backend` | the backend in use: `"CPU"`, `"GPU"` or `"NPU"`; absent only if the model is closing at that moment |
 | `context_length` | chat only: the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. Recorded once at load as `LoadedModel.contextLength`, the value later features read |
 | `max_context_length` | chat only: the maximum the model file declares; absent when it declares none |
@@ -137,10 +137,10 @@ This is a 4.0.0 break: a made-up `model` used to be answered by the loaded model
 `POST /v1/embeddings` serves text embeddings in OpenAI's request and response shapes on the embedding model named by `model` (`input` a string or 1 to 64 items, each a string or an array of content parts (below), `encoding_format` `float` or `base64`, `dimensions` 128, 256, 512 or 768 for EmbeddingGemma 2, `usage` always zero). Its full contract, written to be implemented a second time (every field, limit, status, code, the little-endian float32 base64 and the normalisation), is `docs/standards/api-embeddings.md`; it is a separate file because `docs/` files stay under 200 lines.
 Model routing is the same as chat (below), with the kinds swapped: a chat model on this route is `400`. The error codes it uses are in the table below.
 
-**Content parts (this API's one extension to OpenAI's request).** An `input` item may be an array of 1 to 16 parts instead of a string: `{"type": "text", "text": "..."}` (non-empty), `{"type": "image_url", "image_url": {"url": "data:image/png|jpeg|webp;base64,..."}}` (base64 data URLs only; the engine decodes PNG and JPEG, not WebP) and `{"type": "input_audio", "input_audio": {"data": "<base64>", "format": "wav" | "mp3"}}`, the same shapes as in chat.
+**Content parts (this API's one extension to OpenAI's request).** An `input` item may be an array of 1 to 16 parts instead of a string: `{"type": "text", "text": "..."}` (non-empty), `{"type": "image_url", "image_url": {"url": "data:image/png|jpeg|webp;base64,..."}}` (base64 data URLs only; the engine decodes PNG and JPEG, not WebP) `{"type": "input_audio", "input_audio": {"data": "<base64>", "format": "wav" | "mp3"}}`, the same shapes as in chat, and `{"type": "video_url", "video_url": {"url": "data:video/mp4;base64,..."}}` (sampled to frames by the app: `api-embeddings.md`).
 The parts of one item are embedded together, in the order given, and give one vector (`"input": ["a cat", [image part]]` is two items, two vectors, in order). The text part takes the same prefixes as plain text; image and audio parts take none.
 A part the model's entry does not take is `400` `unsupported_input` (`Model does not support image input` / `... audio input`, `param` `input`); an unknown part type, a malformed data URL or base64, more than 16 parts is `400` `invalid_request`, `param` `input`; the decoded media of a request is at most 32 MiB (`Input media too large`).
-An item the engine cannot take is `400 Input too long` (the 1024 token limit counts the whole item: an image costs about 128 tokens, audio about 25 per second, so 8 images or 40 s of 16 kHz audio is the most) or `400 Input could not be decoded`. The exact rules, checks in order and measured limits are in `api-embeddings.md`.
+An item the engine cannot take is `400 Input too long` (the 1024 token limit counts the whole item: an image costs about 128 tokens, audio about 25 per second, so 7 to 8 images or 40 s of 16 kHz audio is the most; a video is at most 16 frames) or `400 Input could not be decoded`. The exact rules, checks in order and measured limits are in `api-embeddings.md`.
 
 ## Errors
 
@@ -173,7 +173,7 @@ Every error body, and every SSE error event, is OpenAI's nested shape (`ErrorRes
 | unreadable body | 400 | `invalid_request_error` | `invalid_request_body` | Invalid request body |
 | field out of range, tool or format input | 400 | `invalid_request_error` | `invalid_request` | the fixed validator text |
 | no non-system message | 400 | `invalid_request_error` | `invalid_request` | messages must include a non-system message |
-| image or audio part, no encoder | 400 | `invalid_request_error` | `unsupported_input` | Model does not support image input / audio input |
+| image, audio or video part, no encoder | 400 | `invalid_request_error` | `unsupported_input` | Model does not support image input / audio input / video input |
 | `model` missing or empty | 400 | `invalid_request_error` | `invalid_request` | model is required (`param` `model`) |
 | `model` names no model | 404 | `invalid_request_error` | `model_not_found` | The model '<id>' does not exist (`param` `model`) |
 | the model is an embedding model | 400 | `invalid_request_error` | `invalid_request` | The model '<id>' does not support this endpoint (`param` `model`) |

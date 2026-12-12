@@ -11,8 +11,13 @@ data class EmbeddingJob(
     val items: List<List<InputData>>,
     val base64: Boolean,
     /** The requested vector length; null when the request did not ask for one. */
-    val dimensions: Int?
+    val dimensions: Int?,
+    /** The video parts: each one's bytes and where its empty image placeholder sits in [items]. */
+    val videos: List<VideoPart> = emptyList()
 )
+
+/** One `video_url` part of a request: the MP4 bytes, and the item and the position in it where [EmbeddingJob.items] holds a placeholder. */
+class VideoPart(val item: Int, val position: Int, val bytes: ByteArray)
 
 /** Checks the body of an embeddings request before any engine call. Every refusal is a fixed message, never the input. */
 object EmbeddingRequestValidator {
@@ -29,9 +34,11 @@ object EmbeddingRequestValidator {
     const val MESSAGE_INPUT_REQUIRED = "input is required"
     const val MESSAGE_INPUT_SHAPE =
         "input must be a string or an array of 1 to $MAX_INPUTS items, each a string or an array of 1 to $MAX_PARTS content parts"
-    const val MESSAGE_PART_TYPE = "input part type must be text, image_url or input_audio"
+    const val MESSAGE_PART_TYPE = "input part type must be text, image_url, input_audio or video_url"
     const val MESSAGE_PART_TEXT = "text must be a non-empty string"
     const val MESSAGE_PART_IMAGE = "image_url must be an object with a base64 data URL of image/png, image/jpeg or image/webp"
+    const val MESSAGE_PART_VIDEO = "video_url must be an object with a base64 data URL of video/mp4"
+    const val MESSAGE_TOO_MANY_VIDEOS = "Input holds more than ${VideoSampling.MAX_VIDEOS_PER_REQUEST} videos"
     const val MESSAGE_PART_AUDIO = "input_audio needs base64 data and a format of wav or mp3"
     const val MESSAGE_MALFORMED_BASE64 = "input contains malformed base64"
     const val MESSAGE_MEDIA_TOO_LARGE = "Input media too large"
@@ -73,12 +80,31 @@ object EmbeddingRequestValidator {
         if (MessageParts.TYPE_AUDIO in partTypes && !inputs.audio) {
             return Outcome.refused(ErrorDetail.AUDIO_UNSUPPORTED.copy(param = PARAM_INPUT))
         }
+        if (MessageParts.TYPE_VIDEO in partTypes) {
+            if (!inputs.image) return Outcome.refused(ErrorDetail.VIDEO_UNSUPPORTED.copy(param = PARAM_INPUT))
+            // Another container (WebM, QuickTime) is a video the phone is not asked to read; no payload is looked at
+            if (rawItems.flatMap { it.parts.orEmpty() }.any { isVideoOfAnotherType(it) }) {
+                return Outcome.refused(ErrorDetail.VIDEO_NOT_MP4.copy(param = PARAM_INPUT))
+            }
+            if (partTypes.count { it == MessageParts.TYPE_VIDEO } > VideoSampling.MAX_VIDEOS_PER_REQUEST) {
+                return Outcome.refused(refusal(MESSAGE_TOO_MANY_VIDEOS, PARAM_INPUT))
+            }
+        }
         // The cap is checked before any payload is decoded, and wins over a malformed payload in the same request
         val mediaBytes = rawItems.flatMap { it.parts.orEmpty() }.sumOf { mediaPayload(it)?.let(MessageParts::decodedSizeBound) ?: 0L }
         if (mediaBytes > maxMediaBytes) return Outcome.refused(refusal(MESSAGE_MEDIA_TOO_LARGE, PARAM_INPUT))
-        val values = rawItems.map { item ->
+        val videos = mutableListOf<VideoPart>()
+        val values = rawItems.mapIndexed { itemIndex, item ->
             item.text?.let { listOf<InputData>(InputData.Text(it)) }
-                ?: item.parts.orEmpty().map { part -> inputOf(part) ?: return Outcome.refused(partRefusal(part)) }
+                ?: item.parts.orEmpty().mapIndexed { position, part ->
+                    if (typeOf(part) == MessageParts.TYPE_VIDEO) {
+                        val bytes = videoBytes(part) ?: return Outcome.refused(partRefusal(part))
+                        videos += VideoPart(itemIndex, position, bytes)
+                        InputData.Image(ByteArray(0))
+                    } else {
+                        inputOf(part) ?: return Outcome.refused(partRefusal(part))
+                    }
+                }
         }
 
         val format = request.encoding_format
@@ -102,7 +128,7 @@ object EmbeddingRequestValidator {
                 return Outcome.refused(refusal(message, PARAM_DIMENSIONS))
             }
         }
-        return Outcome.ok(EmbeddingJob(values, base64, dimensions))
+        return Outcome.ok(EmbeddingJob(values, base64, dimensions, videos))
     }
 
     private fun refusal(message: String, param: String) = ErrorDetail.invalidRequest(message).copy(param = param)
@@ -142,10 +168,26 @@ object EmbeddingRequestValidator {
         return Shape(values, null)
     }
 
-    private val KNOWN_TYPES = setOf(MessageParts.TYPE_TEXT, MessageParts.TYPE_IMAGE, MessageParts.TYPE_AUDIO)
+    private val KNOWN_TYPES = setOf(MessageParts.TYPE_TEXT, MessageParts.TYPE_IMAGE, MessageParts.TYPE_AUDIO, MessageParts.TYPE_VIDEO)
 
     private fun typeOf(part: JsonObject): String? =
         part.get("type")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+
+    private const val VIDEO_PREFIX = "data:video/mp4;base64,"
+
+    private fun videoUrl(part: JsonObject): String? =
+        part.get(MessageParts.TYPE_VIDEO)?.takeIf { it.isJsonObject }?.asJsonObject?.stringField("url")
+
+    /** True for a `video_url` part whose data URL names a video type other than `video/mp4` (`data:video/webm;base64,...`). */
+    private fun isVideoOfAnotherType(part: JsonObject): Boolean {
+        if (typeOf(part) != MessageParts.TYPE_VIDEO) return false
+        val url = videoUrl(part) ?: return false
+        return url.startsWith("data:video/") && !url.startsWith(VIDEO_PREFIX)
+    }
+
+    /** The decoded MP4 bytes of a `video_url` part; null when the URL is not a base64 data URL of `video/mp4` or the base64 is malformed. */
+    private fun videoBytes(part: JsonObject): ByteArray? =
+        videoUrl(part)?.takeIf { it.startsWith(VIDEO_PREFIX) }?.let { MessageParts.decodeBase64(it.substring(VIDEO_PREFIX.length)) }
 
     private val IMAGE_PREFIXES = listOf("png", "jpeg", "webp").map { "data:image/$it;base64," }
 
@@ -156,6 +198,7 @@ object EmbeddingRequestValidator {
             if (url != null && url.startsWith("data:")) url.substringAfter(',', "") else null
         }
         MessageParts.TYPE_AUDIO -> part.get(MessageParts.TYPE_AUDIO)?.takeIf { it.isJsonObject }?.asJsonObject?.stringField("data")
+        MessageParts.TYPE_VIDEO -> videoUrl(part)?.takeIf { it.startsWith("data:") }?.substringAfter(',', "")
         else -> null
     }
 
@@ -182,6 +225,7 @@ object EmbeddingRequestValidator {
     private fun partRefusal(part: JsonObject): ErrorDetail {
         val fields = when (typeOf(part)) {
             MessageParts.TYPE_TEXT -> MESSAGE_PART_TEXT
+            MessageParts.TYPE_VIDEO -> if (videoUrl(part)?.startsWith(VIDEO_PREFIX) == true) MESSAGE_MALFORMED_BASE64 else MESSAGE_PART_VIDEO
             MessageParts.TYPE_IMAGE -> {
                 val url = part.get(MessageParts.TYPE_IMAGE)?.takeIf { it.isJsonObject }?.asJsonObject?.stringField("url")
                 if (IMAGE_PREFIXES.any { url?.startsWith(it) == true }) MESSAGE_MALFORMED_BASE64 else MESSAGE_PART_IMAGE
