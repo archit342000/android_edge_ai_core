@@ -45,7 +45,7 @@
     <!-- When no model could load (hand-off screen server-failed) -->
     <string name="failed_all_memory">Not enough free memory to load these models. Free some memory, then try again.</string>
     <string name="failed_all_other">These models couldn’t load. Try another backend, then try again.</string>
-    <string name="failed_all_differ">No model could load. Each one says why below. Try again when you have changed something.</string>
+    <string name="failed_all_differ">Each one says why below. Try again when you have changed something.</string>
     <string name="model_already_added">A model named %1$s is already added.</string>
     <string name="model_file_unsupported">The app can’t run this file. Add a .litertlm model.</string>
     <string name="server_port_model_kept">The models are loaded, but nothing can reach them.</string>
