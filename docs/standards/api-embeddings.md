@@ -93,7 +93,7 @@ The 503 of row 6 carries `Retry-After: 5` only while the model is loading; row 1
 
 ## Concurrency
 
-Each embedding model has its own lock, held-call cap (4: one running, three waiting) and queue wait (120 s); calls to one model run one at a time, in arrival order. A chat generation never takes this lock, so it does not delay an embedding call and an embedding call does not delay it, and the embedding calls are not counted in `GET /v1/load`. A client that closes the connection while its call still waits for the lock leaves the queue; a call already running in the engine cannot be interrupted and finishes. A batch of 64 long texts holds the model for its whole length.
+Each embedding model has its own lock, held-call cap (4: one running, three waiting) and queue wait (120 s); calls to one model run one at a time, in arrival order. A chat generation never takes this lock, so it does not delay an embedding call and an embedding call does not delay it, and the embedding calls are counted in `GET /v1/load` (in the total and for their model, from the route until the reply is sent or the client leaves). A client that closes the connection while its call still waits for the lock leaves the queue; a call already running in the engine cannot be interrupted and finishes. A batch of 64 long texts holds the model for its whole length.
 
 ## Example
 
