@@ -261,6 +261,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             serverScrolledPastOpen = y > openUntilScroll
             updateSphereStrength()
         }
+        val readingColumn = resources.getDimensionPixelSize(R.dimen.settings_measure)
+        for (panel in listOf(R.id.models_panel, R.id.model_panel, R.id.tokens_panel)) {
+            ReadingColumn.attach(findViewById(panel)) { readingColumn }
+        }
         fillToBottom(pageServer, R.id.server_column)
         fillToBottom(pageModels, R.id.models_panel)
         fillToBottom(pageModel, R.id.model_panel)

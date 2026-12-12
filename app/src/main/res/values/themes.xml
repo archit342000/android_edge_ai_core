@@ -2,6 +2,11 @@
 <!-- Console at Rest theme. Every Material 3 colour role maps to a token, so nothing falls back to Material defaults.
      Day and night share it: the colours are night-qualified. System bar icon colours are set in MainActivity. -->
 <resources>
+    <!-- The navigation panel's rows are as tall as a control on a phone, 48 (docs/apps/edge.md "Server on a wide screen (panel)", CAR-2): Material takes a row's minimum from this attribute. -->
+    <style name="ThemeOverlay.Console.NavPanel" parent="">
+        <item name="listPreferredItemHeightSmall">@dimen/piece_touch</item>
+    </style>
+
     <style name="Theme.LiteRTLMServer" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="consoleGlass">@color/console_glass</item>
         <item name="consoleGlassOpen">@color/console_glass_open</item>

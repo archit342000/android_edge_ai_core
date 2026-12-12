@@ -157,6 +157,8 @@
 
     <style name="Widget.Console.NavIndicator.Rail" parent="Widget.Material3.NavigationRailView.ActiveIndicator">
         <item name="android:color">@color/console_accent_soft</item>
+        <item name="android:width">@dimen/rail_tile</item>
+        <item name="android:height">@dimen/rail_tile</item>
         <item name="shapeAppearance">@style/ShapeAppearance.Console.Small</item>
     </style>
 
@@ -186,7 +188,9 @@
         <item name="itemRippleColor">@color/console_well_ripple</item>
         <item name="itemActiveIndicatorStyle">@style/Widget.Console.NavIndicator.Rail</item>
         <item name="itemBackground">@drawable/nav_item_background</item>
-        <item name="itemMinHeight">@dimen/piece_touch</item>
+        <item name="itemMinHeight">@dimen/rail_tile</item>
+        <item name="itemPaddingTop">@dimen/nav_item_inset_none</item>
+        <item name="itemPaddingBottom">@dimen/nav_item_inset_none</item>
         <item name="labelVisibilityMode">unlabeled</item>
         <item name="menuGravity">top</item>
     </style>
