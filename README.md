@@ -43,7 +43,7 @@ It follows the Console at Rest design system, in light and dark.
 ### 2. Managing the Service
 - **Run server**: In the **Server** tab, turn on **Run server**. The headline is the state: Off, Starting, Ready or Couldn’t start; under it are what the model runs on (for example "Running on GPU"), the address `http://localhost:8080` and, while **Allow other devices** is on and the phone has a network address, that address too (for example `http://192.168.1.20:8080`). By default the server listens on this phone only (`127.0.0.1`); **Allow other devices** lets other devices on the same network reach port 8080 with the token (turn it on only on a network you trust). If the server is running, changing it restarts the server, not the model: the headline reads Starting, "Restarting to apply the network setting…", then Ready; with the server stopped, the switch only saves the setting. While the server is ready the model box also shows **Context size**, **Model allows** and **Also running**. With no model the state is Off, **Select model** is the one main button under it and the line says "No model yet. Select one to start the server." If it cannot start, a notice says why and offers **Try again**, or **Select model** when the file is missing or cannot be run, and a **Backend** row opens the Backend tab; when port 8080 is taken it says "Couldn’t open port 8080. Another app may be using it. Close that app, then try again."
 - **Notification**: while the service runs it keeps one notification that says what the Server headline says: "Edge AI Core is serving" (and who can use the model) when it is Ready, "Edge AI Core is starting" while the model loads, and "Edge AI Core couldn’t start" when nothing can listen (for example port 8080 is taken). Pressing it opens the Server tab.
-- **Tests and logs**: Open **Tests and logs** (the tab becomes a reading screen with the status line at the top) to run **Test chat**, **Test two turns**, **Test vision**, **Test audio**, **Check health** ("Health check: ok, on CPU") and **Check load**, to read the logs, and to try a context size: type it under **Context size to try** and press **Try this size**; the app loads the running model at it, then reports whether it loaded, the load time and the memory used ("Tried 8,192 tokens: loaded in 4.2 s on GPU. Memory 2,140 MB, 1,310 MB of it the model. The model is back as it was."), and puts the model back as it was (it needs a ready server, waits while a test runs and is refused while a request or a model load runs). If the microphone is refused, a notice offers **Open settings**.
+- **Tests and logs**: Open **Tests and logs** (the tab becomes a reading screen with the status line at the top) to run **Test chat**, **Test two turns**, **Test vision**, **Test audio**, **Check health** ("Health check: ok, 2 models ready") and **Check load** ("Requests running: 0 (gemma-4-e4b 0, embeddinggemma-2-740m 0)"), to read the logs, and to try a context size: type it under **Context size to try** and press **Try this size**; the app loads the running model at it, then reports whether it loaded, the load time and the memory used ("Tried 8,192 tokens: loaded in 4.2 s on GPU. Memory 2,140 MB, 1,310 MB of it the model. The model is back as it was."), and puts the model back as it was (it needs a ready server, waits while a test runs and is refused while a request or a model load runs). If the microphone is refused, a notice offers **Open settings**.
 
 ### 3. API Token Management
 The service requires an API token for all requests.
@@ -125,11 +125,11 @@ Names the loaded model and what a client can rely on:
 
 ### Health Check
 **GET** `/v1/health`
-Returns `{"status": "ok", "backend": "CPU"}` if the model is loaded and ready; `backend` is the backend the engine actually runs on (`CPU`, `GPU` or `NPU`). If GPU was selected but unusable, the service falls back to CPU and reports `CPU`.
+Returns `{"status": "ok"}` while at least one model (chat or embedding) is ready, else `503` `model_not_loaded`. It names no backend (4.0.0): the backend of each model is in its `/v1/models` entry. `/health` answers the same.
 
 ### Server Load
 **GET** `/v1/load`
-Returns `{"load": N}` where N is the number of currently active requests.
+Returns `{"load": N, "models": {"<id>": n, ...}}` where N is the number of requests held across all models and `models` lists every ready model with the number held for it (0 when idle). `503` `model_not_loaded` when no model is ready.
 
 ---
 

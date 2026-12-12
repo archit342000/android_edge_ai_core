@@ -30,11 +30,17 @@
     <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
     <string name="log_mic_denied">Microphone permission denied.</string>
     <string name="log_mic_missing">The microphone permission is missing.</string>
-    <!-- The health answer: its status and backend ("ok, on CPU"), or the status alone (or the answer as it came) when no backend is named -->
-    <string name="log_health">Health check: %1$s, on %2$s</string>
+    <!-- The health answer: its status and the models ready ("ok, 2 models ready"), or the status alone (or the answer as it came) when no count is known -->
+    <plurals name="log_health">
+        <item quantity="one">Health check: %1$s, %2$d model ready</item>
+        <item quantity="other">Health check: %1$s, %2$d models ready</item>
+    </plurals>
     <string name="log_health_status">Health check: %1$s</string>
     <string name="log_health_failed">Health check failed: %1$s</string>
-    <string name="log_load">Requests running: %1$,d</string>
+    <!-- The load answer: the requests running in all, and for each ready model ("0 (gemma-4-e4b 0, embeddinggemma-2-740m 0)") -->
+    <string name="log_load">Requests running: %1$,d (%2$s)</string>
+    <string name="log_load_total">Requests running: %1$,d</string>
+    <string name="log_load_unreadable">Load check: %1$s</string>
     <string name="log_load_failed">Load check failed: %1$s</string>
     <string name="log_recording">Recording for 5 s…</string>
     <string name="log_recording_done">Recording finished.</string>
