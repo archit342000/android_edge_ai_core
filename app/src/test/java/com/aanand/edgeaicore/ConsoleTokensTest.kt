@@ -3,6 +3,7 @@ package com.aanand.edgeaicore
 import dev.architanand.console.tokens.ConsoleTokens
 import dev.architanand.console.tokens.ConsoleTokens.Sphere
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -123,10 +124,19 @@ class ConsoleTokensTest {
     }
 
     @Test
+    fun theTokensPageHelperLinesTakeTheBodyLineHeight() {
+        val page = File(RES_DIR, "layout/page_tokens.xml").readText()
+        assertFalse("a helper line on Tokens uses plain Small", page.contains("TextAppearance.Console.Small\""))
+        assertEquals(3, Regex("TextAppearance\\.Console\\.Small\\.Lines").findAll(page).count())
+    }
+
+    @Test
     fun lineHeightsAreTheTextSizeTimesTheTokenFactor() {
         for (style in listOf("greeting", "page", "body", "code")) {
             assertNumber(day, "line_height_$style", day.number("console_text_$style") * day.number("text_${style}_line_height"))
         }
+        // Small helper lines take the body factor.
+        assertNumber(day, "line_height_small", day.number("console_text_small") * day.number("text_body_line_height"))
     }
 
     @Test

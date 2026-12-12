@@ -136,6 +136,12 @@ class ControlsPolicyTest {
     }
 
     @Test
+    fun withATokenGeneratingReplacesItAndAsksFirstWithNoneItJustGenerates() {
+        assertEquals(TokenAction.REPLACE, ControlsPolicy.tokenAction(tokenExists = true))
+        assertEquals(TokenAction.GENERATE, ControlsPolicy.tokenAction(tokenExists = false))
+    }
+
+    @Test
     fun withoutATokenItsControlsHideAndBackUpIsOffForThatReason() {
         val c = state(token = false)
         assertFalse(c.tokenControlsShown)

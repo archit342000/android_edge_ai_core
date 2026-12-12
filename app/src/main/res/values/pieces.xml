@@ -85,10 +85,6 @@
     <dimen name="text_box_padding">17dp</dimen>
     <dimen name="field_gap">6dp</dimen>
 
-    <!-- .lrow: min-height 60px, padding 8px 16px, gap 14px; .row gap 12px -->
-    <dimen name="row_two_line_min_height">60dp</dimen>
-    <dimen name="row_padding_vertical">8dp</dimen>
-    <dimen name="row_gap">14dp</dimen>
     <dimen name="rule_thickness">1dp</dimen>
 
     <!-- .topbar: min-height 56px, padding 0 6px; rule book 5.3: content header 58 tall -->
@@ -284,5 +280,7 @@
     <dimen name="line_height_greeting">48.4sp</dimen>
     <dimen name="line_height_page">31.2sp</dimen>
     <dimen name="line_height_body">24sp</dimen>
+    <!-- Small helper lines take the body factor (tokens.json text.body.lineHeight 1.6): 13sp x 1.6 -->
+    <dimen name="line_height_small">20.8sp</dimen>
     <dimen name="line_height_code">21.45sp</dimen>
 </resources>

@@ -9,6 +9,12 @@ enum class BusyTask { MODEL_COPY, TEST_INFERENCE, TEST_VISION, TEST_AUDIO, TEST_
 /** Why a control is switched off, when the person can change it (rule book 7.1). */
 enum class OffReason { SELECT_MODEL_FIRST, WAIT_FOR_COPY, START_SERVER_FIRST, GENERATE_TOKEN_FIRST }
 
+/**
+ * What pressing a generate button does: [GENERATE] makes the first token; [REPLACE] ends the one there for a new one, so it asks
+ * first (rule book 7.11: only what cannot be undone asks).
+ */
+enum class TokenAction { GENERATE, REPLACE }
+
 /** The one action of the error strip. */
 enum class ErrorAction { TRY_AGAIN, SELECT_MODEL }
 
@@ -49,6 +55,9 @@ data class Controls(
 
 /** Decides every control's state from [ControlsState]. Plain Kotlin, no Android calls. */
 object ControlsPolicy {
+    /** What the generate button does: with a token there, a new one ends the old (it asks first); with none, it just makes one. */
+    fun tokenAction(tokenExists: Boolean): TokenAction = if (tokenExists) TokenAction.REPLACE else TokenAction.GENERATE
+
     /** The six diagnostics tests. */
     val TESTS = listOf(
         BusyTask.TEST_INFERENCE, BusyTask.TEST_MULTI_TURN, BusyTask.TEST_VISION, BusyTask.TEST_AUDIO, BusyTask.TEST_HEALTH, BusyTask.TEST_LOAD,

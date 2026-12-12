@@ -301,7 +301,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         bottomNav?.menu?.findItem(itemId)?.isChecked = true
         navRail?.menu?.findItem(itemId)?.isChecked = true
         navPanel?.setCheckedItem(itemId)
-        if (itemId == R.id.nav_tokens) tokensTab.updateAuthorizedAppsUI()
         backToServer.isEnabled = itemId != R.id.nav_server
         updateSphereStrength()
         if (animate && changed && ValueAnimator.areAnimatorsEnabled()) {

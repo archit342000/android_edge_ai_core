@@ -203,15 +203,6 @@
         <item name="android:paddingEnd">@dimen/nav_panel_padding_horizontal</item>
     </style>
 
-    <!-- Standard row (7.8): two lines and an action, at least the two-line height. -->
-    <style name="Widget.Console.Row" parent="">
-        <item name="android:orientation">horizontal</item>
-        <item name="android:gravity">center_vertical</item>
-        <item name="android:minHeight">@dimen/row_two_line_min_height</item>
-        <item name="android:paddingTop">@dimen/row_padding_vertical</item>
-        <item name="android:paddingBottom">@dimen/row_padding_vertical</item>
-    </style>
-
     <!-- Fold-open box (7.10): a row with an arrow that opens in place. -->
     <style name="Widget.Console.Fold" parent="">
         <item name="android:background">@drawable/fold_background</item>

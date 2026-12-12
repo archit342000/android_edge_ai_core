@@ -7,7 +7,6 @@ import android.net.Uri
 import android.util.Log
 import android.util.TypedValue
 import android.view.View
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.annotation.StringRes
@@ -28,8 +27,8 @@ enum class TokenFileFailure(@StringRes val words: Int, @StringRes val action: In
 }
 
 /**
- * The Tokens page: the API token in a secret box (generate, show, copy, delete), backing up and restoring the tokens, and the
- * authorised apps. Applies only the [Controls] [render] is handed; [MainActivity.render] decides them.
+ * The Tokens page: the API token in a secret box (replace, show, copy, delete) and backing up and restoring it. The app keeps
+ * one token and no record of which apps use it, so there is no list of apps. Applies only the [Controls] [render] is handed; [MainActivity.render] decides them.
  */
 class TokensTab(
     private val host: TabHost,
@@ -41,7 +40,7 @@ class TokensTab(
     private val llToken: View = activity.findViewById(R.id.ll_token)
     private val tvApiToken: TextView = activity.findViewById(R.id.tv_api_token)
     private val btnShowToken: MaterialButton = activity.findViewById(R.id.btn_show_token)
-    private val btnGenerateToken: MaterialButton = activity.findViewById(R.id.btn_generate_token)
+    private val btnReplaceToken: MaterialButton = activity.findViewById(R.id.btn_replace_token)
     private val btnCopyToken: MaterialButton = activity.findViewById(R.id.btn_copy_token)
     private val btnDeleteToken: MaterialButton = activity.findViewById(R.id.btn_delete_token)
     private val llNoToken: View = activity.findViewById(R.id.ll_no_token)
@@ -50,8 +49,6 @@ class TokensTab(
     private val btnRestoreTokens: MaterialButton = activity.findViewById(R.id.btn_restore_tokens)
     private val tvBackupSecret: TextView = activity.findViewById(R.id.tv_backup_secret)
     private val tvTokenReason: TextView = activity.findViewById(R.id.tv_token_reason)
-    private val llAuthorizedApps: LinearLayout = activity.findViewById(R.id.ll_authorized_apps)
-    private val tvNoAuthorizedApps: TextView = activity.findViewById(R.id.tv_no_authorized_apps)
     private val labels = listOf(btnBackupTokens, btnRestoreTokens).associateWith { it.text }
     private val hiddenTextSize = activity.resources.getDimension(ConsoleR.dimen.console_text_code)
     private val shownTextSize = activity.resources.getDimension(R.dimen.secret_text_shown)
@@ -69,13 +66,11 @@ class TokensTab(
     val failureName: String? get() = failure?.name
 
     /**
-     * Shows the authorised apps and the saved token (logging that it was restored) and the notice of a failure saved before the
-     * activity was re-created ([failureName]), then listens for the buttons.
+     * Shows the saved token (logging that it was restored) and the notice of a failure saved before the activity was re-created
+     * ([failureName]), then listens for the buttons.
      */
     fun restore(savedFailure: String?) {
         failure = TokenFileFailure.entries.firstOrNull { it.name == savedFailure }
-        updateAuthorizedAppsUI()
-
         // Restore existing token (use the first one if any exist)
         val existingTokens = tokenManager.getAllTokens()
         if (existingTokens.isNotEmpty()) {
@@ -114,27 +109,6 @@ class TokensTab(
     /** The file the person chose to restore from. */
     fun onRestoreUri(uri: Uri) = performRestore(uri)
 
-    /** Redraws the authorised apps from the token store, each with its Revoke access button. */
-    fun updateAuthorizedAppsUI() {
-        val mappings = tokenManager.getTokenMappings()
-        llAuthorizedApps.removeAllViews()
-        tvNoAuthorizedApps.visibility = if (mappings.isEmpty()) View.VISIBLE else View.GONE
-        mappings.forEach { (pkgName, token) ->
-            val row = activity.layoutInflater.inflate(R.layout.row_authorized_app, llAuthorizedApps, false)
-            row.findViewById<TextView>(R.id.tv_app_package).text = pkgName
-            row.findViewById<TextView>(R.id.tv_app_detail).text = activity.getString(R.string.app_has_token)
-            row.findViewById<MaterialButton>(R.id.btn_revoke_app).setOnClickListener {
-                host.ui.confirm(activity.getString(R.string.revoke_title, pkgName), activity.getString(R.string.revoke_body), activity.getString(R.string.revoke_access)) {
-                    tokenManager.revokeToken(token)
-                    if (currentToken == token) setToken(null)
-                    updateAuthorizedAppsUI()
-                    host.appendLog(activity.getString(R.string.log_revoked, pkgName))
-                }
-            }
-            llAuthorizedApps.addView(row)
-        }
-    }
-
     private fun renderNotice(c: Controls) {
         val failed = failure ?: return host.ui.hideNotice(noticeTokens)
         val actionEnabled = when (failed) {
@@ -150,9 +124,9 @@ class TokensTab(
     }
 
     private fun setupTokenListeners() {
-        // Generating is not confirmed: it can be undone by generating again (only the irreversible asks first).
-        btnGenerateToken.setOnClickListener { generateNewToken() }
-        btnGenerateFirst.setOnClickListener { generateNewToken() }
+        // Making the first token asks nothing; replacing the one there ends it for good, so it asks first (rule book 7.11).
+        btnReplaceToken.setOnClickListener { onGenerateClicked() }
+        btnGenerateFirst.setOnClickListener { onGenerateClicked() }
 
         // The button has already toggled its checked state when the click arrives; the box follows it.
         btnShowToken.setOnClickListener {
@@ -176,7 +150,6 @@ class TokensTab(
                     // The token shown when the sheet is confirmed: a restore may have replaced it while the sheet was open.
                     currentToken?.let { tokenManager.revokeToken(it) }
                     setToken(null)
-                    updateAuthorizedAppsUI()
                     host.ui.brief(activity.getString(R.string.token_deleted), BriefKind.DONE)
                     host.appendLog(activity.getString(R.string.token_deleted))
                 }
@@ -234,7 +207,6 @@ class TokensTab(
                     // The store now holds the file's token (or none): show that one, not the one shown before.
                     setToken(tokenManager.getAllTokens().firstOrNull())
                     if (failure == TokenFileFailure.RESTORE) failure = null
-                    updateAuthorizedAppsUI()
                     host.ui.brief(activity.getString(R.string.tokens_restored), BriefKind.DONE)
                     host.appendLog(activity.getString(R.string.log_restored, uri.toString()))
                 }
@@ -250,9 +222,19 @@ class TokensTab(
         }
     }
 
+    private fun onGenerateClicked() {
+        when (ControlsPolicy.tokenAction(currentToken != null)) {
+            TokenAction.GENERATE -> generateNewToken()
+            TokenAction.REPLACE -> host.ui.confirm(
+                activity.getString(R.string.replace_token_title),
+                activity.getString(R.string.replace_token_body),
+                activity.getString(R.string.replace_token),
+            ) { generateNewToken() }
+        }
+    }
+
     private fun generateNewToken() {
         setToken(tokenManager.generateToken())
-        updateAuthorizedAppsUI()
         host.ui.brief(activity.getString(R.string.token_generated), BriefKind.DONE)
         host.appendLog(activity.getString(R.string.token_generated))
         host.ripple()
@@ -277,7 +259,9 @@ class TokensTab(
         tvApiToken.setTextSize(TypedValue.COMPLEX_UNIT_PX, if (shown) shownTextSize else hiddenTextSize)
         tvApiToken.contentDescription = if (shown) null else activity.getString(R.string.token_hidden_spoken, SecretMask.ending(token))
         btnShowToken.isChecked = shown
-        val eyeName = activity.getString(if (shown) R.string.hide_token else R.string.show_token)
+        val eye = EyeLook.of(shown)
+        btnShowToken.setIconResource(eye.icon)
+        val eyeName = activity.getString(eye.name)
         btnShowToken.contentDescription = eyeName
         TooltipCompat.setTooltipText(btnShowToken, eyeName)
     }
