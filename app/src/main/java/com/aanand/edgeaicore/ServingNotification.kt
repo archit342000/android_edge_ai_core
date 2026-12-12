@@ -10,21 +10,25 @@ import androidx.annotation.StringRes
  * the model, if one runs, is kept). Pressing it opens the Server tab in every case.
  */
 object ServingNotification {
-    /** The words of the notification: its [title] and the [line] under it, as string resources. */
-    data class Look(@StringRes val title: Int, @StringRes val line: Int)
+    /**
+     * The words of the notification: its [title] and the [line] under it, as resources. With a [quantity] the line is a
+     * plurals resource and says that many models ("can use 2 models", "the model"); without, a string resource.
+     */
+    data class Look(@StringRes val title: Int, val line: Int, val quantity: Int? = null)
 
     /**
-     * The look for the status [reason] ([ServerStatusSnapshot.reason]) and "Allow other devices" ([allowNetwork]).
-     * Ready (a model kept after a rejected file is ready too) says who can use the model. Starting, restarting, and an off
-     * status seen while the service has just gone foreground say the model is loading. Port in use says so. Any other failure
-     * (the service keeps running only while a model is in use) says it could not start and to open the app.
+     * The look for the status [reason] ([ServerStatusSnapshot.reason]), "Allow other devices" ([allowNetwork]) and the number
+     * of [models]: those ready while serving, those kept loaded while starting. Ready (a model kept after a rejected file is
+     * ready too, and the server is ready as soon as one model is) says who can use the models. Starting, restarting, and an
+     * off status seen while the service has just gone foreground say the models are loading. Port in use says so. Any other
+     * failure (the service keeps running only while a model is in use) says it could not start and to open the app.
      */
-    fun look(reason: StatusReason, allowNetwork: Boolean): Look = when {
+    fun look(reason: StatusReason, allowNetwork: Boolean, models: Int = 1): Look = when {
         reason.kind == ServerStatus.READY ->
-            Look(R.string.notification_title, if (allowNetwork) R.string.notification_content_network else R.string.notification_content)
+            Look(R.string.notification_title, if (allowNetwork) R.plurals.notification_content_network else R.plurals.notification_content, models.coerceAtLeast(1))
         reason == StatusReason.PORT_IN_USE -> Look(R.string.notification_title_failed, R.string.notification_content_port)
         reason.kind == ServerStatus.ERROR -> Look(R.string.notification_title_failed, R.string.notification_content_failed)
-        else -> Look(R.string.notification_title_starting, R.string.notification_content_starting)
+        else -> Look(R.string.notification_title_starting, R.plurals.notification_content_starting, models.coerceAtLeast(1))
     }
 
     /** True for the intent the notification's press sends: the activity then shows the Server tab. */

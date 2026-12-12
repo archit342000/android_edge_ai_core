@@ -16,7 +16,7 @@ A dynamic model with no size set runs at 131072 because the declared 4096 is onl
 
 - **The official file.** `litert-community/gemma-4-E2B-it-litert-lm` on Hugging Face. Its model card (read 2026-12-06, not rechecked since) says the file supports up to 32k tokens; a separate web-optimised `gemma-4-E2B-it-gpu.litertlm` is listed as supporting up to 128k, for the web runtime (not tested with this app).
 - **Convert it yourself (unverified here).** The LiteRT generative conversion (`litert-torch`, https://developers.google.com/edge/litert/conversion/pytorch/genai) exports a Hugging Face model to a `.litertlm`: `litert-torch export_hf --model=<hugging face id> --output_dir=<dir>`, with `--cache_length=<tokens>` for the KV-cache length and `--quantization_recipe` for quantisation. The docs show `--cache_length` only in a Google Tensor NPU example, so check the current page. It is **not verified** that a Gemma 4 export with a large `--cache_length` loads in LiteRT-LM 0.19.1 (this app) or how much memory it needs.
-- **Then:** copy the file with **Select model**, set the context size on the Backend tab, start the server and run the probe.
+- **Then:** add the file with **Add model**, set the context size on the Backend tab, start the server and run the probe.
 
 ## Reading the probe
 

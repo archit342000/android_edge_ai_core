@@ -29,6 +29,8 @@ data class ControlsState(
     val allowNetwork: Boolean = false,
     /** A file was picked since the status that failed: its action is Try again, not Select model. */
     val replacedSinceFailure: Boolean = false,
+    /** The models kept loaded with their states ([ServerLines.kept]). */
+    val models: List<ModelLine> = emptyList(),
 )
 
 /** One pressable control: whether it can be pressed, and whether it is showing its busy state. */
@@ -64,8 +66,8 @@ data class Controls(
     /** No model and none being copied: Select model is the one Main button in the top block, and the model box is not shown. */
     val selectModelAsMain: Boolean,
     val showModelBox: Boolean,
-    /** The Backend row opens the Backend tab; shown with a failure to start (not port in use: the backend is not at fault). */
-    val showBackendRow: Boolean,
+    /** The kept model whose failure the amber notice names while another serves (with Try again); null when none failed. */
+    val failedModel: ModelLine?,
     /** False while the server restarts for the network setting: the switch waits in the off look. */
     val networkEnabled: Boolean,
     /** An amber notice with no action: a file was rejected and the model that was running still runs. */
@@ -132,11 +134,11 @@ object ControlsPolicy {
                 else -> ErrorAction.TRY_AGAIN
             },
             errorActionEnabled = !copying,
-            hero = ServerLines.hero(kind, state.status, state.modelSelected, copying),
+            hero = ServerLines.hero(kind, state.status, state.modelSelected, copying, state.models),
             run = ServerLines.run(kind, state.status, state.modelSelected, copying, state.allowNetwork),
             selectModelAsMain = !state.modelSelected && !copying,
             showModelBox = state.modelSelected || copying,
-            showBackendRow = kind == ServerStatus.ERROR && state.status.reason != StatusReason.PORT_IN_USE,
+            failedModel = ServerLines.failedModel(kind, state.models),
             networkEnabled = state.status.reason != StatusReason.RESTARTING_FOR_NETWORK,
             keptNotice = kind == ServerStatus.READY && state.status.reason == StatusReason.UNSUPPORTED_MODEL_KEPT,
         )

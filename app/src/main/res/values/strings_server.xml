@@ -2,30 +2,48 @@
     <!-- Strings of the Server tab (ServerTab). -->
 
     <!-- Server page -->
-    <string name="select_model">Select model</string>
+    <string name="add_model">Add model</string>
     <string name="enable_server">Run server</string>
     <string name="allow_network">Allow other devices</string>
     <string name="allow_network_note">Devices on the same network can use the server with your token. Only on a network you trust.</string>
 
     <!-- The line under the headline -->
-    <string name="hero_running_on">Running on %1$s</string>
-    <string name="hero_start_to_use">Start the server to let apps use the model.</string>
-    <string name="hero_tried">%1$s on %2$s</string>
+    <string name="hero_start_to_use">Start the server to let apps use your models.</string>
+    <string name="hero_none_loaded">No model could load</string>
+    <!-- The count under Ready (hand-off screens server, server-loading, server-partfail) -->
+    <plurals name="models_ready">
+        <item quantity="one">%d model ready</item>
+        <item quantity="other">%d models ready</item>
+    </plurals>
+    <string name="models_ready_loading">%1$s, %2$d loading</string>
+    <string name="models_of_ready">%1$d of %2$d models ready</string>
     <string name="network_address">http://%1$s:%2$d</string>
 
     <!-- The second line of Run server -->
-    <string name="run_phone_only">Apps on this phone can use the model.</string>
-    <string name="run_phone_and_network">Apps on this phone and devices on your network can use the model.</string>
+    <string name="run_phone_only">Apps on this phone can use the models.</string>
+    <string name="run_phone_and_network">Apps on this phone and devices on your network can use the models.</string>
     <string name="run_starting">Starting the server…</string>
-    <string name="run_restarting">Restarting. The model stays loaded.</string>
+    <string name="run_restarting">Restarting. The models stay loaded.</string>
 
-    <!-- The model row -->
-    <string name="model_copying">Copying… %1$s</string>
-    <string name="server_port_model_kept">The model is loaded, but nothing can reach it.</string>
+    <!-- The model box: a row per model kept loaded ("Chat · 3.6 GB · Ready on GPU") -->
+    <string name="model_row_second">%1$s · %2$s · %3$s</string>
+    <string name="kind_chat">Chat</string>
+    <string name="kind_embedding">Embedding</string>
+    <string name="row_ready_on">Ready on %1$s</string>
+    <string name="row_loading_on">Loading on %1$s…</string>
+    <string name="row_waiting">Waiting</string>
+    <string name="row_loads_on_start">Loads when the server starts</string>
+    <string name="row_not_loaded">Not loaded yet</string>
+    <string name="row_not_enough_memory">Not enough memory</string>
+    <string name="row_failed_on">Couldn’t load on %1$s</string>
+    <!-- The amber notice while the server is Ready and one kept model could not load (hand-off screen server-partfail) -->
+    <string name="partfail_memory">%1$s couldn’t load: not enough memory. Unload another model, then try again.</string>
+    <string name="partfail_other">%1$s couldn’t load. Try another backend, then try again.</string>
+    <string name="model_already_added">A model named %1$s is already added.</string>
+    <string name="model_file_unsupported">The app can’t run this file. Add a .litertlm model.</string>
+    <string name="server_port_model_kept">The models are loaded, but nothing can reach them.</string>
     <string name="try_again">Try again</string>
 
-    <!-- Busy button -->
-    <string name="busy_copying">Copying…</string>
 
     <!-- The context size check when the server is switched on -->
     <string name="context_size_check_backend">Check the context size on the Backend tab.</string>

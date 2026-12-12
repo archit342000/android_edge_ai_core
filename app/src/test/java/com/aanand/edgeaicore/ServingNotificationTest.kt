@@ -10,21 +10,37 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 class ServingNotificationTest {
 
-    private fun look(reason: StatusReason, network: Boolean = false) = ServingNotification.look(reason, network)
+    private fun look(reason: StatusReason, network: Boolean = false, models: Int = 1) = ServingNotification.look(reason, network, models)
 
     @Test
     fun readyServesAndTheLineFollowsTheNetworkSetting() {
         for (reason in listOf(StatusReason.RUNNING, StatusReason.UNSUPPORTED_MODEL_KEPT)) {
-            assertEquals(ServingNotification.Look(R.string.notification_title, R.string.notification_content), look(reason, false))
-            assertEquals(ServingNotification.Look(R.string.notification_title, R.string.notification_content_network), look(reason, true))
+            assertEquals(ServingNotification.Look(R.string.notification_title, R.plurals.notification_content, 1), look(reason, false))
+            assertEquals(ServingNotification.Look(R.string.notification_title, R.plurals.notification_content_network, 1), look(reason, true))
         }
+    }
+
+    /** Follows `notification`: the line counts the models ready, and the server serves as soon as one is. */
+    @Test
+    fun theServingLineCountsTheModelsReady() {
+        assertEquals(ServingNotification.Look(R.string.notification_title, R.plurals.notification_content, 2), look(StatusReason.RUNNING, false, 2))
+        assertEquals(ServingNotification.Look(R.string.notification_title, R.plurals.notification_content_network, 3), look(StatusReason.RUNNING, true, 3))
+        // Never less than one: a kept model after a rejected file still serves.
+        assertEquals(1, look(StatusReason.UNSUPPORTED_MODEL_KEPT, false, 0).quantity)
+    }
+
+    /** Follows `notification-starting`: "The models are loading." for several, "The model is loading." for one. */
+    @Test
+    fun theStartingLineCountsTheModelsKept() {
+        assertEquals(ServingNotification.Look(R.string.notification_title_starting, R.plurals.notification_content_starting, 2), look(StatusReason.LOADING_MODEL, false, 2))
+        assertEquals(1, look(StatusReason.RESTARTING_FOR_NETWORK, true, 1).quantity)
     }
 
     @Test
     fun startingAndRestartingSayTheModelIsLoadingWhateverTheNetworkSetting() {
         for (reason in StatusReason.entries.filter { it.kind == ServerStatus.STARTING }) {
             for (network in listOf(false, true)) {
-                assertEquals(reason.name, ServingNotification.Look(R.string.notification_title_starting, R.string.notification_content_starting), look(reason, network))
+                assertEquals(reason.name, ServingNotification.Look(R.string.notification_title_starting, R.plurals.notification_content_starting, 1), look(reason, network))
             }
         }
     }
@@ -71,12 +87,29 @@ class ServingNotificationTest {
     fun theWordsAreTheHandOffs() {
         val strings = serviceStrings()
         assertEquals("Edge AI Core is serving", strings["notification_title"])
-        assertEquals("Apps on this phone can use the model.", strings["notification_content"])
-        assertEquals("Apps on this phone and devices on your network can use the model.", strings["notification_content_network"])
         assertEquals("Edge AI Core is starting", strings["notification_title_starting"])
-        assertEquals("The model is loading.", strings["notification_content_starting"])
         assertEquals("Edge AI Core couldn’t start", strings["notification_title_failed"])
         assertEquals("Couldn’t open port 8080. Open the app to try again.", strings["notification_content_port"])
+        val plurals = servicePlurals()
+        assertEquals("Apps on this phone can use the model.", plurals["notification_content"]?.get("one"))
+        assertEquals("Apps on this phone can use %d models.", plurals["notification_content"]?.get("other"))
+        assertEquals("Apps on this phone and devices on your network can use the model.", plurals["notification_content_network"]?.get("one"))
+        assertEquals("Apps on this phone and devices on your network can use %d models.", plurals["notification_content_network"]?.get("other"))
+        assertEquals("The model is loading.", plurals["notification_content_starting"]?.get("one"))
+        assertEquals("The models are loading.", plurals["notification_content_starting"]?.get("other"))
+    }
+
+    private fun servicePlurals(): Map<String, Map<String, String>> {
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(STRINGS_FILE))
+        val nodes = doc.getElementsByTagName("plurals")
+        return (0 until nodes.length).associate {
+            val e = nodes.item(it) as Element
+            val items = e.getElementsByTagName("item")
+            e.getAttribute("name") to (0 until items.length).associate { i ->
+                val item = items.item(i) as Element
+                item.getAttribute("quantity") to item.textContent
+            }
+        }
     }
 
     private fun serviceStrings(): Map<String, String> {

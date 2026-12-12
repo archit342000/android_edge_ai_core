@@ -111,8 +111,8 @@ The notification while serving and the icons (emulator `claude_edgeaicore_api34`
 
 | Check | Result |
 |-------|--------|
-| Server ready, shade pulled down (`cmd statusbar expand-notifications`) | the chip `ic_notification`, "Edge AI Core is serving", "Apps on this phone can use the model."; the chip in the status bar |
-| Allow other devices turned on, then off, while ready | the same notification's line becomes "Apps on this phone and devices on your network can use the model." and back |
+| Server ready, shade pulled down (`cmd statusbar expand-notifications`) | the chip `ic_notification`, "Edge AI Core is serving", "Apps on this phone can use 2 models." (one model: "the model"); the chip in the status bar |
+| Allow other devices turned on, then off, while ready | the same notification's line becomes "Apps on this phone and devices on your network can use 2 models." and back |
 | Press from another app, the app on Backend; with no activity; after the activity was recreated from saved state on Tokens | opens on Server each time, one activity |
 | A swipe in the shade on Android 14 | removes it (as before this change); the service stays in the foreground and the server keeps answering; a network toggle does not bring it back |
 | Home screen icon, plain and with themed icons on (Pixel launcher `icon_themed`), day and night | the family's chip on the night tile; one-colour when themed |
@@ -192,3 +192,5 @@ Context display (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug buil
 A 13,909-token prompt (about 3,000 numbers) to Gemma 4 E2B: with the size empty the request failed (`500 inference_failed`, 1 s; measured when an empty size meant the engine's 4096 default), with 32768 it was answered (416 s of prefill on the emulator CPU). Since AEAC-34 an empty size on a dynamic model runs at 131072 (`ContextLimit.DYNAMIC_DEFAULT`), a fixed model keeps its own default, and an explicit size wins.
 
 Owner check, still open: on a phone, the memory and speed of a dynamic model at a large size.
+
+The Server tab with several models (AEAC-64; emulator, CPU, 2026-12-12, Qwen3-0.6B and EmbeddingGemma 2 740M kept loaded) was checked in these states: no models (Off, **Add model**); both added and off ("Loads when the server starts"); starting; Ready with "1 model ready, 1 loading" then "2 models ready"; restarting for the network setting; memory short (root `mount -t tmpfs` on `/mnt/hog`, filled with `dd` to leave about 4.0 GB `MemAvailable`: Ready, "1 of 2 models ready", amber notice; about 2.7 GB: Couldn’t start, "No model could load"); port 8080 taken by a busy loop of `toybox nc -l -s 0.0.0.0 -p 8080` while Allow other devices is turned on (Couldn’t start, rows still Ready).

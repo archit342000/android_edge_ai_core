@@ -35,11 +35,18 @@ enum class StatusReason(val kind: ServerStatus) {
 data class ModelLine(
     val id: String, val kind: EntryKind, val state: EntryState, val reason: String? = null,
     /** With [neededBytes]: set when a load was refused because memory is short. */
-    val freeBytes: Long? = null, val neededBytes: Long? = null
+    val freeBytes: Long? = null, val neededBytes: Long? = null,
+    /** Whether the service loads it on start (the Server tab lists only these). */
+    val keepLoaded: Boolean = false, val sizeBytes: Long = 0,
+    /** The backend it runs on (the one in use once loaded), else the one chosen. */
+    val backend: String = ModelEntry.DEFAULT_BACKEND
 ) {
     companion object {
-        fun of(entry: ModelEntry) =
-            ModelLine(entry.id, entry.kind, entry.state, entry.failureReason, entry.refusedFreeBytes, entry.refusedNeededBytes)
+        /** [activeBackend] is the backend the loaded engine really runs on (it may differ from the chosen one after a GPU fallback). */
+        fun of(entry: ModelEntry, activeBackend: String? = null) = ModelLine(
+            entry.id, entry.kind, entry.state, entry.failureReason, entry.refusedFreeBytes, entry.refusedNeededBytes,
+            entry.keepLoaded, entry.sizeBytes, activeBackend ?: entry.backend
+        )
     }
 }
 

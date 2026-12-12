@@ -98,7 +98,7 @@ If the client disconnects (noticed through the closed connection, even before th
 Accepted but ignored (clients such as the OpenAI SDKs send them by default): `logit_bias`, `parallel_tool_calls` (the server returns every call the model emits).
 Not supported: `n` other than 1 (400), `tool_choice` naming a function (400: the engine cannot force a call), `regex` response formats, `reasoning_tokens` in `usage` (the engine gives no thinking count), user-configurable limits.
 `json_schema` output may contain properties the schema does not list unless the schema sets `additionalProperties: false`.
-The context size set in the app is clamped to the model's maximum when the model declares a fixed one (the Backend tab notes it) and kept when the model's context is dynamic (`ContextLimit`). The Server tab shows, while ready, the model's context size (a number, or "The model’s own" when no size was set on a fixed model) and what it allows (**Model allows**); the Backend tab notes a typed value above that maximum. `GET /v1/models` reports the effective and declared context.
+The context size set in the app is clamped to the model's maximum when the model declares a fixed one (the Backend tab notes it) and kept when the model's context is dynamic (`ContextLimit`).
 
 ## Models
 
@@ -126,7 +126,7 @@ While a model loads or reloads, the answer is `200` with `"data": []`, so a clie
 | `503` | model not loaded (`/health`, `/v1/health`, `/v1/load`) while a model loads, copies or reloads (see below); or `Server busy` on chat (more than 4 requests held at once, refused at once, or a request waited more than 120 s for the engine), with `Retry-After: 5`; on a stream only the refused-at-once case is a real 503, a queue-wait timeout arrives as a `server_busy` error event without `[DONE]` (the 200 had already started) |
 | `504` | `Generation timed out`: one generation ran for 10 minutes and was stopped (on a stream: an error event without `[DONE]`) |
 
-A 503 `model_not_loaded` comes only from a running server while a model loads, copies or reloads (trying a context size reloads it): the app is starting the server, or putting a model back. A server with no model to load is not running: the app publishes Off ("No model yet") and nothing listens on port 8080, on any interface, whatever the network setting; the same after a start that failed with no model left (Couldn't start). What a client sees:
+A 503 `model_not_loaded` comes only from a running server while a model loads, copies or reloads (trying a context size reloads it): the app is starting the server, or putting a model back. A server with no model to load is not running: the app publishes Off ("No models yet") and nothing listens on port 8080, on any interface, whatever the network setting; the same after a start that failed with no model left (Couldn't start). What a client sees:
 
 - **Running, model loading:** `/health`, `/v1/health` and `/v1/load` answer `503 model_not_loaded`, `/v1/models` answers `200` with `"data": []`, chat answers `400 Model not loaded`. Retry shortly. The Android chatbot says "The engine has no model loaded. Load one in the engine, then try again."
 - **Not running (no model, off, or a start that failed with no model left):** the connection is refused. The Android chatbot says "The engine could not be reached. Check that it is running, then try again."

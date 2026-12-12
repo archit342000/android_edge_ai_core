@@ -8,8 +8,8 @@
     <!-- Status detail lines sent by the service -->
     <string name="status_crash_loop">The last start crashed, so the server stopped. Try another backend or model, then start again.</string>
     <string name="status_loading_model">Loading %1$s…</string>
-    <string name="status_model_missing">The model file is missing. Select the model again.</string>
-    <string name="status_no_model">No model yet. Select one to start the server.</string>
+    <string name="status_model_missing">The model file is missing. Add the model again.</string>
+    <string name="status_no_model">No models yet. Add one to start the server.</string>
     <string name="status_initializing">Starting the engine…</string>
     <string name="status_verifying">Checking that the model answers…</string>
     <string name="status_gpu_fallback">The GPU is unavailable. Loading on the CPU…</string>
@@ -31,12 +31,21 @@
     <string name="notification_channel_id" translatable="false">inference_channel</string>
     <string name="notification_channel_name">Server</string>
     <string name="notification_title">Edge AI Core is serving</string>
-    <string name="notification_content">Apps on this phone can use the model.</string>
+    <plurals name="notification_content">
+        <item quantity="one">Apps on this phone can use the model.</item>
+        <item quantity="other">Apps on this phone can use %d models.</item>
+    </plurals>
     <!-- While the model loads or the listener restarts, and when nothing listens (it follows the Server tab's headline) -->
     <string name="notification_title_starting">Edge AI Core is starting</string>
-    <string name="notification_content_starting">The model is loading.</string>
+    <plurals name="notification_content_starting">
+        <item quantity="one">The model is loading.</item>
+        <item quantity="other">The models are loading.</item>
+    </plurals>
     <string name="notification_title_failed">Edge AI Core couldn’t start</string>
     <string name="notification_content_port">Couldn’t open port 8080. Open the app to try again.</string>
     <string name="notification_content_failed">Open the app to try again.</string>
-    <string name="notification_content_network">Apps on this phone and devices on your network can use the model.</string>
+    <plurals name="notification_content_network">
+        <item quantity="one">Apps on this phone and devices on your network can use the model.</item>
+        <item quantity="other">Apps on this phone and devices on your network can use %d models.</item>
+    </plurals>
 </resources>
