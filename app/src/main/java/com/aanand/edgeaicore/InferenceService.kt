@@ -66,6 +66,7 @@ class InferenceService : Service() {
             broadcastStatus()
             getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE).edit().clear().apply()
             conversationManager.deleteAllConversations()
+            leaveForeground()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -351,7 +352,10 @@ class InferenceService : Service() {
                 val kind = ServerStatusStore.current.kind
                 // A model the probe put back (or a load in progress) is never closed for a bind error shown meanwhile.
                 val keep = kind == ServerStatus.STARTING || kind == ServerStatus.READY || aiEngineManager.isModelLoaded || startLoading
-                if (!keep) stopSelfResult(startId)
+                if (!keep) {
+                    leaveForeground()
+                    stopSelfResult(startId)
+                }
             }
         }
         // A stop can cancel the launch before its body runs: the claim must not stay held (a no-op once finished).
@@ -557,7 +561,7 @@ class InferenceService : Service() {
         intent.putExtra(EXTRA_STATUS, ServerStatusStore.current.detail)
         sendBroadcast(intent)
         // The notification says what the headline says, so it follows every change of status.
-        if (inForeground) updateNotificationLine()
+        if (inForeground && ServerStatusStore.current.kind != ServerStatus.OFF) updateNotificationLine()
     }
 
     override fun onDestroy() {

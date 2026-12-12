@@ -34,7 +34,7 @@
     <string name="log_health">Health check: %1$s, on %2$s</string>
     <string name="log_health_status">Health check: %1$s</string>
     <string name="log_health_failed">Health check failed: %1$s</string>
-    <string name="log_load">Requests running: %1$d</string>
+    <string name="log_load">Requests running: %1$,d</string>
     <string name="log_load_failed">Load check failed: %1$s</string>
     <string name="log_recording">Recording for 5 s…</string>
     <string name="log_recording_done">Recording finished.</string>

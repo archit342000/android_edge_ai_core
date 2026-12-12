@@ -5,7 +5,6 @@ import dev.architanand.console.sphere.SphereRules
 import dev.architanand.console.sphere.SphereStrength
 import dev.architanand.console.tokens.ConsoleTokens
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -132,7 +131,7 @@ class ConsoleTokensTest {
             val page = File(RES_DIR, "layout/$file").readText()
             val plain = Regex("TextAppearance\\.Console\\.Small\"").findAll(page).count()
             assertEquals("$file: plain Small lines (only the status line's aside may be one)", if (file == "page_server.xml") 1 else 0, plain)
-            assertTrue("$file: helper lines at 1.6", Regex("TextAppearance\\.Console\\.Small\\.Lines").findAll(page).count() >= lines)
+            assertTrue("$file: helper lines at 1.6", Regex("TextAppearance\\.Console\\.Small\\.Lines").findAll(page).count() == lines)
         }
         assertTrue(File(RES_DIR, "layout/page_server.xml").readText().contains("android:id=\"@+id/tv_status_aside\""))
     }

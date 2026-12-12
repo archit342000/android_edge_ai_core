@@ -35,7 +35,7 @@ Start the server, open **Tests and logs** (the tab becomes a reading screen), ty
 What a probe does and does not do:
 
 - It **loads**, it does not generate. On the emulator the engine did not allocate for the size at load (see below), so a size that loads can still fail on a long prompt, and the memory read at load is a floor (the same model uses about 2.3 GB PSS after its first chat). After a probe passes, send a long request at that size (the owner checks below).
-- It needs a ready server, refuses while a request or a start is running ("Can't try a size while a request or a model load is running." or "Can't try a size: no model is running."), and refuses a second probe while one runs. While it runs (a few seconds to a minute), other requests wait for the engine and then get the usual busy (503) or model-not-loaded answer.
+- It needs a ready server, refuses while a request or a start is running ("Can’t try a size while a request or a model load is running." or "Can't try a size: no model is running."), and refuses a second probe while one runs. While it runs (a few seconds to a minute), other requests wait for the engine and then get the usual busy (503) or model-not-loaded answer.
 - It drops the cached conversations (the next request prefills in full).
 - The load has the same 300 s limit as a start. The native call itself cannot be interrupted: after the limit the probe reports it, restores the model, and the late engine is closed when it returns.
 - Stopping the server during a probe closes whatever it loaded and restores nothing.

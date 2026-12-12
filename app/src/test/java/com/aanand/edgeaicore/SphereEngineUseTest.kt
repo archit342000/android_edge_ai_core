@@ -56,7 +56,7 @@ class SphereEngineUseTest {
     @Test
     fun withMotionOffAFrameATouchAndARippleChangeNothing() {
         val e = engine()
-        e.stop() // the view stops the engine and runs no frame while animations are off
+        e.stop() // with animations off the view stops the engine and runs no frame (DotSphereView has no unit test; the device checks cover it)
         val before = e.positions()
         e.pointer(10f, 10f, pressed = true)
         repeat(30) { now += FRAME_NANOS }

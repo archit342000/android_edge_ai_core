@@ -31,9 +31,8 @@
 - View-based UI with Material Components and `ConstraintLayout`, laid out in `app/src/main/res/layout/`. Do not mix in Jetpack Compose without the owner's agreement.
 - The UI follows the Console at Rest design system (the `console-at-rest` repo: rule book, `tokens.json`, reference page). Shared values come
   from its `views` library (`@color/console_*`, `@dimen/console_space_*`, `console_radius_*`, `console_text_*`, `@integer/console_time_*`;
-  built from the design checkout, `docs/standards/dependencies.md`). Never define a library name again in the app. Shared values the library
-  lacks (type weights, tracking and line heights, breakpoints, `measure`, `rail`, `side_panel`, glass) live once in
-  `type.xml` or `pieces.xml` (the opaque control fills in `solid.xml`), each naming its `tokens.json` key; a piece's own numbers live in `pieces.xml` with the reference selector they
+  built from the design checkout, `docs/standards/dependencies.md`). Never define a library name again in the app. The frames, breakpoints, type weights, tracking and line heights, glass and sphere numbers all come from the library
+  (`@dimen/console_measure`, `console_rail`, `console_side_panel`, `@integer/console_breakpoint_*`, `console_text_*_weight`, `_tracking`, `_line_height`, `console_glass_*`); the opaque control fills live in `solid.xml`; a piece's own numbers live in `pieces.xml` with the reference selector they
   come from. `ConsoleTokensTest` checks every value with a `tokens.json` key against `ConsoleTokens`, and a piece number with none against the source it names. Kotlin reads library values through `dev.architanand.console.views.R`
   (imported as `ConsoleR`; R classes are not transitive). The sphere's numbers come from the design libraries in Kotlin (the `sphere`
   library's classes, such as `SphereRules`, `SphereValues`, `SphereLayout`, `SphereStrength`, `SphereYield`, `SphereRest`, and

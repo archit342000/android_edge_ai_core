@@ -102,7 +102,7 @@ Context probe (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug build;
 | Probe on Qwen3-0.6B at 2048 and 8192 | 2048 loaded; 8192 clamped to 4096 |
 | Probe pressed while a streamed request runs | refused as busy; the stream finished with `[DONE]` |
 | Stop sent 0.3 and 0.6 s into a probe | the restored engine was closed, no model stayed loaded, the service ended, a later start worked |
-| Process killed (`run-as ... kill -9`) during the probe load | the sticky restart showed "The app was stopped while probing the context size" and did not reload; a manual start worked |
+| Process killed (`run-as ... kill -9`) during the probe load | the sticky restart showed "The app was stopped while trying a context size" and did not reload; a manual start worked |
 | Model switch sent 1 s into a probe | waited for the probe, then loaded and became READY |
 | Probe intent from adb with no claim | ignored, with the server ready or off (when off the service ended itself, no notification stayed) |
 | Stop followed at once by a start | the start is lost, with or without a probe (existing behaviour, not caused by the probe) |
