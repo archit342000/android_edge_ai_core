@@ -232,7 +232,6 @@ data class ErrorDetail(
         const val CODE_INFERENCE_FAILED = "inference_failed"
         const val CODE_USAGE_UNAVAILABLE = "usage_unavailable"
         const val CODE_EMPTY_RESPONSE = "empty_response"
-        const val CODE_MODEL_NOT_FOUND = "model_not_found"
         const val CODE_UNKNOWN_URL = "unknown_url"
 
         /** 401: the bearer token is missing or wrong. */
@@ -265,7 +264,7 @@ data class ErrorDetail(
          */
         val MODEL_NOT_FOUND = ErrorDetail("The model does not exist", TYPE_INVALID_REQUEST, CODE_MODEL_NOT_FOUND, PARAM_MODEL)
 
-        /** 404: [MODEL_NOT_FOUND] with the id the client sent (not a secret). */
+        /** 404: [MODEL_NOT_FOUND] with the id the client sent (not a secret): a chat or embeddings request, or `GET /v1/models/{id}`. */
         fun modelNotFound(id: String) = MODEL_NOT_FOUND.copy(message = "The model '$id' does not exist")
 
         /** 400: the model [id] is of a kind the endpoint does not serve (an embedding model on chat, a chat model on embeddings). */
@@ -286,10 +285,6 @@ data class ErrorDetail(
 
         /** 500: the engine returned no reply. */
         val EMPTY_RESPONSE = ErrorDetail("Empty response from model", TYPE_SERVER, CODE_EMPTY_RESPONSE)
-
-        /** 404: no ready model has this [id] (`GET /v1/models/{id}`); `param` names the field the id came from. */
-        fun modelNotFound(id: String) =
-            ErrorDetail("The model '$id' does not exist", TYPE_INVALID_REQUEST, CODE_MODEL_NOT_FOUND, param = "model")
 
         /** 404: no route answers this [method] and [path] (an unknown path, or a known one with another method). */
         fun unknownUrl(method: String, path: String) =
