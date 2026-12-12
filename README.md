@@ -172,11 +172,8 @@ Returns `{"status": "ok"}` while at least one model (chat or embedding) is ready
 **GET** `/v1/load`
 Returns `{"load": N, "models": {"<id>": n, ...}}` where N is the number of requests (chat and embeddings) held across all models and `models` lists every ready model with the number held for it (0 when idle). `503` `model_not_loaded` when no model is ready.
 
-### Differences from OpenAI
-Beyond OpenAI's API this server adds `/health`, `/v1/health` and `/v1/load`; the bearer token may also be sent bare (`Authorization: <token>`); `/v1/models` entries have `kind`, `input_modalities`, `backend` and, by kind, `context_length`, `max_context_length`, `dynamic_context`, `capabilities`, `dimensions` and `supported_dimensions`; chat has `top_k`, `reasoning_effort` and `reasoning_content`; embeddings accept content parts (images and audio). Limits: `n` must be 1, image parts take base64 data URLs only (nothing is fetched), embeddings `usage` is always 0, token-array `input` is refused, at most 64 inputs per request, 1024 tokens per embedding item (an image about 128 tokens, audio about 25 a second), 32 MiB of decoded media per embeddings request (in chat, 32 MiB of audio). The full list is `docs/standards/api-departures.md`.
-
-### Changing from 3.0.0 to 4.0.0
-Breaking: `model` is required on chat and embeddings; an unknown `model` is `404 model_not_found`; chat while its model loads is `503 model_not_loaded` (it was `400`); the `audio_url` part is replaced by `input_audio`; `/health` and `/v1/health` no longer have `backend` (read it from the model's `/v1/models` entry); there is no default model. A client lists `GET /v1/models`, picks an entry by `kind` and sends its `id`. What each client app must change (the Android chatbot, What To Do, the Brain) is in `docs/standards/api-departures.md`.
+### Differences from OpenAI, and changing from 3.0.0 to 4.0.0
+The server follows OpenAI's shapes, with a few documented extensions (`/health`, `/v1/health`, `/v1/load`, extra `/v1/models` fields, content parts for images and audio in embeddings). 4.0.0 breaks 3.0.0 clients in a few places: `model` is required and must name a loaded model, chat while its model loads is `503`, `audio_url` becomes `input_audio`, and health has no `backend`. The full lists, and what each client app must change, are in [docs/standards/api-departures.md](docs/standards/api-departures.md).
 
 ---
 
