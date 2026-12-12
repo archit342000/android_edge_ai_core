@@ -26,9 +26,11 @@ object ServerStatusStore {
      * Stores the status (and the running model's [context], if any) if [reporter] is the current one; returns whether it
      * was stored. A publish replaces the whole snapshot, so a status without a context clears the previous one.
      */
-    fun publish(reporter: Any, reason: StatusReason, detail: String, context: ContextReading? = null): Boolean = synchronized(lock) {
+    fun publish(
+        reporter: Any, reason: StatusReason, detail: String, context: ContextReading? = null, models: List<ModelLine> = emptyList(),
+    ): Boolean = synchronized(lock) {
         if (this.reporter !== reporter) return false
-        snapshot = ServerStatusSnapshot(reason, detail, context)
+        snapshot = ServerStatusSnapshot(reason, detail, context, models)
         true
     }
 
@@ -38,10 +40,11 @@ object ServerStatusStore {
      */
     fun publishIfStill(
         reporter: Any, expected: StatusReason, reason: StatusReason, detail: String, context: ContextReading? = null,
+        models: List<ModelLine> = emptyList(),
     ): Boolean =
         synchronized(lock) {
             if (this.reporter !== reporter || snapshot.reason != expected) return false
-            snapshot = ServerStatusSnapshot(reason, detail, context)
+            snapshot = ServerStatusSnapshot(reason, detail, context, models)
             true
         }
 

@@ -21,6 +21,10 @@
     <string name="status_unsupported_model">The app can’t run this file. Select a .litertlm model.</string>
     <string name="status_unsupported_model_kept">The app can’t run that file. The previous model is still running.</string>
     <string name="status_load_failed">The model couldn’t load. Try another backend or model, or a smaller context size. Tests and logs can try a size for you.</string>
+    <string name="status_memory_short">Not enough free memory to load the model. Free some memory, then try again.</string>
+    <!-- Why a model is Failed, shown beside it -->
+    <string name="model_reason_crashed">The app stopped while loading this model, so it is not loaded again on its own.</string>
+    <string name="model_reason_probe_not_restored">The model could not be put back after trying a context size.</string>
     <string name="status_probe_killed">The app was stopped while trying a context size. Start the server again; if it happens again, use a smaller context size.</string>
 
     <!-- The notification while the server serves (hand-off screen "notification"; the line is chosen by ServingNotification.lineRes) -->

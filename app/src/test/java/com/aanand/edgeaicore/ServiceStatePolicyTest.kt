@@ -37,6 +37,17 @@ class ServiceStatePolicyTest {
     }
 
     @Test
+    fun theKeepLoadedSetDecidesTheStartPlanWithNoModelInTheIntent() {
+        // Any entry to load restores; none is no model; the order of the other reasons is as with one saved model.
+        assertEquals(StartPlan.RESTORE, ServiceStatePolicy.start(false, false, false, keepLoaded = 1))
+        assertEquals(StartPlan.RESTORE, ServiceStatePolicy.start(false, false, false, keepLoaded = 3))
+        assertEquals(StartPlan.NO_MODEL, ServiceStatePolicy.start(false, false, false, keepLoaded = 0))
+        assertEquals(StartPlan.PROBE_KILLED, ServiceStatePolicy.start(false, true, true, keepLoaded = 2))
+        assertEquals(StartPlan.CRASH_LOOP, ServiceStatePolicy.start(false, false, true, keepLoaded = 0))
+        assertEquals(StartPlan.LOAD, ServiceStatePolicy.start(true, true, true, keepLoaded = 0))
+    }
+
+    @Test
     fun onlyTheLoadingPlansKeepTheService() {
         assertFalse(StartPlan.LOAD.stops)
         assertFalse(StartPlan.RESTORE.stops)

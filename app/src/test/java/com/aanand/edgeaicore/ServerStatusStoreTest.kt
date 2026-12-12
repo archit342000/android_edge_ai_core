@@ -160,4 +160,22 @@ class ServerStatusStoreTest {
         assertTrue(ServerStatusStore.publishIfStill(first, StatusReason.LOADING_MODEL, StatusReason.RUNNING, "ready"))
         assertEquals(StatusReason.RUNNING, ServerStatusStore.current.reason)
     }
+
+    @Test
+    fun aPublishCarriesThePerModelStatesAndTheNextPublishReplacesThem() {
+        val owner = Any()
+        ServerStatusStore.begin(owner)
+        val lines = listOf(
+            ModelLine("chat", EntryKind.CHAT, EntryState.READY),
+            ModelLine("embed", EntryKind.EMBEDDING, EntryState.FAILED, "short of memory")
+        )
+        assertTrue(ServerStatusStore.publish(owner, StatusReason.RUNNING, "up", null, lines))
+        assertEquals(lines, ServerStatusStore.current.models)
+        assertEquals(ServerStatus.READY, ServerStatusStore.current.kind)
+        assertTrue(ServerStatusStore.publishIfStill(owner, StatusReason.RUNNING, StatusReason.RESTARTING_FOR_NETWORK, "r", null, lines.take(1)))
+        assertEquals(lines.take(1), ServerStatusStore.current.models)
+        assertTrue(ServerStatusStore.publish(owner, StatusReason.STOPPED, ""))
+        assertTrue(ServerStatusStore.current.models.isEmpty())
+        ServerStatusStore.stop()
+    }
 }

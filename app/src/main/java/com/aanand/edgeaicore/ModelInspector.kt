@@ -24,7 +24,9 @@ data class RawModelInfo(
     val supportsThinking: Boolean = false,
     /** The model's maximum context in tokens; 0 when it does not say. */
     val maxContextTokens: Int = 0,
-    val dynamicContext: Boolean = false
+    val dynamicContext: Boolean = false,
+    /** The vector length of an embedding model; null for any other model or when the file does not say. */
+    val embeddingDimension: Int? = null
 )
 
 /** What the app needs to know about a model before it loads it. */
@@ -45,7 +47,9 @@ data class ModelCapabilities(
     /** The model's maximum context in tokens; 0 when it does not say. */
     val maxContextTokens: Int = 0,
     /** True when the context size is dynamic, so [maxContextTokens] is not a hard limit. */
-    val dynamicContext: Boolean = false
+    val dynamicContext: Boolean = false,
+    /** The vector length of an embedding model; null for any other model or when the file does not say. */
+    val embeddingDimension: Int? = null
 )
 
 /** The model file cannot be served by this app (corrupt, not an LLM, or without text input). */
@@ -83,16 +87,29 @@ class ModelInspector(private val reader: (String) -> RawModelInfo = ::readModelI
                 supportsTools = raw.kind == ModelKind.LLM && raw.supportsTools,
                 supportsThinking = raw.kind == ModelKind.LLM && raw.supportsThinking,
                 maxContextTokens = raw.maxContextTokens,
-                dynamicContext = raw.dynamicContext
+                dynamicContext = raw.dynamicContext,
+                embeddingDimension = raw.embeddingDimension.takeIf { raw.kind == ModelKind.EMBEDDING }
             )
 
-        /** @throws UnsupportedModelException unless the model is an LLM that accepts text. */
+        /** @throws UnsupportedModelException unless the model is a language or an embedding model that accepts text. */
         fun validate(capabilities: ModelCapabilities) {
-            if (capabilities.kind != ModelKind.LLM) {
-                throw UnsupportedModelException("Model is not a language model (${capabilities.kind})")
+            if (capabilities.kind != ModelKind.LLM && capabilities.kind != ModelKind.EMBEDDING) {
+                throw UnsupportedModelException("Model is not a language or embedding model (${capabilities.kind})")
             }
             if (!capabilities.supportsText) {
                 throw UnsupportedModelException("Model does not accept text input")
+            }
+        }
+
+        /**
+         * What a chat engine ([AiEngineManager]) accepts: [validate] and a language model. An embedding file is a valid
+         * model for the app but is never given to a chat engine.
+         * @throws UnsupportedModelException unless the model is an LLM that accepts text.
+         */
+        fun validateChat(capabilities: ModelCapabilities) {
+            validate(capabilities)
+            if (capabilities.kind != ModelKind.LLM) {
+                throw UnsupportedModelException("Model is not a language model (${capabilities.kind})")
             }
         }
     }
@@ -115,6 +132,7 @@ internal fun readModelInfo(modelPath: String): RawModelInfo =
             supportsTools = info is ModelInfo.Llm && info.supportsFunctionCalling(),
             supportsThinking = info is ModelInfo.Llm && info.supportsThinking(),
             maxContextTokens = info.maxContextTokens(),
-            dynamicContext = info.isDynamicContext()
+            dynamicContext = info.isDynamicContext(),
+            embeddingDimension = (info as? ModelInfo.Embedding)?.dimension()
         )
     }
