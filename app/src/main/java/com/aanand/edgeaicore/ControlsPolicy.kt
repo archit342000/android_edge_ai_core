@@ -7,7 +7,7 @@ enum class PendingAction { NONE, START, STOP }
 enum class BusyTask { MODEL_COPY, TEST_INFERENCE, TEST_VISION, TEST_AUDIO, TEST_MULTI_TURN, TEST_HEALTH, TEST_LOAD, PROBE_CONTEXT, BACKUP, RESTORE }
 
 /** Why a control is switched off, when the person can change it (rule book 7.1). */
-enum class OffReason { SELECT_MODEL_FIRST, WAIT_FOR_COPY, START_SERVER_FIRST, GENERATE_TOKEN_FIRST }
+enum class OffReason { SELECT_MODEL_FIRST, WAIT_FOR_COPY, START_SERVER_FIRST, GENERATE_TOKEN_FIRST, WAIT_FOR_PROBE, WAIT_FOR_TEST }
 
 /** The one action of the error strip. */
 enum class ErrorAction { TRY_AGAIN, SELECT_MODEL }
@@ -31,7 +31,10 @@ data class Controls(
     val switchEnabled: Boolean,
     val switchReason: OffReason?,
     val tests: Map<BusyTask, ControlState>,
+    /** The one line above the tests; with the server off or a size being tried it speaks for the probe too. */
     val testsReason: OffReason?,
+    /** The line above trying a size, only while a test keeps it waiting (the other tests stay usable then). */
+    val probeReason: OffReason?,
     val selectModel: ControlState,
     val copyToken: ControlState,
     val deleteToken: ControlState,
@@ -76,7 +79,12 @@ object ControlsPolicy {
             // The probe is refused while a request runs, so it waits for every test; and it empties the engine, so they wait for it.
             tests = TESTS.associateWith { ControlState(enabled = ready && !probeBusy && it !in state.busy, busy = it in state.busy) } +
                 (BusyTask.PROBE_CONTEXT to ControlState(enabled = ready && !probeBusy && !testBusy, busy = probeBusy)),
-            testsReason = if (ready) null else OffReason.START_SERVER_FIRST,
+            testsReason = when {
+                !ready -> OffReason.START_SERVER_FIRST
+                probeBusy -> OffReason.WAIT_FOR_PROBE
+                else -> null
+            },
+            probeReason = if (ready && testBusy && !probeBusy) OffReason.WAIT_FOR_TEST else null,
             selectModel = ControlState(enabled = !copying, busy = copying),
             copyToken = ControlState(enabled = state.tokenExists),
             deleteToken = ControlState(enabled = state.tokenExists),

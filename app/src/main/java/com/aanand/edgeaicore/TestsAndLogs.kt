@@ -1,12 +1,15 @@
 package com.aanand.edgeaicore
 
 import android.animation.ValueAnimator
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.view.animation.AnimationUtils
@@ -14,8 +17,10 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButton
 import com.google.gson.Gson
 import com.google.gson.JsonPrimitive
@@ -37,15 +42,17 @@ import java.net.URL
 import dev.architanand.console.views.R as ConsoleR
 
 /**
- * The Tests and logs fold on the Server page: the six tests, trying a context size, the microphone card and the
+ * The Tests and logs fold on the Server page: the six tests, trying a context size, the microphone card or notice and the
  * user-visible log. The tests call the app's own server over HTTP like any client. Applies only the [Controls] [render]
- * is handed; [MainActivity.render] decides them.
+ * is handed; [MainActivity.render] decides them. Opening or shutting the fold is reported to [onFoldOpenChanged] (the tab
+ * becomes a reading screen while it is open).
  */
 class TestsAndLogs(
     private val host: TabHost,
     private val tokens: TokensTab,
     private val selectImageLauncher: ActivityResultLauncher<Intent>,
     private val requestPermissionLauncher: ActivityResultLauncher<String>,
+    private val onFoldOpenChanged: (Boolean) -> Unit,
 ) {
     private val activity = host.activity
     private val foldHeader: View = activity.findViewById(R.id.fold_diagnostics)
@@ -60,7 +67,10 @@ class TestsAndLogs(
     private val btnProbeContext: MaterialButton = activity.findViewById(R.id.btn_probe_context)
     private val etProbeContext: EditText = activity.findViewById(R.id.et_probe_context)
     private val tvTestsReason: TextView = activity.findViewById(R.id.tv_tests_reason)
+    private val tvProbeReason: TextView = activity.findViewById(R.id.tv_probe_reason)
+    private val tvProbeSizeReason: TextView = activity.findViewById(R.id.tv_probe_size_reason)
     private val cardExplainMic: View = activity.findViewById(R.id.card_explain_mic)
+    private val noticeMic: View = activity.findViewById(R.id.notice_mic)
     private val tvLogs: TextView = activity.findViewById(R.id.tv_logs)
     private val testButtons = mapOf(
         BusyTask.TEST_INFERENCE to btnTestInference, BusyTask.TEST_MULTI_TURN to btnTestMultiTurn,
@@ -75,6 +85,10 @@ class TestsAndLogs(
     private var loggedProbe: ContextProbeResult? = null
     private var micCardShown = false
     private var micAwaiting = false
+    /** The microphone was refused; the notice stays until it is allowed. */
+    private var micRefused = false
+    /** The last Try this size was pressed with a size that is not a whole number above 0; cleared by editing the box. */
+    private var probeSizeInvalid = false
     private var audioFile: File? = null
     private var isRecording = false
     private var recordingJob: Job? = null
@@ -119,7 +133,7 @@ class TestsAndLogs(
                 try {
                     val result = performGetRequest("${MainActivity.SERVER_ADDRESS}/v1/health", token)
                     withContext(Dispatchers.Main) {
-                        appendLog(activity.getString(R.string.log_health, result))
+                        appendLog(HealthReading.logLine(result, activity.getString(R.string.log_health), activity.getString(R.string.log_health_status)))
                     }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
@@ -153,18 +167,44 @@ class TestsAndLogs(
         }
 
         btnProbeContext.setOnClickListener { startProbe() }
+        etProbeContext.doAfterTextChanged {
+            if (probeSizeInvalid) {
+                probeSizeInvalid = false
+                host.render()
+            }
+        }
     }
 
-    /** The test buttons with their busy labels, the reason line and the microphone card. */
+    /** Keeps the microphone card and notice across recreation (a turn of the screen, day to night). */
+    fun saveState(out: Bundle) {
+        out.putBoolean(STATE_MIC_CARD, micCardShown)
+        out.putBoolean(STATE_MIC_REFUSED, micRefused)
+    }
+
+    /** Brings back what [saveState] kept; call before the first render. */
+    fun restoreState(saved: Bundle?) {
+        if (saved == null) return
+        micCardShown = saved.getBoolean(STATE_MIC_CARD)
+        micRefused = saved.getBoolean(STATE_MIC_REFUSED)
+    }
+
+    /** The test buttons with their busy labels, the reason lines, a bad size and the microphone card or notice. */
     fun render(c: Controls) {
         for ((task, button) in testButtons) {
             val state = c.tests.getValue(task)
             button.isEnabled = state.enabled
-            val busyLabel = if (task == BusyTask.TEST_AUDIO && isRecording) R.string.busy_recording else R.string.busy_running
+            val busyLabel = when {
+                task == BusyTask.TEST_AUDIO && isRecording -> R.string.busy_recording
+                task == BusyTask.PROBE_CONTEXT -> R.string.busy_trying
+                else -> R.string.busy_running
+            }
             host.ui.setBusy(button, state.busy, labels.getValue(button), activity.getString(busyLabel))
         }
         host.showReason(tvTestsReason, c.testsReason)
-        renderMicCard()
+        host.showReason(tvProbeReason, c.probeReason)
+        etProbeContext.isActivated = probeSizeInvalid
+        tvProbeSizeReason.visibility = if (probeSizeInvalid) View.VISIBLE else View.GONE
+        renderMic()
     }
 
     /** Opens or shuts the fold; the chevron turns (moving only when [animate] and animations are on) and its state is spoken. */
@@ -181,6 +221,7 @@ class TestsAndLogs(
             foldChevron.rotation = angle
         }
         ViewCompat.setStateDescription(foldHeader, activity.getString(if (open) R.string.state_expanded else R.string.state_collapsed))
+        onFoldOpenChanged(open)
     }
 
     /** Writes the last probe result to the log once. */
@@ -189,17 +230,19 @@ class TestsAndLogs(
         if (result === loggedProbe) return
         loggedProbe = result
         val requested = result.requested
+        // A line that counts tokens agrees with the size tried ("Tried 1 token", "Tried 8,192 tokens").
+        fun tried(id: Int, vararg args: Any?) = activity.resources.getQuantityString(id, requested, requested, *args)
         val line = when (result.outcome) {
             ProbeOutcome.LOADED -> if (result.clamped) {
-                activity.getString(R.string.log_probe_clamped, requested, result.effective, result.loadSeconds, result.backend, result.pssMb, result.deltaMb)
+                tried(R.plurals.log_probe_clamped, result.effective, result.loadSeconds, result.backend, result.pssMb, result.deltaMb)
             } else {
-                activity.getString(R.string.log_probe_loaded, requested, result.loadSeconds, result.backend, result.pssMb, result.deltaMb)
+                tried(R.plurals.log_probe_loaded, result.loadSeconds, result.backend, result.pssMb, result.deltaMb)
             }
-            ProbeOutcome.FAILED -> activity.getString(if (result.restored) R.string.log_probe_failed else R.string.log_probe_not_restored, requested)
-            ProbeOutcome.FAILED_TIMEOUT -> activity.getString(if (result.restored) R.string.log_probe_timeout else R.string.log_probe_not_restored, requested)
+            ProbeOutcome.FAILED -> tried(if (result.restored) R.plurals.log_probe_failed else R.plurals.log_probe_not_restored)
+            ProbeOutcome.FAILED_TIMEOUT -> tried(if (result.restored) R.plurals.log_probe_timeout else R.plurals.log_probe_not_restored)
             ProbeOutcome.REFUSED_BUSY -> activity.getString(R.string.log_probe_busy)
             ProbeOutcome.REFUSED_NO_MODEL -> activity.getString(R.string.log_probe_no_model)
-            ProbeOutcome.KILLED -> activity.getString(R.string.log_probe_killed, requested)
+            ProbeOutcome.KILLED -> tried(R.plurals.log_probe_killed)
         }
         appendLog(line)
     }
@@ -213,23 +256,47 @@ class TestsAndLogs(
     /** The image the person picked for the vision test. */
     fun onImagePicked(uri: Uri) = runTestVision(uri)
 
-    /** Android's answer to the microphone request; the caller redraws. */
+    /** Android's answer to the microphone request; the caller redraws. A refusal leaves the notice in the card's place. */
     fun onMicrophoneAnswer(isGranted: Boolean) {
         micAwaiting = false
         micCardShown = false
+        micRefused = !isGranted
         if (isGranted) {
             startAudioRecording()
         } else {
             appendLog(activity.getString(R.string.log_mic_denied))
-            host.ui.brief(activity.getString(R.string.microphone_off))
         }
     }
 
-    private fun renderMicCard() {
-        if (!micCardShown) {
-            cardExplainMic.visibility = View.GONE
-            return
+    /** The microphone's card or notice ([ExplainCardPolicy.mic]); the permission is read on every render, so on resume too. */
+    private fun renderMic() {
+        val granted = ContextCompat.checkSelfPermission(activity, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            micRefused = false
+            micCardShown = false
         }
+        val prompt = ExplainCardPolicy.mic(micCardShown, micRefused, granted)
+        if (prompt != MicPrompt.CARD) cardExplainMic.visibility = View.GONE
+        if (prompt != MicPrompt.NOTICE) host.ui.hideNotice(noticeMic)
+        when (prompt) {
+            MicPrompt.NONE -> Unit
+            MicPrompt.NOTICE -> host.ui.showNotice(
+                noticeMic, activity.getString(R.string.microphone_off), NoticeKind.WARN, activity.getString(R.string.open_settings),
+            ) { openAppSettings() }
+            MicPrompt.CARD -> bindMicCard()
+        }
+    }
+
+    /** The app's own page in system settings, where the microphone can be turned on. */
+    private fun openAppSettings() {
+        try {
+            activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}".toUri()))
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "No screen for the app's settings", e)
+        }
+    }
+
+    private fun bindMicCard() {
         host.ui.bindExplainCard(
             cardExplainMic, activity.getString(R.string.explain_microphone_title), activity.getString(R.string.explain_microphone_body),
             activity.getString(R.string.explain_microphone_allow), !micAwaiting,
@@ -247,12 +314,14 @@ class TestsAndLogs(
 
     /**
      * Claims the probe slot and asks the service to probe the size in the box; the claim makes the button busy at once and
-     * the service finishes it. An empty or invalid box sends nothing (an empty box would mean the model's default).
+     * the service finishes it. An empty or invalid box sends nothing (an empty box would mean the model's default) and shows
+     * the red line under the box until it is edited.
      */
     private fun startProbe() {
         val size = (ContextSizeInput.parse(etProbeContext.text.toString()) as? ContextSizeInput.Tokens)?.count
+        probeSizeInvalid = size == null
         if (size == null) {
-            host.ui.brief(activity.getString(R.string.probe_size_invalid))
+            host.render()
             return
         }
         val claim = ContextProbeStore.tryBegin(size) ?: return
@@ -680,6 +749,8 @@ class TestsAndLogs(
 
     companion object {
         private const val TAG = "TestsAndLogs"
+        private const val STATE_MIC_CARD = "mic_card_shown"
+        private const val STATE_MIC_REFUSED = "mic_refused"
         private const val SAMPLE_RATE = 16000
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT

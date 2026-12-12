@@ -159,6 +159,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PAGE, currentPage)
         outState.putBoolean(STATE_FOLD_OPEN, testsAndLogs.isFoldOpen)
+        testsAndLogs.saveState(outState)
     }
 
     /** The sphere leans toward a touch and stays there when it ends; the touch goes on to the views as usual. */
@@ -195,7 +196,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         backendTab = BackendTab(this)
         tokensTab = TokensTab(this, backupTokensLauncher, restoreTokensLauncher)
         serverTab = ServerTab(this, backendTab, selectModelLauncher, notificationPermissionLauncher, batteryExemptionLauncher)
-        testsAndLogs = TestsAndLogs(this, tokensTab, selectImageLauncher, requestPermissionLauncher)
+        testsAndLogs = TestsAndLogs(this, tokensTab, selectImageLauncher, requestPermissionLauncher, ::onFoldOpenChanged)
         // At 1024 and over the content header carries the status, so the Server page does not show its light and word again.
         if (tvHeaderStatusWord != null) serverTab.leaveStatusToHeader()
 
@@ -234,6 +235,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         backendTab.restore()
         serverTab.restore()
         testsAndLogs.restore()
+        testsAndLogs.restoreState(savedInstanceState)
 
         testsAndLogs.setFoldOpen(savedInstanceState?.getBoolean(STATE_FOLD_OPEN) == true, animate = false)
         showPage(savedInstanceState?.getInt(STATE_PAGE, R.id.nav_server) ?: R.id.nav_server, animate = false)
@@ -319,9 +321,20 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
-    /** Open at the top of Server; reading strength once its headline has scrolled away, and on every other page. */
+    /**
+     * Tests and logs opened or shut. Open, the Server tab is a reading screen (the sphere dims, the top block is the status line),
+     * shown from its top; shut, it is the open screen again.
+     */
+    private fun onFoldOpenChanged(open: Boolean) {
+        serverTab.setReading(open)
+        if (open) pageServer.scrollTo(0, 0)
+        updateSphereStrength()
+        render()
+    }
+
+    /** Open at the top of Server with Tests and logs shut; reading strength once its headline has scrolled away, and on every other page. */
     private fun updateSphereStrength() {
-        sphere.setOpen(currentPage == R.id.nav_server && !serverScrolledPastOpen)
+        sphere.setOpen(currentPage == R.id.nav_server && !serverScrolledPastOpen && !testsAndLogs.isFoldOpen)
     }
 
     /**
@@ -401,6 +414,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         OffReason.WAIT_FOR_COPY -> R.string.reason_wait_for_copy
         OffReason.START_SERVER_FIRST -> R.string.reason_start_server_first
         OffReason.GENERATE_TOKEN_FIRST -> R.string.reason_generate_token_first
+        OffReason.WAIT_FOR_PROBE -> R.string.reason_wait_for_probe
+        OffReason.WAIT_FOR_TEST -> R.string.reason_wait_for_test
     }
 
     private fun statusWordRes(kind: ServerStatus) = when (kind) {

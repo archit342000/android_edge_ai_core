@@ -19,17 +19,21 @@
     <!-- Busy buttons -->
     <string name="busy_running">Running…</string>
     <string name="busy_recording">Recording…</string>
+    <string name="busy_trying">Trying…</string>
 
-    <!-- Microphone card and brief message -->
+    <!-- Microphone card, and the notice when it is refused -->
     <string name="explain_microphone_title">Use the microphone for the audio test?</string>
     <string name="explain_microphone_body">The test records 5 s of sound and sends it to the server on this phone. Nothing leaves the device.</string>
     <string name="explain_microphone_allow">Allow microphone</string>
     <string name="microphone_off">The microphone is off for this app. Turn it on in system settings to run the audio test.</string>
+    <string name="open_settings">Open settings</string>
 
     <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
     <string name="log_mic_denied">Microphone permission denied.</string>
     <string name="log_mic_missing">The microphone permission is missing.</string>
-    <string name="log_health">Health check: %1$s</string>
+    <!-- The health answer: its status and backend ("ok, on CPU"), or the status alone (or the answer as it came) when no backend is named -->
+    <string name="log_health">Health check: %1$s, on %2$s</string>
+    <string name="log_health_status">Health check: %1$s</string>
     <string name="log_health_failed">Health check failed: %1$s</string>
     <string name="log_load">Requests running: %1$d</string>
     <string name="log_load_failed">Load check failed: %1$s</string>
@@ -43,6 +47,7 @@
     <string name="log_user">You: %1$s</string>
     <string name="log_assistant">"Model: "</string>
     <string name="log_error_unreadable">No error details</string>
+    <string name="log_empty">Nothing logged yet.</string>
 
     <!-- What the diagnostics tests send to the model -->
     <string name="test_prompt_hello">Hello!</string>
@@ -51,17 +56,37 @@
     <string name="test_prompt_image">What is in this image?</string>
     <string name="test_prompt_audio">What is in this audio?</string>
 
-    <!-- Context probe (Diagnostics) -->
-    <string name="probe_hint">Probe size (tokens)</string>
-    <string name="probe_button">Probe context</string>
+    <!-- Trying a context size (the context probe); counts take a comma (%,d), and a line that counts tokens is a plural on the size tried -->
+    <string name="probe_label">Context size to try</string>
+    <string name="probe_example">8192</string>
+    <string name="probe_button">Try this size</string>
+    <string name="probe_help">Loads the model at this size, measures it, then puts it back as it was.</string>
     <string name="probe_size_invalid">Enter a whole number above 0.</string>
-    <string name="probe_start_failed">The probe could not be started.</string>
-    <string name="log_probe_loaded">Probe at %1$d: loaded in %2$.1f s on %3$s. Memory %4$d MB (the model added %5$d MB). The model is back as it was.</string>
-    <string name="log_probe_clamped">Probe at %1$d: the model\'s maximum is %2$d, which it used. Loaded in %3$.1f s on %4$s. Memory %5$d MB (the model added %6$d MB). The model is back as it was.</string>
-    <string name="log_probe_failed">Probe at %1$d: did not load. The model is back as it was.</string>
-    <string name="log_probe_timeout">Probe at %1$d: did not finish loading in time. The model is back as it was.</string>
-    <string name="log_probe_not_restored">Probe at %1$d: did not load, and the model could not be put back. Start the server again.</string>
-    <string name="log_probe_busy">Probe refused: a request or a model load is running.</string>
-    <string name="log_probe_no_model">Probe refused: no model is running.</string>
-    <string name="log_probe_killed">Probe at %1$d: the app was stopped while loading. The size may be too large for this phone.</string>
+    <string name="probe_start_failed">Couldn\'t try that size. Try again.</string>
+    <plurals name="log_probe_loaded">
+        <item quantity="one">Tried %1$,d token: loaded in %2$.1f s on %3$s. Memory %4$,d MB, %5$,d MB of it the model. The model is back as it was.</item>
+        <item quantity="other">Tried %1$,d tokens: loaded in %2$.1f s on %3$s. Memory %4$,d MB, %5$,d MB of it the model. The model is back as it was.</item>
+    </plurals>
+    <plurals name="log_probe_clamped">
+        <item quantity="one">Tried %1$,d token: this model stops at %2$,d, so %2$,d was used. Loaded in %3$.1f s on %4$s. Memory %5$,d MB, %6$,d MB of it the model. The model is back as it was.</item>
+        <item quantity="other">Tried %1$,d tokens: this model stops at %2$,d, so %2$,d was used. Loaded in %3$.1f s on %4$s. Memory %5$,d MB, %6$,d MB of it the model. The model is back as it was.</item>
+    </plurals>
+    <plurals name="log_probe_failed">
+        <item quantity="one">Tried %1$,d token: the model didn\'t load. The model is back as it was.</item>
+        <item quantity="other">Tried %1$,d tokens: the model didn\'t load. The model is back as it was.</item>
+    </plurals>
+    <plurals name="log_probe_timeout">
+        <item quantity="one">Tried %1$,d token: loading took too long. The model is back as it was.</item>
+        <item quantity="other">Tried %1$,d tokens: loading took too long. The model is back as it was.</item>
+    </plurals>
+    <plurals name="log_probe_not_restored">
+        <item quantity="one">Tried %1$,d token: the model didn\'t load and couldn\'t be put back. Start the server again.</item>
+        <item quantity="other">Tried %1$,d tokens: the model didn\'t load and couldn\'t be put back. Start the server again.</item>
+    </plurals>
+    <string name="log_probe_busy">Can\'t try a size while a request or a model load is running.</string>
+    <string name="log_probe_no_model">Can\'t try a size: no model is running.</string>
+    <plurals name="log_probe_killed">
+        <item quantity="one">Tried %1$,d token: the app was stopped while loading. The size may be too large for this phone.</item>
+        <item quantity="other">Tried %1$,d tokens: the app was stopped while loading. The size may be too large for this phone.</item>
+    </plurals>
 </resources>

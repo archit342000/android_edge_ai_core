@@ -49,4 +49,20 @@ class ExplainCardPolicyTest {
         // Even if the server stops meanwhile, the card stays until its result arrives.
         assertEquals(ExplainCardChoice(ExplainCard.NOTIFICATIONS, false), next(kind = ServerStatus.OFF, awaiting = ExplainCard.NOTIFICATIONS))
     }
+
+    @Test
+    fun theMicrophoneCardShowsWhileAskingAndTheNoticeOnceRefused() {
+        assertEquals(MicPrompt.NONE, ExplainCardPolicy.mic(cardShown = false, refused = false, granted = false))
+        assertEquals(MicPrompt.CARD, ExplainCardPolicy.mic(cardShown = true, refused = false, granted = false))
+        assertEquals(MicPrompt.NOTICE, ExplainCardPolicy.mic(cardShown = false, refused = true, granted = false))
+        // Test audio pressed again after a refusal asks again: the card takes the notice's place.
+        assertEquals(MicPrompt.CARD, ExplainCardPolicy.mic(cardShown = true, refused = true, granted = false))
+    }
+
+    @Test
+    fun anAllowedMicrophoneEndsTheCardAndTheNotice() {
+        for (cardShown in listOf(false, true)) for (refused in listOf(false, true)) {
+            assertEquals("$cardShown $refused", MicPrompt.NONE, ExplainCardPolicy.mic(cardShown, refused, granted = true))
+        }
+    }
 }

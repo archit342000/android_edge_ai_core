@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The body of the Tests and logs fold on the Server page (included from page_server.xml): the tests, trying a context size, the microphone card and the log. -->
+<!-- The body of the Tests and logs fold on the Server page (included from page_server.xml, under the fold's box as edge.mjs draws it): the
+     tests, trying a context size, the microphone card or notice and the log. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/fold_diagnostics_body"
     style="@style/Widget.Console.FoldBody"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:paddingStart="0dp"
+    android:paddingTop="@dimen/console_space_12"
+    android:paddingEnd="0dp"
+    android:paddingBottom="0dp"
     android:clipChildren="false"
     android:clipToPadding="false"
     android:visibility="gone">
@@ -98,10 +103,27 @@
             android:text="@string/test_load" />
     </LinearLayout>
 
+    <!-- Why Try this size waits while a test runs; with the server off or a size being tried the line above the tests says it. -->
+    <TextView
+        android:id="@+id/tv_probe_reason"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/console_space_16"
+        android:textAppearance="@style/TextAppearance.Console.Small"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tv_probe_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/console_space_16"
+        android:text="@string/probe_label"
+        android:textAppearance="@style/TextAppearance.Console.Strong" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/console_space_12"
+        android:layout_marginTop="@dimen/field_gap"
         android:clipChildren="false"
         android:orientation="horizontal">
 
@@ -112,7 +134,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginEnd="@dimen/console_space_8"
-            android:hint="@string/probe_hint"
+            android:hint="@string/probe_example"
             android:importantForAutofill="no"
             android:imeOptions="actionDone"
             android:inputType="number"
@@ -128,9 +150,36 @@
             android:text="@string/probe_button" />
     </LinearLayout>
 
+    <!-- A size that is not a whole number above 0 (7.2: the reason for a mistake beneath the box, in red). -->
+    <TextView
+        android:id="@+id/tv_probe_size_reason"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/console_space_4"
+        android:text="@string/probe_size_invalid"
+        android:textAppearance="@style/TextAppearance.Console.Small"
+        android:textColor="@color/console_bad"
+        android:visibility="gone" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/console_space_4"
+        android:text="@string/probe_help"
+        android:textAppearance="@style/TextAppearance.Console.Small" />
+
     <include
         android:id="@+id/card_explain_mic"
         layout="@layout/view_explain_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/console_space_16"
+        android:visibility="gone" />
+
+    <!-- Where the card was: the microphone was refused, so the audio test cannot run until it is turned on in settings. -->
+    <include
+        android:id="@+id/notice_mic"
+        layout="@layout/view_notice"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/console_space_16"
@@ -163,6 +212,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@null"
+                android:hint="@string/log_empty"
+                android:textColorHint="@color/console_code_fg"
                 android:textIsSelectable="true"
                 tools:text="Status update" />
         </androidx.core.widget.NestedScrollView>

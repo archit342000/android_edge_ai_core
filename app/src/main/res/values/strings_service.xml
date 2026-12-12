@@ -22,8 +22,8 @@
     <string name="status_verification_failed">The model didn\'t answer its check. Try another backend or model.</string>
     <string name="status_unsupported_model">The app can\'t run this file. Select a .litertlm model.</string>
     <string name="status_unsupported_model_kept">The app can\'t run that file. The previous model is still running.</string>
-    <string name="status_load_failed">The model couldn\'t load. Try another backend or model, or a smaller context size (Probe context in Diagnostics shows what fits).</string>
-    <string name="status_probe_killed">The app was stopped while probing the context size. Start the server again, with a smaller context size if it happens again.</string>
+    <string name="status_load_failed">The model couldn\'t load. Try another backend or model, or a smaller context size. Tests and logs can try a size for you.</string>
+    <string name="status_probe_killed">The app was stopped while trying a context size. Start the server again; if it happens again, use a smaller context size.</string>
     <string name="status_ping_success">Model answered the check</string>
     <string name="status_ping_failed">Model did not answer the check yet; trying again</string>
 

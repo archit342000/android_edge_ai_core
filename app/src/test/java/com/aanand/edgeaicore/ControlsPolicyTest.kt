@@ -162,4 +162,39 @@ class ControlsPolicyTest {
         assertEquals(OffReason.START_SERVER_FIRST, state(ServerStatus.STARTING).testsReason)
         assertFalse(state(ServerStatus.READY, pending = PendingAction.STOP).tests.getValue(BusyTask.PROBE_CONTEXT).enabled)
     }
+
+    @Test
+    fun whileASizeIsTriedTheTestsSayWaitForItAndTheProbeHasNoLineOfItsOwn() {
+        val c = state(ServerStatus.READY, busy = setOf(BusyTask.PROBE_CONTEXT))
+        assertEquals(OffReason.WAIT_FOR_PROBE, c.testsReason)
+        assertNull(c.probeReason)
+    }
+
+    @Test
+    fun whileATestRunsTheProbeSaysWaitForItAndTheTestsHaveNoLine() {
+        for (task in ControlsPolicy.TESTS) {
+            val c = state(ServerStatus.READY, busy = setOf(task))
+            assertEquals(task.name, OffReason.WAIT_FOR_TEST, c.probeReason)
+            assertNull(task.name, c.testsReason)
+        }
+    }
+
+    @Test
+    fun withTheServerNotReadyOneLineAboveTheTestsSpeaksForBoth() {
+        for (busy in listOf(emptySet(), setOf(BusyTask.TEST_INFERENCE), setOf(BusyTask.PROBE_CONTEXT))) {
+            for (kind in listOf(ServerStatus.OFF, ServerStatus.STARTING, ServerStatus.ERROR)) {
+                val c = state(kind, busy = busy)
+                assertEquals("$kind $busy", OffReason.START_SERVER_FIRST, c.testsReason)
+                assertNull("$kind $busy", c.probeReason)
+            }
+        }
+        assertNull(state(ServerStatus.READY, pending = PendingAction.STOP, busy = setOf(BusyTask.TEST_LOAD)).probeReason)
+    }
+
+    @Test
+    fun readyAndIdleHasNoReasonLine() {
+        val c = state(ServerStatus.READY)
+        assertNull(c.testsReason)
+        assertNull(c.probeReason)
+    }
 }

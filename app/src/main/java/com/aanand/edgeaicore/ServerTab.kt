@@ -19,7 +19,9 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import androidx.core.view.marginTop
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
@@ -29,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import dev.architanand.console.views.R as ConsoleR
 
 /**
  * The Server page: the status line, the model, the Run server and network switches, the error notice, the context of the
@@ -51,6 +54,14 @@ class ServerTab(
     private val ivStatusLight: ImageView = activity.findViewById(R.id.iv_status_light)
     private val tvStatusWord: TextView = activity.findViewById(R.id.tv_status_word)
     private val workingDots: ViewGroup = activity.findViewById(R.id.working_dots)
+    private val tvStatusAside: TextView = activity.findViewById(R.id.tv_status_aside)
+    private val openBlock: View = activity.findViewById(R.id.open_block)
+    private val serverPanel: View = activity.findViewById(R.id.server_panel)
+    private val foldBox: View = activity.findViewById(R.id.fold_diagnostics_box)
+    private val readingHidden: List<View> = listOf(
+        activity.findViewById(R.id.tv_headline), activity.findViewById(R.id.tv_server_address), activity.findViewById(R.id.server_controls),
+    )
+    private val openSpacing = Spacing(openBlock.paddingTop, openBlock.paddingBottom, serverPanel.paddingTop, foldBox.marginTop)
     private val tvSwitchReason: TextView = activity.findViewById(R.id.tv_switch_reason)
     private val tvModelContext: TextView = activity.findViewById(R.id.tv_model_context)
     private val progressModelCopy: LinearProgressIndicator = activity.findViewById(R.id.progress_model_copy)
@@ -63,6 +74,9 @@ class ServerTab(
     /** What the person asked the service for that it has not answered yet; read by [MainActivity.render]. */
     var pendingAction = PendingAction.NONE
         private set
+
+    /** True while Tests and logs is open: the tab is a reading screen, its top block only the status line. */
+    private var reading = false
 
     /** Whether a model file is selected. */
     val hasModel: Boolean get() = selectedModelPath != null
@@ -79,6 +93,23 @@ class ServerTab(
         listOf(ivStatusLight, tvStatusWord).forEach { it.visibility = View.GONE }
         // With the light and word gone the dots start the line, so they drop the gap that followed the word.
         workingDots.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = 0 }
+    }
+
+    /**
+     * Tests and logs opened or shut: open, the tab is a reading screen (edge.mjs tests()): the status line with what the server runs
+     * on at its end, the error notice if there is one, then the fold; the headline, the address and the tab's own controls go.
+     */
+    fun setReading(open: Boolean) {
+        reading = open
+        readingHidden.forEach { it.visibility = if (open) View.GONE else View.VISIBLE }
+        tvStatusAside.visibility = if (open) View.VISIBLE else View.GONE
+        val r = activity.resources
+        val spacing = if (open) Spacing(
+            r.getDimensionPixelSize(ConsoleR.dimen.console_space_16), 0, r.getDimensionPixelSize(ConsoleR.dimen.console_space_12), 0,
+        ) else openSpacing
+        openBlock.updatePadding(top = spacing.blockTop, bottom = spacing.blockBottom)
+        serverPanel.updatePadding(top = spacing.panelTop)
+        foldBox.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = spacing.foldTop }
     }
 
     /** Shows the saved model (logging it) and the network setting, then listens for the controls. */
@@ -121,8 +152,11 @@ class ServerTab(
         tvStatusWord.text = word
         // An error's detail is in the notice strip, so it is not repeated above it.
         tvStatus.text = if (c.kind == status.kind && c.kind != ServerStatus.ERROR) status.detail else ""
-        tvStatus.visibility = if (tvStatus.text.isEmpty()) View.GONE else View.VISIBLE
-        host.ui.setDotsWorking(workingDots, c.working)
+        tvStatus.visibility = if (tvStatus.text.isEmpty() || reading) View.GONE else View.VISIBLE
+        // On the reading screen the detail moves to the end of the status line, or says which size is being tried.
+        val trying = ContextProbeStore.running
+        tvStatusAside.text = if (trying != null) activity.resources.getQuantityString(R.plurals.status_trying_size, trying, trying) else tvStatus.text
+        host.ui.setDotsWorking(workingDots, c.working && !reading)
 
         switchEnableServer.isChecked = c.switchChecked
         switchEnableServer.isEnabled = c.switchEnabled
@@ -417,6 +451,9 @@ class ServerTab(
         }
         return result
     }
+
+    /** The top block's and the panel's spacing above the fold, on the open screen or the reading screen. */
+    private data class Spacing(val blockTop: Int, val blockBottom: Int, val panelTop: Int, val foldTop: Int)
 
     companion object {
         private const val TAG = "ServerTab"
