@@ -55,6 +55,7 @@ boot about 30 s, build and install a few seconds, model copy about 70 s for 3.6 
 - **Look:** the rail frame by `adb shell wm size 1600x2560` and `wm density 320` (800 dp wide), the navigation panel frame by `wm size 2560x1600` and `wm density 240` (1707 dp; reset with `wm size reset`, `wm density reset`); night by `cmd uimode night yes`;
   solid surfaces on API 31+ by `adb shell am start -n com.aanand.edgeaicore/.MainActivity --ez console_solid true` (debug builds); large text by
   `settings put system font_scale 2.0`; no motion by `settings put global animator_duration_scale 0`; keyboard focus by `input keyevent KEYCODE_TAB`.
+- **A piece on its own (debug builds):** `adb shell am start -n com.aanand.edgeaicore/.debug.PiecesDemoActivity [--ez ask true] [--ez busy true] [--ez sheet true] [--es chosen <id>]` shows the confirm row and the drop-down (`Widget.Console.ConfirmRow`, `Widget.Console.Dropdown`) on one page, for captures beside the hand-off screens before a screen uses them: `ask` opens the row as the question, `busy` then presses its red verb, `sheet` opens the options' sheet. Not in release builds.
 - **Evidence:** `logs` (app tags only), `screenshot FILE`, and the `api` output. Put them with the plan or ticket for the change, not in the repo.
 
 ## Backends and models

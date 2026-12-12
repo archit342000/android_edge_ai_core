@@ -123,6 +123,24 @@
     <dimen name="sheet_handle_height">4dp</dimen>
     <dimen name="sheet_handle_radius">2dp</dimen>
 
+    <!-- edge.mjs askRow(): the row's question and the two buttons are 12 apart (gap:12px); the buttons are 8 apart (console_space_8). -->
+    <dimen name="confirm_row_gap">12dp</dimen>
+    <!-- .rows.boxed > .rowi: padding 10px 14px inside the 1px edge, so 11 and 15 from the box's outer edge (rows_padding_* plus rule_thickness);
+         the question is 24 high a line over 15 type, so CSS leaves (24 - 18) / 2 = 3 above its first line and below its last, which Android's line height does not. -->
+    <dimen name="confirm_row_padding_horizontal">15dp</dimen>
+    <dimen name="confirm_row_padding_vertical">11dp</dimen>
+    <dimen name="confirm_row_leading">3dp</dimen>
+
+    <!-- kit.css .inp (the drop-down's box): min-height 48 (touch), padding 0 14px, gap 8px; edge.mjs pick(): the icon and the words 10 apart, icon 18 (row_icon_size),
+         the down chevron 16 -->
+    <dimen name="dropdown_padding_horizontal">14dp</dimen>
+    <dimen name="dropdown_gap">8dp</dimen>
+    <dimen name="dropdown_icon_gap">10dp</dimen>
+    <dimen name="dropdown_chevron_size">16dp</dimen>
+    <!-- kit.css .rowi .end: the light, its word and the tick 8 apart; .rowi: gap 12 between the words and the end -->
+    <dimen name="pick_end_gap">8dp</dimen>
+    <dimen name="pick_option_gap">12dp</dimen>
+
     <!-- edge.mjs explain() (.cardx flat): padding 14, gap 10; its two buttons side by side, gap 8 (console_space_8), inline padding 6 -->
     <dimen name="explain_card_padding">14dp</dimen>
     <dimen name="explain_card_gap">10dp</dimen>
