@@ -115,6 +115,17 @@ class FrameResourcesTest {
     }
 
     @Test
+    fun aFocusedRailTabShowsItsWholeRingAboveTheCheckedTile() {
+        // The ring is the tab's foreground (a child, the checked tile, covers a background), the same outline as the other tabs' ring.
+        val ring = parse("drawable/nav_rail_focus_ring.xml")
+        assertEquals("true", ring.all("item").single().getAttribute("android:state_focused"))
+        assertEquals("@dimen/focus_ring_width", ring.all("stroke").single().getAttribute("android:width"))
+        assertEquals("@dimen/focus_ring_offset", ring.all("inset").single().getAttribute("android:inset"))
+        val main = File("src/main/java/com/aanand/edgeaicore/MainActivity.kt").readText()
+        assertTrue(main.contains("it.foreground = ContextCompat.getDrawable(this, R.drawable.nav_rail_focus_ring)"))
+    }
+
+    @Test
     fun aPanelRowIsAsTallAsAPhoneControl() {
         // Android reads a view's android:theme from its tag, so the panel itself names the overlay.
         assertTrue(File(RES_DIR, "layout-w1024dp/activity_main.xml").readText().contains("android:theme=\"@style/ThemeOverlay.Console.NavPanel\""))

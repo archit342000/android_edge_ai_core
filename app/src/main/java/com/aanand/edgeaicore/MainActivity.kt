@@ -249,7 +249,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             // Icons only: each keeps its title as its spoken name and gets it as a tip.
             for (i in 0 until rail.menu.size()) {
                 val item = rail.menu.getItem(i)
-                rail.findViewById<View>(item.itemId)?.let { TooltipCompat.setTooltipText(it, item.title) }
+                rail.findViewById<View>(item.itemId)?.let {
+                    TooltipCompat.setTooltipText(it, item.title)
+                    // The focus ring is the tab's foreground: the checked tile is a child and would cover a ring drawn in the background.
+                    it.foreground = ContextCompat.getDrawable(this, R.drawable.nav_rail_focus_ring)
+                }
             }
         }
         // Pressing the mark sends a ripple through the sphere (rule book 2.8 rule 9). The whole head is the target: 52 tall.
