@@ -117,6 +117,18 @@ The notification while serving and the icons (emulator `claude_edgeaicore_api34`
 | A swipe in the shade on Android 14 | removes it (as before this change); the service stays in the foreground and the server keeps answering; a network toggle does not bring it back |
 | Home screen icon, plain and with themed icons on (Pixel launcher `icon_themed`), day and night | the family's chip on the night tile; one-colour when themed |
 
+The integrated build (emulator `claude_edgeaicore_api34`, CPU, 2026-12-12, debug build, every story together):
+
+| Check | Result |
+|-------|--------|
+| Notification while the model loads (shade pulled down) | "Edge AI Core is starting", "The model is loading." |
+| Notification while ready, Allow other devices off and on | "Edge AI Core is serving" with "Apps on this phone can use the model." and with "Apps on this phone and devices on your network can use the model." |
+| Port 8080 taken (`nc -s 10.0.2.15 -l -p 8080` in `adb shell`) while Allow other devices is turned on, model kept | the headline reads Couldn’t start and the notification "Edge AI Core couldn’t start", "Couldn’t open port 8080. Open the app to try again."; Try again, with the port free, brings back "serving" |
+| Stop from the Server tab | the notification goes with the service |
+| Open Server, left alone, no touch | the sphere comes to rest 5.6 to 5.8 s after it wakes, as before the library engine (measured on the same emulator run: 5.75 5.77 5.74 s before, 5.74 5.64 5.72 s after) |
+| Animator duration scale 0 | two screenshots 1.5 s apart are identical |
+| Install over `develop`'s debug build (`4cd2155`) with a token, the model, context size 8192, CPU, speculative decoding On, vision CPU and Allow other devices on | the token, backend and network preference files are byte-identical after the install, and the tabs show every choice |
+
 ## Using a phone
 
 Connect over USB, or pair with `adb pair` for wireless debugging, find the serial with `adb devices`, then run the same commands with `SERIAL=<serial>`
