@@ -107,4 +107,33 @@ class ServerLinesTest {
         assertEquals(RunLine.PHONE_AND_NETWORK, run(ServerStatus.READY, StatusReason.RUNNING, net = true))
         assertEquals(RunLine.PHONE_ONLY, run(ServerStatus.READY, StatusReason.RUNNING))
     }
+
+    private fun failed(id: String, memory: Boolean, reason: String = "r") =
+        ModelLine(id, EntryKind.CHAT, EntryState.FAILED, reason, null, if (memory) 5L else null, keepLoaded = true)
+
+    /** Follows `server-failed` and `server-partfail`. */
+    @Test
+    fun severalFailuresSayOneSharedReasonOrPointToTheRows() {
+        val ok = m("ok", EntryState.READY)
+        val e = ServerStatus.ERROR; val r = ServerStatus.READY
+        assertEquals(FailureWords.NONE_MEMORY, ServerLines.failureWords(e, StatusReason.LOAD_FAILED, listOf(failed("a", true), failed("b", true))))
+        assertEquals(FailureWords.NONE_OTHER, ServerLines.failureWords(e, StatusReason.LOAD_FAILED, listOf(failed("a", false), failed("b", false))))
+        assertEquals(FailureWords.NONE_DIFFER, ServerLines.failureWords(e, StatusReason.LOAD_FAILED, listOf(failed("a", true), failed("b", false))))
+        assertEquals(FailureWords.NONE_DIFFER, ServerLines.failureWords(e, StatusReason.LOAD_FAILED, listOf(failed("a", false, "x"), failed("b", false, "y"))))
+        // A single failure with nothing serving, a file fault and a taken port keep the service's own line.
+        assertEquals(null, ServerLines.failureWords(e, StatusReason.LOAD_FAILED, listOf(failed("a", true))))
+        assertEquals(null, ServerLines.failureWords(e, StatusReason.MODEL_MISSING, listOf(failed("a", true), failed("b", true))))
+        assertEquals(null, ServerLines.failureWords(e, StatusReason.PORT_IN_USE, listOf(ok)))
+        // While another model serves: one keeps "<id> couldn't load", several share a reason or point to the rows.
+        assertEquals(FailureWords.ONE_MEMORY, ServerLines.failureWords(r, StatusReason.RUNNING, listOf(ok, failed("a", true))))
+        assertEquals(FailureWords.ONE_OTHER, ServerLines.failureWords(r, StatusReason.RUNNING, listOf(ok, failed("a", false))))
+        assertEquals(FailureWords.SOME_MEMORY, ServerLines.failureWords(r, StatusReason.RUNNING, listOf(ok, failed("a", true), failed("b", true))))
+        assertEquals(FailureWords.SOME_DIFFER, ServerLines.failureWords(r, StatusReason.RUNNING, listOf(ok, failed("a", true), failed("b", false))))
+        assertEquals(null, ServerLines.failureWords(r, StatusReason.RUNNING, listOf(ok)))
+        // Not a load failure with nothing serving; failed while the shown kind is not Ready; no stored reason; a model not kept.
+        assertEquals(null, ServerLines.failureWords(e, StatusReason.PORT_IN_USE, listOf(failed("a", true), failed("b", true))))
+        assertEquals(null, ServerLines.failureWords(e, StatusReason.RUNNING, listOf(ok, failed("a", true))))
+        val noReason = ModelLine("n", EntryKind.CHAT, EntryState.FAILED, null, null, null, keepLoaded = true)
+        assertEquals(FailureWords.NONE_DIFFER, ServerLines.failureWords(e, StatusReason.LOAD_FAILED, listOf(noReason, noReason.copy(id = "m"))))
+    }
 }

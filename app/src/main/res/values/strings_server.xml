@@ -39,6 +39,13 @@
     <!-- The amber notice while the server is Ready and one kept model could not load (hand-off screen server-partfail) -->
     <string name="partfail_memory">%1$s couldn’t load: not enough memory. Unload another model, then try again.</string>
     <string name="partfail_other">%1$s couldn’t load. Try another backend, then try again.</string>
+    <string name="partfail_some_memory">These models couldn’t load: not enough memory. Unload another model, then try again.</string>
+    <string name="partfail_some_other">These models couldn’t load. Try another backend, then try again.</string>
+    <string name="partfail_some_differ">Some models couldn’t load. Each one says why below. Try again when you have changed something.</string>
+    <!-- When no model could load (hand-off screen server-failed) -->
+    <string name="failed_all_memory">Not enough free memory to load these models. Free some memory, then try again.</string>
+    <string name="failed_all_other">These models couldn’t load. Try another backend, then try again.</string>
+    <string name="failed_all_differ">No model could load. Each one says why below. Try again when you have changed something.</string>
     <string name="model_already_added">A model named %1$s is already added.</string>
     <string name="model_file_unsupported">The app can’t run this file. Add a .litertlm model.</string>
     <string name="server_port_model_kept">The models are loaded, but nothing can reach them.</string>

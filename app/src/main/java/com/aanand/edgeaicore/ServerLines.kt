@@ -25,6 +25,13 @@ enum class CountLine { ALL_READY, SOME_LOADING, SOME_FAILED }
 /** The count under Ready: [ready] of [total] models kept loaded, [loading] of them still loading. */
 data class ModelCount(val line: CountLine, val ready: Int, val loading: Int, val total: Int)
 
+/**
+ * The words of a failure notice that names several models (hand-off screens server-failed and server-partfail). One failed model
+ * while another serves keeps "<id> couldn't load: <reason>" ([ONE_MEMORY], [ONE_OTHER]); several that failed for one reason say it
+ * once, without "the model"; several with different reasons point to the rows, which each say why.
+ */
+enum class FailureWords { ONE_MEMORY, ONE_OTHER, SOME_MEMORY, SOME_OTHER, SOME_DIFFER, NONE_MEMORY, NONE_OTHER, NONE_DIFFER }
+
 /** Where a model's row on the Server tab says it stands; [ServerTab] maps each to its words. */
 enum class RowState { READY_ON, LOADING_ON, WAITING, LOADS_ON_START, NOT_LOADED, NOT_ENOUGH_MEMORY, FAILED_ON }
 
@@ -54,6 +61,27 @@ object ServerLines {
             else -> CountLine.ALL_READY
         }
         return ModelCount(line, ready, loading, models.size)
+    }
+
+    /**
+     * The words for the models that failed among the kept [models] while the server shows [shown] with status [reason], or null when
+     * the notice keeps the service's own line: no model failed, a single failure with nothing serving, or a failure that is not a
+     * load failure (the file is missing, the port is taken). Models "fail for the same reason" when all ran short of memory, or all
+     * have the same stored reason.
+     */
+    fun failureWords(shown: ServerStatus, reason: StatusReason, models: List<ModelLine>): FailureWords? {
+        val failed = models.filter { it.state == EntryState.FAILED }
+        if (failed.isEmpty()) return null
+        val serving = models.any { it.state == EntryState.READY }
+        if (serving && shown != ServerStatus.READY) return null
+        if (!serving && (shown != ServerStatus.ERROR || reason != StatusReason.LOAD_FAILED || failed.size < 2)) return null
+        val memory = failed.all { it.neededBytes != null }
+        val same = memory || (failed.none { it.neededBytes != null } && failed.all { it.reason != null } && failed.map { it.reason }.distinct().size == 1)
+        return when {
+            serving && failed.size == 1 -> if (memory) FailureWords.ONE_MEMORY else FailureWords.ONE_OTHER
+            serving -> if (!same) FailureWords.SOME_DIFFER else if (memory) FailureWords.SOME_MEMORY else FailureWords.SOME_OTHER
+            else -> if (!same) FailureWords.NONE_DIFFER else if (memory) FailureWords.NONE_MEMORY else FailureWords.NONE_OTHER
+        }
     }
 
     /** Where [line]'s row says it stands while the server shows [shown]. */

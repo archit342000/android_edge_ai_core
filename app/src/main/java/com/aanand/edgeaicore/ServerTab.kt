@@ -250,6 +250,19 @@ class ServerTab(
         }
     }
 
+    /** The notice words for [words] ([id] is the one failed model's id); empty when the service's own line stays. */
+    private fun failureText(words: FailureWords?, id: String): String = when (words) {
+        null -> ""
+        FailureWords.ONE_MEMORY -> activity.getString(R.string.partfail_memory, id)
+        FailureWords.ONE_OTHER -> activity.getString(R.string.partfail_other, id)
+        FailureWords.SOME_MEMORY -> activity.getString(R.string.partfail_some_memory)
+        FailureWords.SOME_OTHER -> activity.getString(R.string.partfail_some_other)
+        FailureWords.SOME_DIFFER -> activity.getString(R.string.partfail_some_differ)
+        FailureWords.NONE_MEMORY -> activity.getString(R.string.failed_all_memory)
+        FailureWords.NONE_OTHER -> activity.getString(R.string.failed_all_other)
+        FailureWords.NONE_DIFFER -> activity.getString(R.string.failed_all_differ)
+    }
+
     private fun rowStateText(line: ModelLine, shown: ServerStatus): String = when (ServerLines.rowState(line, shown)) {
         RowState.READY_ON -> activity.getString(R.string.row_ready_on, line.backend)
         RowState.LOADING_ON -> activity.getString(R.string.row_loading_on, line.backend)
@@ -262,7 +275,7 @@ class ServerTab(
 
     /**
      * The strip: amber with the status detail while a rejected file left the old model running; amber with Try again while the server is
-     * Ready and one kept model failed; otherwise a bad notice with the status detail and its one action, Try again or Add model.
+     * Ready and kept models failed (one, or several: shared reason or the rows); otherwise a bad notice with the status detail and its one action, Try again or Add model.
      */
     private fun renderNotice(c: Controls, status: ServerStatusSnapshot) {
         if (c.keptNotice) {
@@ -270,13 +283,16 @@ class ServerTab(
             return
         }
         c.failedModel?.let { failed ->
-            val words = activity.getString(if (failed.neededBytes != null) R.string.partfail_memory else R.string.partfail_other, failed.id)
+            val words = failureText(ServerLines.failureWords(c.kind, status.reason, models(status)), failed.id)
             host.ui.showNotice(noticeError, words, NoticeKind.WARN, activity.getString(R.string.try_again), c.errorActionEnabled) { requestStart(retryOnly = true) }
             return
         }
+        // Several models, none loaded: the notice names the shared reason, or points to the rows.
+        val several = failureText(ServerLines.failureWords(c.kind, status.reason, models(status)), "")
+        val detail = several.ifEmpty { status.detail }
         val action = c.errorAction ?: return host.ui.hideNotice(noticeError)
         host.ui.showNotice(
-            noticeError, status.detail, NoticeKind.BAD,
+            noticeError, detail, NoticeKind.BAD,
             activity.getString(if (action == ErrorAction.SELECT_MODEL) R.string.add_model else R.string.try_again),
             c.errorActionEnabled,
         ) {
