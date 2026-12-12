@@ -37,7 +37,7 @@ import dev.architanand.console.views.R as ConsoleR
  */
 class ServerTab(
     private val host: TabHost,
-    private val backend: BackendTab,
+    private val modelPage: ModelPage,
     private val notificationPermissionLauncher: ActivityResultLauncher<String>,
     private val batteryExemptionLauncher: ActivityResultLauncher<Intent>,
 ) {
@@ -146,7 +146,7 @@ class ServerTab(
 
     /**
      * The page's status light, the headline ([word], the state), the lines under it, the working dots, the switches and their
-     * second lines, the model box (row, facts, Backend row), the notice and the explain card.
+     * second lines, the box of the models kept loaded, the notice and the explain card.
      */
     fun render(c: Controls, status: ServerStatusSnapshot, word: String) {
         val kept = models(status)
@@ -366,15 +366,16 @@ class ServerTab(
 
     /** Switching the server on (or "Try again"): checks the context size, then asks the service to start. */
     private fun requestStart(retryOnly: Boolean = false) {
-        val contextTokens = backend.contextSizeForStart()
-        if (contextTokens == null) {
+        val entry = startEntry
+        // A bad number in the model's own context size box is not saved: the server does not start that model until it is fixed.
+        if (entry != null && modelPage.contextSizeInvalid(entry.id)) {
             host.ui.brief(activity.getString(R.string.context_size_check_backend))
             host.render()
             return
         }
         pendingAction = PendingAction.START
         try {
-            startInferenceService(contextTokens, retryOnly)
+            startInferenceService(entry, retryOnly)
             host.appendLog(activity.getString(R.string.log_starting))
             host.ripple()
         } catch (e: IllegalStateException) {
@@ -427,20 +428,26 @@ class ServerTab(
         host.ui.brief(activity.getString(R.string.service_unreachable))
     }
 
-    /** Starts the service with the settings on screen; [contextTokens] is the checked context size (0 = model default). */
-    private fun startInferenceService(contextTokens: Int, retryOnly: Boolean) {
-        // The first chat model kept loaded takes the Backend tab's settings; every other kept model loads beside it as its entry says.
-        // Try again after a failed model only loads what is not loaded: the serving model is never reloaded.
-        val chat = startEntry.takeUnless { retryOnly }
+    /**
+     * Starts the service with the settings the model's own page saved ([entry]'s, so a start never changes them); a null context size
+     * is the model's default. The first chat model kept loaded takes them; every other kept model loads beside it as its entry says.
+     * Try again after a failed model ([retryOnly]) only loads what is not loaded: the serving model is never reloaded.
+     */
+    private fun startInferenceService(entry: ModelEntry?, retryOnly: Boolean) {
+        val chat = entry.takeUnless { retryOnly }
         val intent = Intent(activity, InferenceService::class.java).apply {
             if (chat != null) {
                 putExtra(InferenceService.EXTRA_MODEL_PATH, chat.path)
                 putExtra(InferenceService.EXTRA_KEEP_OTHER_MODELS, true)
+                putExtra(InferenceService.EXTRA_BACKEND, chat.backend)
+                putExtra(InferenceService.EXTRA_MAX_NUM_TOKENS, chat.maxNumTokens ?: 0)
+                putExtra(InferenceService.EXTRA_SPECULATIVE_DECODING, chat.speculative)
+                putExtra(InferenceService.EXTRA_VISION_BACKEND, chat.visionBackend)
+                putExtra(InferenceService.EXTRA_AUDIO_BACKEND, chat.audioBackend)
             } else {
                 action = InferenceService.ACTION_START_SERVER
             }
         }
-        if (chat != null) backend.fillStartIntent(intent, contextTokens)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             activity.startForegroundService(intent)
         } else {

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One fact of a model's page (7.8; edge.mjs facts()): the label in grey, the value beside it, the facts close together in one box.
+     Made by ModelPage (the gap above all but the first is set there). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/tv_fact_label"
+        android:layout_width="@dimen/fact_label_width"
+        android:layout_height="wrap_content"
+        android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+
+    <TextView
+        android:id="@+id/tv_fact_value"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:textAppearance="@style/TextAppearance.Console" />
+</LinearLayout>

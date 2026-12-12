@@ -33,6 +33,36 @@
     <string name="models_no_picker">This phone has no file picker. Install a files app, then try again.</string>
     <string name="models_copy_failed">Couldn’t copy the file. Check the free space, then try again.</string>
 
+    <!-- A model's page (ModelPage; edge.md: A chat model, An embedding model, Models not enough memory, Remove a model) -->
+    <string name="nav_back">Back</string>
+    <string name="fact_kind">Kind</string>
+    <string name="fact_apps_ask_for">Apps ask for</string>
+    <string name="fact_size">Size</string>
+    <string name="fact_takes">Takes</string>
+    <string name="fact_vector_length">Vector length</string>
+    <string name="takes_text">Text</string>
+    <string name="takes_text_pictures">Text and pictures</string>
+    <string name="takes_text_sound">Text and sound</string>
+    <string name="takes_text_pictures_sound">Text, pictures and sound</string>
+    <string name="vector_length_only">%1$s</string>
+    <string name="vector_length_asked">%1$s, or %2$s when asked</string>
+    <string name="list_or">%1$s or %2$s</string>
+    <string name="keep_loaded_title">Keep loaded</string>
+    <string name="keep_line_ready_keep">Ready on %1$s. Loads again whenever the server starts.</string>
+    <string name="keep_line_ready_unloading">Ready on %1$s. Unloads once its requests finish.</string>
+    <string name="keep_line_loading">Loading on %1$s…</string>
+    <string name="keep_line_not_loaded_keep">Not loaded. Loads whenever the server starts.</string>
+    <string name="keep_line_not_loaded">Not loaded. Switch on to load it whenever the server starts.</string>
+    <string name="keep_line_no_memory">Not enough memory: %1$s free, and it needs about %2$s. Unload another model first.</string>
+    <string name="model_settings_note">Applies the next time this model loads.</string>
+    <string name="remove_model_title">Remove model</string>
+    <string name="remove_model_line">Unloads it and deletes its copy on this phone.</string>
+    <string name="remove_question">Remove %1$s and delete its copy? Apps asking for it will get “model not found”.</string>
+    <string name="remove_verb">Remove</string>
+    <string name="remove_busy">Removing…</string>
+    <string name="remove_failed">Couldn’t remove %1$s. Try again.</string>
+    <string name="log_model_removed">Model removed: %1$s</string>
+
     <!-- The diagnostics log (user-visible) -->
     <string name="log_copying_model">Copying %1$s…</string>
     <string name="log_model_added">Model added: %1$s</string>

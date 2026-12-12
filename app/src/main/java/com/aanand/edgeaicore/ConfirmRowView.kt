@@ -15,8 +15,8 @@ import com.google.android.material.button.MaterialButton
 /**
  * `Widget.Console.ConfirmRow` (rule book 7.8, "Asking first, in place"; edge.mjs `askRow`): the row a bin turns into the question.
  * Its words wrap and are never cut, then two buttons of equal width side by side: the red verb (`Widget.Console.Button.Danger`)
- * and an Outline Keep. Focus lands on Keep; Back keeps; while the action runs both buttons take the off look (7.1) and the red
- * one is busy. Rows of one list share a [ConfirmRowGroup], so only one asks at a time. It is not shown at rest: the screen's own
+ * and an Outline Keep. Focus lands on Keep; Back keeps; while the action runs Keep takes the off look (7.1) and the red verb
+ * is busy and keeps its own red look (7.1, "busy keeps its own look"). Rows of one list share a [ConfirmRowGroup], so only one asks at a time. It is not shown at rest: the screen's own
  * row is. The decisions are in [ConfirmRowPolicy]. Main thread only.
  *
  * Put it where the row was, with `style="@style/Widget.Console.ConfirmRow"`, and call [ask] when the bin is pressed.
@@ -122,7 +122,7 @@ class ConfirmRowView @JvmOverloads constructor(
         verb.isEnabled = look.verbEnabled
         val console = ui
         if (console != null) {
-            console.setBusy(verb, look.verbBusy, verbWords, busyWords, offLook = true)
+            console.setBusy(verb, look.verbBusy, verbWords, busyWords)
             if (!look.verbBusy) verb.isEnabled = look.verbEnabled
         } else {
             verb.text = verbWords

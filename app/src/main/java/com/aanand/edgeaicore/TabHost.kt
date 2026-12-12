@@ -26,7 +26,7 @@ interface TabHost {
     /** Adds a line (or, with [newLine] false, text on the last line) to the user-visible diagnostics log. */
     fun appendLog(msg: String, newLine: Boolean = true)
 
-    /** Shows the Backend settings page of the model [id] (until each model has its own page, AEAC-63). */
+    /** Shows the page of the model [id] under the Models tab, with Back to the list: the one way in (the Models rows, and the Server tab's model rows). */
     fun openModel(id: String)
 
     /** Shows the Models tab. */
