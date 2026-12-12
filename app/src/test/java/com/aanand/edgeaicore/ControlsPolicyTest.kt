@@ -202,7 +202,7 @@ class ControlsPolicyTest {
         assertNull(c.errorAction)
         assertEquals(RunLine.SELECT_MODEL_FIRST, c.run)
         assertEquals(HeroLine.NO_MODEL, c.hero)
-        assertFalse(c.showBackendRow)
+        assertNull(c.failedModel)
     }
 
     @Test
@@ -252,8 +252,28 @@ class ControlsPolicyTest {
         for (reason in listOf(StatusReason.LOAD_FAILED, StatusReason.VERIFICATION_FAILED, StatusReason.PORT_IN_USE)) {
             assertEquals(ErrorAction.TRY_AGAIN, serverState(reason).errorAction)
         }
-        assertTrue(serverState(StatusReason.LOAD_FAILED).showBackendRow)
-        assertFalse(serverState(StatusReason.PORT_IN_USE).showBackendRow)
+        // Port in use keeps its own words (server-port), never the amber notice.
+        assertNull(serverState(StatusReason.PORT_IN_USE).failedModel)
+        // Follows server-failed: no Backend row any more; the rows (each saying why) are the box, and the line says none could load.
+        assertTrue(serverState(StatusReason.LOAD_FAILED).showModelBox)
+        assertEquals(HeroLine.NONE_LOADED, serverState(StatusReason.LOAD_FAILED).hero)
+    }
+
+    private fun line(id: String, state: EntryState, needed: Long? = null) =
+        ModelLine(id, EntryKind.CHAT, state, null, null, needed, keepLoaded = true)
+
+    @Test
+    fun aFailedModelBesideAReadyOneIsAnAmberNoticeWithTryAgain() {
+        val models = listOf(line("a", EntryState.READY), line("b", EntryState.FAILED, needed = 5L))
+        val c = ControlsPolicy.compute(ControlsState(ServerStatusSnapshot(StatusReason.RUNNING, "d", reading, models), PendingAction.NONE, true, true, emptySet(), models = models))
+        assertEquals("b", c.failedModel?.id)
+        assertEquals(ServerStatus.READY, c.kind)
+        assertNull(c.errorAction)
+        // Nothing serves: the failure is the red notice, not the amber one.
+        val none = listOf(line("a", EntryState.FAILED), line("b", EntryState.FAILED))
+        val bad = ControlsPolicy.compute(ControlsState(ServerStatusSnapshot(StatusReason.LOAD_FAILED, "d", null, none), PendingAction.NONE, true, true, emptySet(), models = none))
+        assertNull(bad.failedModel)
+        assertEquals(ErrorAction.TRY_AGAIN, bad.errorAction)
     }
 
     @Test

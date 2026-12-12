@@ -264,10 +264,11 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun render() {
         val status = ServerStatusStore.current
         val probing = if (ContextProbeStore.running != null) setOf(BusyTask.PROBE_CONTEXT) else emptySet()
+        val models = serverTab.models(status)
         val c = ControlsPolicy.compute(
             ControlsState(
-                status, serverTab.pendingAction, serverTab.hasModel, tokensTab.hasToken, busy + probing,
-                NetworkSetting.get(this), serverTab.replacedSinceFailure,
+                status, serverTab.pendingAction, models.isNotEmpty(), tokensTab.hasToken, busy + probing,
+                NetworkSetting.get(this), serverTab.replacedSinceFailure, models,
             )
         )
         val word = getString(statusWordRes(c.kind))

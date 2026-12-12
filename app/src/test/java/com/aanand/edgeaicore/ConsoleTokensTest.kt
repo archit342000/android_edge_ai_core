@@ -126,8 +126,9 @@ class ConsoleTokensTest {
 
     @Test
     fun theHelperLinesOfEveryTabTakeTheBodyLineHeight() {
+        // (The Server page's count follows `server`: the model row and the facts moved out, the row's state line is in row_server_model.)
         // Small helper lines are 1.6 tall wherever a tab has them; nav labels and the status line's aside keep the plain small text.
-        for ((file, lines) in mapOf("page_tokens.xml" to 3, "page_server.xml" to 7, "fold_diagnostics_body.xml" to 4)) {
+        for ((file, lines) in mapOf("page_tokens.xml" to 3, "page_server.xml" to 2, "fold_diagnostics_body.xml" to 4)) {
             val page = File(RES_DIR, "layout/$file").readText()
             val plain = Regex("TextAppearance\\.Console\\.Small\"").findAll(page).count()
             assertEquals("$file: plain Small lines (only the status line's aside may be one)", if (file == "page_server.xml") 1 else 0, plain)

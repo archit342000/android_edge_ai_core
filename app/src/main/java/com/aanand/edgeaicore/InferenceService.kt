@@ -49,6 +49,9 @@ class InferenceService : Service() {
     /** Whether this instance has called `startForeground` (and not removed it since). */
     @Volatile private var inForeground = false
 
+    /** A model's state changed: the status carries the new lines, so the Server tab's rows and the notification follow at once. */
+    private val modelListener: (List<ModelEntry>) -> Unit = { refreshModelLines() }
+
     override fun onCreate() {
         super.onCreate()
         tokenManager = TokenManager.getInstance(this)
@@ -60,6 +63,7 @@ class InferenceService : Service() {
         host = ModelHost(registry, memory)
         // A new instance holds no engine: states a former instance left behind are not loaded models.
         registry.resetStates()
+        registry.addListener(modelListener)
         // Until a request chooses its model, the one-model API is served by the first ready chat model.
         openAIServer = OpenAIServer(chatSource = { host.primaryChat() ?: idleChat }, isValidToken = tokenManager::isValidToken)
         createNotificationChannel()
@@ -128,7 +132,8 @@ class InferenceService : Service() {
             registry.setState(crashedId, EntryState.FAILED, getString(R.string.model_reason_crashed))
         }
         val loadingId = if (modelPath != null) LoadedModel.idFromPath(modelPath) else loadable.first().id
-        sendStatusBroadcast(StatusReason.LOADING_MODEL, getString(R.string.status_loading_model, loadingId))
+        // A start while a model already serves (Try again) keeps the server Ready.
+        if (!host.anyReady()) sendStatusBroadcast(StatusReason.LOADING_MODEL, getString(R.string.status_loading_model, loadingId))
 
         enterForeground()
 
@@ -261,12 +266,14 @@ class InferenceService : Service() {
      */
     private suspend fun loadEntries(ids: List<String>, prefs: SharedPreferences, reloadId: String?): StatusReason? {
         var lastFailure: Exception? = null
+        var publishedReady = false
         for (id in ids) {
             val entry = registry.get(id) ?: continue
-            sendStatusBroadcast(StatusReason.LOADING_MODEL, getString(R.string.status_loading_model, entry.id))
+            // Once one model is ready the server is Ready (the others' rows say where they stand); the steps are for the first.
+            if (!host.anyReady()) sendStatusBroadcast(StatusReason.LOADING_MODEL, getString(R.string.status_loading_model, entry.id))
             val hooks = LoadHooks(
                 onStep = { step ->
-                    when (step) {
+                    if (!host.anyReady()) when (step) {
                         LoadStep.INITIALIZING -> sendStatusBroadcast(StatusReason.INITIALIZING, getString(R.string.status_initializing))
                         LoadStep.VERIFYING -> sendStatusBroadcast(StatusReason.VERIFYING, getString(R.string.status_verifying))
                         LoadStep.GPU_FALLBACK -> sendStatusBroadcast(StatusReason.GPU_FALLBACK, getString(R.string.status_gpu_fallback))
@@ -286,6 +293,8 @@ class InferenceService : Service() {
                 // A file the app cannot run is not tried again on the next start.
                 if (e is UnsupportedModelException) registry.setKeepLoaded(id, false)
             }
+            // The first model that is ready makes the server Ready, while the next ones still load.
+            if (host.anyReady() && !publishedReady) { publishAfterLoad(lastFailure); publishedReady = true }
         }
         return publishAfterLoad(lastFailure)
     }
@@ -305,7 +314,7 @@ class InferenceService : Service() {
             return reason.takeIf { it != StatusReason.VERIFICATION_FAILED }
         }
         val primary = host.primaryChat()
-        val ready = registry.snapshot().first { it.state == EntryState.READY }
+        val ready = registry.snapshot().firstOrNull { it.state == EntryState.READY } ?: return null
         val backendInUse = primary?.activeBackend ?: host.embeddingManager(ready.id)?.activeBackend ?: ready.backend
         val encoders = primary?.activeEncoders ?: EncoderSummary()
         val mtpMode = primary?.activeSpeculativeMode
@@ -343,7 +352,21 @@ class InferenceService : Service() {
 
     private fun primaryProbeInProgress() = host.chatManagers().any { it.probeInProgress }
 
-    private fun currentModelLines(): List<ModelLine> = registry.snapshot().map(ModelLine::of)
+    private fun currentModelLines(): List<ModelLine> = registry.snapshot().map {
+        ModelLine.of(it, host.chatManager(it.id)?.activeBackend ?: host.embeddingManager(it.id)?.activeBackend)
+    }
+
+    /**
+     * Publishes the stored status again with the models' states as they are now, when they differ (the reason and detail stay,
+     * and a status someone else published meanwhile is never overwritten).
+     */
+    private fun refreshModelLines() {
+        if (!::host.isInitialized) return
+        val current = ServerStatusStore.current
+        val lines = currentModelLines()
+        if (lines == current.models || current.kind == ServerStatus.OFF) return
+        if (ServerStatusStore.publishIfStill(this, current.reason, current.reason, current.detail, current.context, lines)) broadcastStatus()
+    }
 
     /** 3.0.0's saved model as a chat entry: its facts (inputs) are refreshed from the file when it loads. */
     private fun legacyEntry(legacy: LegacySavedModel): ModelEntry {
@@ -591,7 +614,7 @@ class InferenceService : Service() {
         val current = ServerStatusStore.current
         val restarting = ServiceStatePolicy.rebindRestarting(action, running, current, modelSettled(), getString(R.string.status_restarting_network))
         val shown = restarting != null &&
-            ServerStatusStore.publishIfStill(this, current.reason, restarting.reason, restarting.detail, restarting.context)
+            ServerStatusStore.publishIfStill(this, current.reason, restarting.reason, restarting.detail, restarting.context, currentModelLines())
         if (shown) broadcastStatus()
         if (!bindServer()) {
             // The error stays shown. A loaded or loading model is never torn down for a bind failure: then the next toggle or
@@ -604,7 +627,7 @@ class InferenceService : Service() {
         }
         updateNotificationLine()
         if (shown && running != null &&
-            ServerStatusStore.publishIfStill(this, StatusReason.RESTARTING_FOR_NETWORK, running.reason, running.detail, running.context)
+            ServerStatusStore.publishIfStill(this, StatusReason.RESTARTING_FOR_NETWORK, running.reason, running.detail, running.context, currentModelLines())
         ) {
             broadcastStatus()
         }
@@ -725,6 +748,7 @@ class InferenceService : Service() {
     }
 
     override fun onDestroy() {
+        if (::registry.isInitialized) registry.removeListener(modelListener)
         // Going away: the notification is not re-posted for the Off status this reports.
         inForeground = false
         if (ServerStatusStore.end(this)) broadcastStatus()
@@ -766,7 +790,10 @@ class InferenceService : Service() {
      * serving, starting or couldn't start) and a press that opens the app on the Server tab. Ongoing, with no buttons.
      */
     private fun createNotification(): Notification {
-        val look = ServingNotification.look(ServerStatusStore.current.reason, NetworkSetting.get(this))
+        val status = ServerStatusStore.current
+        val models = status.models.filter { it.keepLoaded }
+        val counted = if (status.kind == ServerStatus.READY) models.count { it.state == EntryState.READY } else models.size
+        val look = ServingNotification.look(status.reason, NetworkSetting.get(this), counted)
         val channelId = getString(R.string.notification_channel_id)
         val open = Intent(this, MainActivity::class.java)
             .setAction(MainActivity.ACTION_SHOW_SERVER)
@@ -774,7 +801,7 @@ class InferenceService : Service() {
         val press = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle(getString(look.title))
-            .setContentText(getString(look.line))
+            .setContentText(look.quantity?.let { resources.getQuantityString(look.line, it, it) } ?: getString(look.line))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(press)
             .setOngoing(true)

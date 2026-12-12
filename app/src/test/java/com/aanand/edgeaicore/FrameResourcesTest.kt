@@ -52,10 +52,9 @@ class FrameResourcesTest {
         // The chip (icon cpu) and the key (icon key) of the hand-off.
         assertTrue(File(RES_DIR, "drawable/ic_nav_backend.xml").readText().contains("M8,6h8a2,2 0 0,1 2,2v8a2,2 0 0,1 -2,2H8a2,2 0 0,1 -2,-2V8a2,2 0 0,1 2,-2z"))
         assertTrue(File(RES_DIR, "drawable/ic_nav_tokens.xml").readText().contains("M15,4a5,5 0 1,0 0,10a5,5 0 0,0 0,-10z"))
-        // The chip comes before the model's name on the Server model row.
-        val page = File(RES_DIR, "layout/page_server.xml").readText()
-        val row = page.substring(page.indexOf("android:id=\"@+id/row_model\""))
-        assertTrue(row.indexOf("@drawable/ic_nav_backend") in 0 until row.indexOf("@+id/tv_model_path"))
+        // The kind's icon comes before the model's id on a row of the Server model box (follows `server`: the chip is the kind now).
+        val row = File(RES_DIR, "layout/row_server_model.xml").readText()
+        assertTrue(row.indexOf("@+id/iv_model_kind") in 0 until row.indexOf("@+id/tv_model_id"))
     }
 
     @Test
