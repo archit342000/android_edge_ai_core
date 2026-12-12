@@ -16,31 +16,13 @@
     <dimen name="side_panel">252dp</dimen>
     <dimen name="rail">70dp</dimen>
     <!-- breakpoint.tablet[0], breakpoint.computer[0]: the widths (dp) where the layout changes; the frames use the same numbers as qualifiers -->
-    <integer name="breakpoint_tablet">600</integer>
-    <integer name="breakpoint_computer">1024</integer>
+    <integer name="breakpoint_tablet" tools:ignore="UnusedResources">600</integer>
+    <integer name="breakpoint_computer" tools:ignore="UnusedResources">1024</integer>
     <!-- glass.frost, glass.floatBlur, glass.panelBlur, glass.saturate -->
     <item name="glass_frost" format="float" type="dimen" tools:ignore="UnusedResources">0.9</item>
     <dimen name="glass_float_blur">14dp</dimen>
     <dimen name="glass_panel_blur" tools:ignore="UnusedResources">3.6dp</dimen>
     <item name="glass_saturate" format="float" type="dimen">1.4</item>
-    <!-- sphere.dots.computer, sphere.dots.phone, sphere.sizeFactor, sphere.openUntilScroll -->
-    <integer name="sphere_dots_computer">600</integer>
-    <integer name="sphere_dots_phone">250</integer>
-    <item name="sphere_size_factor" format="float" type="dimen">0.75</item>
-    <dimen name="sphere_open_until_scroll">120dp</dimen>
-    <!-- sphere.opacity.open.day, sphere.opacity.read.day (night in values-night/pieces.xml), sphere.opacity.phoneFactor -->
-    <item name="sphere_strength_open" format="float" type="dimen">0.95</item>
-    <item name="sphere_strength_read" format="float" type="dimen">0.5</item>
-    <item name="sphere_phone_factor" format="float" type="dimen">0.6</item>
-    <!-- sphere.wordsOnSphere: fadeStrength, fadeBlur, padX, padY, patchRadius, panelUnderOpenMix -->
-    <item name="sphere_fade_strength" format="float" type="dimen">0.92</item>
-    <dimen name="sphere_fade_blur">10dp</dimen>
-    <dimen name="sphere_fade_pad_x_min">8dp</dimen>
-    <dimen name="sphere_fade_pad_x_max">14dp</dimen>
-    <dimen name="sphere_fade_pad_y_min">4dp</dimen>
-    <dimen name="sphere_fade_pad_y_max">8dp</dimen>
-    <dimen name="sphere_fade_patch_radius">12dp</dimen>
-    <item name="sphere_panel_under_open_mix" format="float" type="dimen" tools:ignore="UnusedResources">0.45</item>
 
     <!-- Every pressable piece is at least 48 tall at every width (rule book Part 6). -->
     <dimen name="piece_touch">@dimen/console_touch_phone</dimen>
@@ -209,69 +191,12 @@
     <item name="move_pop_over_in_scale" format="float" type="dimen">0.98</item>
     <item name="move_fade_scale_from" format="float" type="dimen">0.98</item>
 
-    <!-- Sphere script (reference page, "Stars and dot sphere"). Coefficients are per millisecond or per frame as in the script. -->
-    <item name="sphere_radius_phone" format="float" type="dimen">0.42</item>
-    <item name="sphere_radius_computer" format="float" type="dimen">0.28</item>
-    <dimen name="sphere_radius_computer_min">300dp</dimen>
-    <item name="sphere_stretch_factor" format="float" type="dimen">0.3</item>
-    <item name="sphere_stretch_cap" format="float" type="dimen">1.3</item>
-    <item name="sphere_golden_angle" format="float" type="dimen">2.399963229728653</item>
-    <item name="sphere_perspective" format="float" type="dimen">800</item>
-    <item name="sphere_spin_per_ms" format="float" type="dimen">0.0001</item>
-    <item name="sphere_spin_pulse_gain" format="float" type="dimen">2.5</item>
-    <item name="sphere_drift_x" format="float" type="dimen">40</item>
-    <item name="sphere_drift_x_per_ms" format="float" type="dimen">0.0006</item>
-    <item name="sphere_drift_y" format="float" type="dimen">30</item>
-    <item name="sphere_drift_y_per_ms" format="float" type="dimen">0.0008</item>
-    <item name="sphere_breathe" format="float" type="dimen">0.05</item>
-    <item name="sphere_breathe_per_ms" format="float" type="dimen">0.006</item>
-    <item name="sphere_wave" format="float" type="dimen">15</item>
-    <item name="sphere_wave_per_ms" format="float" type="dimen">0.0015</item>
-    <item name="sphere_wave_spread" format="float" type="dimen">2</item>
-    <item name="sphere_ripple_decay" format="float" type="dimen">0.99</item>
-    <item name="sphere_ripple_speed" format="float" type="dimen">2.5</item>
-    <item name="sphere_ripple_reach" format="float" type="dimen">160</item>
-    <item name="sphere_ripple_width" format="float" type="dimen">75</item>
-    <item name="sphere_ripple_push" format="float" type="dimen">140</item>
-    <item name="sphere_ripple_start" format="float" type="dimen">0.3</item>
-    <item name="sphere_ripple_floor" format="float" type="dimen">0.01</item>
-    <item name="sphere_ripple_commit" format="float" type="dimen">0.6</item>
-    <item name="sphere_dot_distance_spread" format="float" type="dimen">0.9</item>
-    <item name="sphere_dot_size_min" format="float" type="dimen">1.5</item>
-    <item name="sphere_dot_size_range" format="float" type="dimen">2.5</item>
-    <item name="sphere_dot_size_base" format="float" type="dimen">0.6</item>
-    <item name="sphere_dot_size_user" format="float" type="dimen">0.4</item>
-    <item name="sphere_alpha_floor" format="float" type="dimen">0.1</item>
-    <item name="sphere_alpha_offset" format="float" type="dimen">0.18</item>
-    <item name="sphere_alpha_cap" format="float" type="dimen">0.92</item>
-    <item name="sphere_follow" format="float" type="dimen">0.06</item>
-    <item name="sphere_lean" format="float" type="dimen">0.05</item>
-    <item name="sphere_lean_x" format="float" type="dimen">0.4</item>
-    <item name="sphere_lean_y" format="float" type="dimen">0.3</item>
-    <item name="sphere_ease" format="float" type="dimen">0.04</item>
-    <item name="sphere_frame_cap_ms" format="float" type="dimen">64</item>
     <!-- How often the app draws the sphere (ms). Every frame, as in the script, except while a reply is generated: the model
          then shares the CPU, so the sphere draws 10 times a second and a touch or a ripple gets 30 for a moment (measured:
          decode speed). The small loops (working dots, pulses) also tick at the slower rate. -->
     <integer name="sphere_frame_interval_ms">100</integer>
     <integer name="sphere_frame_interval_active_ms">33</integer>
     <integer name="sphere_active_after_touch_ms">2000</integer>
-    <!-- The script's per-frame coefficients assume requestAnimationFrame at 60 frames a second. -->
-    <item name="sphere_script_frame_ms" format="float" type="dimen">16.667</item>
-    <!-- .layer: transition opacity 1.2s ease, when the sphere changes between open and reading strength -->
-    <integer name="sphere_strength_change_ms">1200</integer>
-    <!-- Stars: one per 6500 px squared, radius 0.4 + 0.9 r, opacity 0.3 + 0.6 r, fixed seed; dimmed to 40% behind reading (rule book 3.4) -->
-    <bool name="sphere_stars">false</bool>
-    <item name="sphere_star_area" format="float" type="dimen">6500</item>
-    <item name="sphere_star_radius_min" format="float" type="dimen">0.4</item>
-    <item name="sphere_star_radius_range" format="float" type="dimen">0.9</item>
-    <item name="sphere_star_alpha_min" format="float" type="dimen">0.3</item>
-    <item name="sphere_star_alpha_range" format="float" type="dimen">0.6</item>
-    <integer name="sphere_star_seed">20261110</integer>
-    <item name="sphere_star_reading_dim" format="float" type="dimen">0.4</item>
-    <!-- tokens.json sphere.wordsOnSphere.padRule: x = 14% and y = 6% of line height -->
-    <item name="sphere_fade_pad_x_factor" format="float" type="dimen">0.14</item>
-    <item name="sphere_fade_pad_y_factor" format="float" type="dimen">0.06</item>
 
     <!-- Line heights for the text styles: text size x tokens.json text.*.lineHeight (ConsoleTokensTest checks the products). -->
     <dimen name="line_height_greeting">48.4sp</dimen>

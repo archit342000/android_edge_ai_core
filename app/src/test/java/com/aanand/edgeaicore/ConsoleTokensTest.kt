@@ -1,7 +1,9 @@
 package com.aanand.edgeaicore
 
+import dev.architanand.console.sphere.SphereKinds
+import dev.architanand.console.sphere.SphereRules
+import dev.architanand.console.sphere.SphereStrength
 import dev.architanand.console.tokens.ConsoleTokens
-import dev.architanand.console.tokens.ConsoleTokens.Sphere
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -18,8 +20,8 @@ import kotlin.math.pow
  * Checks the Console at Rest values the app draws with against `ConsoleTokens` (the design system's generated Kotlin
  * object): the views library's resources (`@color/console_*`, `@dimen/console_*`, `@integer/console_time_*`), the
  * values the library does not hold, which the app keeps in `type.xml` and `pieces.xml`, and that the app never defines
- * a library name again. Text stays readable on every surface it is drawn on, and the sphere numbers copied from the
- * reference page agree with the formulas `ConsoleTokens` gives in words.
+ * a library name again. Text stays readable on every surface it is drawn on, with the dots at the `sphere` library's
+ * strengths.
  */
 class ConsoleTokensTest {
 
@@ -146,25 +148,6 @@ class ConsoleTokensTest {
         assertNumber(day, "glass_float_blur", ConsoleTokens.Glass.floatBlur.toDouble())
         assertNumber(day, "glass_panel_blur", ConsoleTokens.Glass.panelBlur)
         assertNumber(day, "glass_saturate", ConsoleTokens.Glass.saturate)
-
-        assertNumber(day, "sphere_dots_computer", Sphere.Dots.computer.toDouble())
-        assertNumber(day, "sphere_dots_phone", Sphere.Dots.phone.toDouble())
-        assertNumber(day, "sphere_size_factor", Sphere.sizeFactor)
-        assertNumber(day, "sphere_open_until_scroll", Sphere.openUntilScroll.toDouble())
-        assertNumber(day, "sphere_strength_open", Sphere.Opacity.Open.day)
-        assertNumber(night, "sphere_strength_open", Sphere.Opacity.Open.night.toDouble())
-        assertNumber(day, "sphere_strength_read", Sphere.Opacity.Read.day)
-        assertNumber(night, "sphere_strength_read", Sphere.Opacity.Read.night)
-        assertNumber(day, "sphere_phone_factor", Sphere.Opacity.phoneFactor)
-        val words = Sphere.WordsOnSphere
-        assertNumber(day, "sphere_fade_strength", words.fadeStrength)
-        assertNumber(day, "sphere_fade_blur", words.fadeBlur.toDouble())
-        assertNumber(day, "sphere_fade_pad_x_min", words.padX[0].toDouble())
-        assertNumber(day, "sphere_fade_pad_x_max", words.padX[1].toDouble())
-        assertNumber(day, "sphere_fade_pad_y_min", words.padY[0].toDouble())
-        assertNumber(day, "sphere_fade_pad_y_max", words.padY[1].toDouble())
-        assertNumber(day, "sphere_fade_patch_radius", words.patchRadius.toDouble())
-        assertNumber(day, "sphere_panel_under_open_mix", words.panelUnderOpenMix)
     }
 
     /**
@@ -200,17 +183,22 @@ class ConsoleTokensTest {
         assertTrue("a small drawing is 44 to 60 across (rule book 2.7)", drawing in 44.0..60.0)
     }
 
+    /**
+     * The sphere's geometry lives in the `sphere` library's `SphereRules` as numbers, while `tokens.json` states it in words
+     * (`sphere.radius`, `sphere.stretch`, `sphere.spacing`). Each number must appear in its formula, so the two cannot drift.
+     */
     @Test
-    fun sphereNumbersFromTheReferencePageAgreeWithTheFormulasInWords() {
-        assertInFormula(Sphere.Radius.computer, "sphere_radius_computer")
-        assertInFormula(Sphere.Radius.computer, "sphere_radius_computer_min")
-        assertInFormula(Sphere.Radius.phone, "sphere_radius_phone")
-        assertInFormula(Sphere.stretch, "sphere_stretch_factor")
-        assertInFormula(Sphere.stretch, "sphere_stretch_cap")
-        assertInFormula(Sphere.spacing, "sphere_golden_angle")
-        val padRule = Sphere.WordsOnSphere.padRule
-        assertTrue(padRule, padRule.contains("${pct(day.number("sphere_fade_pad_x_factor"))}%"))
-        assertTrue(padRule, padRule.contains("${pct(day.number("sphere_fade_pad_y_factor"))}%"))
+    fun theSphereLibraryNumbersAgreeWithTheFormulasInWords() {
+        fun inFormula(formula: String, value: Number) {
+            val text = value.toString().removeSuffix(".0")
+            assertTrue("$text is not in \"$formula\"", formula.contains(text))
+        }
+        inFormula(ConsoleTokens.Sphere.Radius.phone, SphereRules.RADIUS_PHONE_FACTOR)
+        inFormula(ConsoleTokens.Sphere.Radius.computer, SphereRules.RADIUS_COMPUTER_FACTOR)
+        inFormula(ConsoleTokens.Sphere.Radius.computer, SphereRules.RADIUS_COMPUTER_MIN_DP)
+        inFormula(ConsoleTokens.Sphere.stretch, SphereRules.STRETCH_FACTOR)
+        inFormula(ConsoleTokens.Sphere.stretch, SphereRules.STRETCH_CAP)
+        inFormula(ConsoleTokens.Sphere.spacing, SphereRules.GOLDEN_ANGLE)
     }
 
     /**
@@ -221,14 +209,14 @@ class ConsoleTokensTest {
      */
     @Test
     fun textContrastOnEverySurface() {
-        val maxDot = (day.number("sphere_dot_size_min") + day.number("sphere_dot_size_range")) *
-            (day.number("sphere_dot_size_base") + day.number("sphere_dot_size_user") * day.number("sphere_size_factor"))
+        val maxDot = ((SphereRules.DOT_SIZE_MIN + SphereRules.DOT_SIZE_RANGE) * SphereRules.dotSizeScale).toDouble()
         val panelBlur = ConsoleTokens.Glass.panelBlur
         val floatBlur = ConsoleTokens.Glass.floatBlur.toDouble()
-        for ((mode, palette, res) in listOf(Triple("day", ConsoleTokens.day, day), Triple("night", ConsoleTokens.night, night))) {
+        for ((mode, palette, dark) in listOf(Triple("day", ConsoleTokens.day, false), Triple("night", ConsoleTokens.night, true))) {
             val bg = argb(palette.bg)
             val dots = palette.dots.map(::argb)
-            val read = res.number("sphere_strength_read") * res.number("sphere_alpha_cap")
+            // The sphere library's reading strength (before the phone factor, the stronger case) and its depth alpha cap.
+            val read = (SphereStrength.target(SphereKinds.Kind.READING, dark, phone = false) * SphereRules.depthAlphaCap(dark)).toDouble()
             fun under(blur: Double) = dots.map { over(it, bg, read * (maxDot / (maxDot + blur)).pow(2)) }
             val panel = under(panelBlur).map { over(argb(palette.glassOpen), it) }
             val surfaces = mapOf(
@@ -250,9 +238,8 @@ class ConsoleTokensTest {
                 "well on pop" to listOf(over(argb(palette.well), argb(palette.pop))),
                 "accentSoft on pop" to listOf(over(argb(palette.accentSoft), argb(palette.pop))),
             )
-            // Words on the open sphere sit on a fade patch: the page colour at fade strength over a full-strength dot.
-            val open = res.number("sphere_strength_open") * res.number("sphere_alpha_cap")
-            val fade = dots.map { over(bg, over(it, bg, open), day.number("sphere_fade_strength")) }
+            // Words bare on the open sphere sit on the page colour: the dots give way, none is drawn under them (rule 3.3).
+            val clearSpace = listOf(bg)
 
             val texts = mapOf(
                 "fg" to palette.fg, "muted" to palette.muted, "accentText" to palette.accentText,
@@ -264,7 +251,7 @@ class ConsoleTokensTest {
             for (text in listOf("fg", "muted", "accentText")) {
                 for ((name, under) in tints) assertReadable("$mode $text on $name", argb(texts.getValue(text)), under)
             }
-            for (text in listOf("fg", "muted")) assertReadable("$mode $text on the fade", argb(texts.getValue(text)), fade)
+            for (text in listOf("fg", "muted")) assertReadable("$mode $text on the open sphere's clear space", argb(texts.getValue(text)), clearSpace)
             assertReadable("$mode accentFg on accent", argb(palette.accentFg), listOf(argb(palette.accent)))
             assertReadable("$mode accentFg on badSolid", argb(palette.accentFg), listOf(argb(palette.badSolid)))
             assertReadable(
@@ -279,11 +266,6 @@ class ConsoleTokensTest {
             val ratio = contrast(text, b)
             if (ratio < MIN_CONTRAST) fail("$what: contrast ${"%.2f".format(ratio)} is below $MIN_CONTRAST")
         }
-    }
-
-    private fun assertInFormula(formula: String, resource: String) {
-        val raw = day.raw(resource).removeSuffix("dp")
-        assertTrue("$resource ($raw) is not in \"$formula\"", formula.contains(raw))
     }
 
     private fun assertColour(res: Lookup, name: String, token: Long) {
@@ -327,8 +309,6 @@ class ConsoleTokensTest {
     }
 
     private fun snake(key: String) = key.replace(Regex("([A-Z])")) { "_" + it.value.lowercase() }
-
-    private fun pct(fraction: Double) = Math.round(fraction * 100).toString()
 
     /** A `ConsoleTokens` colour (0xAARRGGBB) as r, g, b in 0..255 and a in 0..1. */
     private fun argb(v: Long): DoubleArray = doubleArrayOf(

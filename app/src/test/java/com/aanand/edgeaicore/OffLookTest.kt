@@ -119,9 +119,8 @@ class OffLookTest {
             "ConsoleUi.kt" to "key.alpha = 1f",
             "ConsoleUi.kt" to "paint.alpha = alpha",
             "TickRuleDrawable.kt" to "paint.alpha = alpha",
-            "DotSphereView.kt" to "paint.alpha = (d.alpha * alphaScale * FULL_ALPHA).toInt().coerceIn(0, FULL_ALPHA)",
-            "DotSphereView.kt" to "paint.alpha = (stars[i + 3] * dim * FULL_ALPHA).toInt()",
-            "SphereFadeLayout.kt" to "alpha = (ResourcesCompat.getFloat(r, R.dimen.sphere_fade_strength) * FULL_ALPHA).toInt()",
+            "DotSphereView.kt" to "paint.alpha = (maths.alpha[i] * alphaScale * show * FULL_ALPHA).toInt().coerceIn(0, FULL_ALPHA)",
+            "DotSphereView.kt" to "paint.alpha = (stars.alpha[i] * layer * FULL_ALPHA).toInt().coerceIn(0, FULL_ALPHA)",
         )
     }
 }

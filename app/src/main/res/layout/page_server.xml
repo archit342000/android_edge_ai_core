@@ -13,10 +13,13 @@
         android:layout_height="wrap_content"
         android:clipChildren="false">
 
-        <com.aanand.edgeaicore.SphereFadeLayout
+        <!-- The top block: bare on the sphere; ServerTab marks each line and shape so the dots give way to them. -->
+        <LinearLayout
             android:id="@+id/open_block"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical"
             android:paddingStart="@dimen/page_padding"
             android:paddingEnd="@dimen/page_padding"
@@ -96,7 +99,7 @@
                 android:textAppearance="@style/TextAppearance.Console.Body"
                 android:textIsSelectable="true" />
 
-        </com.aanand.edgeaicore.SphereFadeLayout>
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/server_panel"
