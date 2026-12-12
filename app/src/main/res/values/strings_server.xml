@@ -70,7 +70,6 @@
     </plurals>
 
     <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
-    <string name="log_model_restored">Model: %1$s</string>
     <string name="log_starting">Starting the server…</string>
     <string name="log_stopping">Stopping the server…</string>
 

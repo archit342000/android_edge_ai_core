@@ -124,9 +124,13 @@ class ServerTab(
         foldBox.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = spacing.foldTop }
     }
 
-    /** Shows the model the switch starts in the log, then listens for the controls. */
+    /** "Status: 2 models ready", the line the log opens with when the models are already serving; null when none is ready (never a path). */
+    private fun statusLogLine(): String? =
+        countText(models(ServerStatusStore.current)).takeIf { it.isNotEmpty() }?.let { activity.getString(R.string.log_status, it) }
+
+    /** Opens the log with the status, then listens for the controls. */
     fun restore() {
-        startEntry?.let { host.appendLog(activity.getString(R.string.log_model_restored, it.id)) }
+        statusLogLine()?.let { host.appendLog(it) }
 
         btnAddModelMain.setOnClickListener { host.openModels() }
         // A click, not a checked-change listener: the switch shows what the person chose until render() shows the state.

@@ -170,6 +170,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun onDestroy() {
         if (::ui.isInitialized) ui.dismissSheet()
+        if (::testsAndLogs.isInitialized) testsAndLogs.destroy()
         super.onDestroy()
     }
 
@@ -294,6 +295,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             ControlsState(
                 status, serverTab.pendingAction, serverTab.hasModel, tokensTab.hasToken, busy + probing,
                 NetworkSetting.get(this), serverTab.replacedSinceFailure, models,
+                testsAndLogs.testModel(ModelRegistry.getInstance(this).snapshot())
             )
         )
         val word = getString(statusWordRes(c.kind))
@@ -545,6 +547,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         OffReason.GENERATE_TOKEN_FIRST -> R.string.reason_generate_token_first
         OffReason.WAIT_FOR_PROBE -> R.string.reason_wait_for_probe
         OffReason.WAIT_FOR_TEST -> R.string.reason_wait_for_test
+        OffReason.LOAD_MODEL_FIRST -> R.string.reason_load_model_first
+        OffReason.LOADING_MODEL -> R.string.reason_loading_model
+        OffReason.TEXT_ONLY -> R.string.reason_text_only
+        OffReason.TEXT_AND_IMAGES -> R.string.reason_text_and_images
+        OffReason.TEXT_AND_SOUND -> R.string.reason_text_and_sound
+        OffReason.PROBE_FIRST_CHAT_ONLY -> R.string.reason_probe_first_chat_only
     }
 
     private fun statusWordRes(kind: ServerStatus) = when (kind) {

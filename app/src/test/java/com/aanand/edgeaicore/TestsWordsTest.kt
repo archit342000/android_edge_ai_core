@@ -106,4 +106,34 @@ class TestsWordsTest {
             StringResources.get("strings_service.xml", "status_probe_killed"),
         )
     }
+
+    @Test
+    fun theModelChoiceAndTheEmbeddingTestsAreWordedAsDrawn() {
+        assertEquals("Model to test", tests("label_test_model"))
+        assertEquals("Chat · 3.6 GB", tests("pick_detail", "Chat", "3.6 GB"))
+        assertEquals("Embed text", tests("test_embed_text"))
+        assertEquals("Embed image", tests("test_embed_image"))
+        assertEquals("Embed audio", tests("test_embed_audio"))
+        assertEquals("List models", tests("test_list_models"))
+        assertEquals("Embed text: embeddinggemma-2-740m, 768 numbers, length 1.000, in 31 ms", format(StringResources.plural("strings_tests.xml", "log_embed_text", "other"), arrayOf<Any>("embeddinggemma-2-740m", 768, "1.000", 31L)))
+        assertEquals("Embed image: 768 numbers, length 1.000, in 412 ms", format(StringResources.plural("strings_tests.xml", "log_embed_part", "other"), arrayOf<Any>("Embed image", 768, "1.000", 412L)))
+        assertEquals("Text and image alike: 0.62", tests("log_alike", "0.62"))
+        assertEquals("List models: gemma-4-e4b (chat), embeddinggemma-2-740m (embedding)", tests("log_list_models", "gemma-4-e4b (chat), embeddinggemma-2-740m (embedding)"))
+        assertEquals("Embed text: m, 1 number, length 1.000, in 5 ms", format(StringResources.plural("strings_tests.xml", "log_embed_text", "one"), arrayOf<Any>("m", 1, "1.000", 5L)))
+        assertEquals("Recording for 3 s…", tests("log_recording_seconds", 3))
+        assertEquals("List models: none", tests("log_list_none"))
+        assertEquals("Embed text: the answer held no vector.", tests("log_embed_unreadable", "Embed text"))
+        assertEquals("List models: the answer could not be read (12 bytes).", tests("log_list_unreadable", 12))
+        assertEquals("List models failed: HTTP 500", tests("log_list_failed", "HTTP 500"))
+    }
+
+    @Test
+    fun theNewOffReasonsAreWordedAsDrawn() {
+        assertEquals("Load this model on the Models tab to test it.", StringResources.get("strings.xml", "reason_load_model_first"))
+        assertEquals("This model takes text only.", StringResources.get("strings.xml", "reason_text_only"))
+        assertEquals("This model takes text and images.", StringResources.get("strings.xml", "reason_text_and_images"))
+        assertEquals("This model takes text and sound.", StringResources.get("strings.xml", "reason_text_and_sound"))
+        assertEquals("Wait for this model to load.", StringResources.get("strings.xml", "reason_loading_model"))
+        assertEquals("Try this size works on the first chat model.", StringResources.get("strings.xml", "reason_probe_first_chat_only"))
+    }
 }

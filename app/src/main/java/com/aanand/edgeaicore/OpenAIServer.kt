@@ -99,7 +99,10 @@ class OpenAIServer(
         val host = hostFor(allowNetwork)
         Log.i(TAG, "Starting OpenAI Server on $host:$port (${if (allowNetwork) "network allowed" else "loopback only"})")
 
-        val engine = embeddedServer(Netty, port = port, host = host) {
+        // Netty closes a response that has written nothing for 10 s by default; a stream whose first token comes after a long prefill (an
+        // audio or image prompt on a CPU) is not idle, so the bound is raised above the 10 minute generation limit. A client that leaves is
+        // noticed through its closed connection; one that stays and stops reading is cut after this bound.
+        val engine = embeddedServer(Netty, port = port, host = host, configure = { responseWriteTimeoutSeconds = RESPONSE_WRITE_TIMEOUT_SECONDS }) {
             module()
         }
         try {
@@ -689,6 +692,9 @@ class OpenAIServer(
 
     companion object {
         private const val TAG = "OpenAIServer"
+
+        /** Netty's response write timeout (10 s by default), raised past the generation limit: a stream whose first token follows a long prefill is not idle. */
+        internal const val RESPONSE_WRITE_TIMEOUT_SECONDS = 660
 
         /** The first path segment of the API routes. */
         private const val V1 = "v1"
