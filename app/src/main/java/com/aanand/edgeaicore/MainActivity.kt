@@ -164,6 +164,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         outState.putInt(STATE_PAGE, currentPage)
         outState.putBoolean(STATE_FOLD_OPEN, testsAndLogs.isFoldOpen)
         testsAndLogs.saveState(outState)
+        outState.putString(STATE_TOKEN_FAILURE, tokensTab.failureName)
     }
 
     /** The sphere leans toward a touch and stays there when it ends; the touch goes on to the views as usual. */
@@ -236,7 +237,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         attachFrosts()
 
         // Saved state, in the order it has always been restored (the log lines follow it).
-        tokensTab.restore()
+        tokensTab.restore(savedInstanceState?.getString(STATE_TOKEN_FAILURE))
         backendTab.restore()
         serverTab.restore()
         testsAndLogs.restore()
@@ -316,7 +317,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         bottomNav?.menu?.findItem(itemId)?.isChecked = true
         navRail?.menu?.findItem(itemId)?.isChecked = true
         navPanel?.setCheckedItem(itemId)
-        if (itemId == R.id.nav_tokens) tokensTab.updateAuthorizedAppsUI()
         backToServer.isEnabled = itemId != R.id.nav_server
         updateSphereStrength()
         // A change of tab wakes a resting sphere (rule book 3.1).
@@ -498,6 +498,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         internal const val PREFS_NAME = "litertlm_prefs"
         private const val STATE_PAGE = "page"
         private const val STATE_FOLD_OPEN = "fold_open"
+        /** The Tokens tab's failed backup or restore, so its notice outlives a re-creation. */
+        private const val STATE_TOKEN_FAILURE = "token_failure"
         /** Debug builds only: start with solid surfaces, to check the solid look on an API level that can blur. */
         const val EXTRA_FORCE_SOLID = "console_solid"
     }

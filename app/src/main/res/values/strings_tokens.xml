@@ -4,15 +4,22 @@
     <!-- Section labels -->
     <string name="section_api_token">API token</string>
     <string name="section_backup">Backup</string>
-    <string name="section_authorized_apps">Authorised apps</string>
 
     <!-- Busy buttons -->
     <string name="busy_backing_up">Backing up…</string>
     <string name="busy_restoring">Restoring…</string>
 
     <!-- Tokens page -->
-    <string name="no_token_generated">No token yet. Generate one to let apps connect.</string>
+    <string name="no_token_title">No token yet.</string>
+    <string name="no_token_body">Generate one to let apps connect.</string>
+    <string name="show_token">Show token</string>
+    <string name="hide_token">Hide token</string>
+    <!-- Spoken for the hidden token: what shows of it, its last four characters. -->
+    <string name="token_hidden_spoken">Token hidden, ending in %1$s</string>
     <string name="generate_token">Generate token</string>
+    <string name="replace_token">Replace token</string>
+    <!-- Under the buttons: what the token is for (edge.mjs tokens()) -->
+    <string name="token_purpose">Apps connect with this token. Give it only to apps you trust.</string>
     <string name="copy_token">Copy token</string>
     <string name="delete_token">Delete token</string>
     <string name="token_copied">Token copied</string>
@@ -23,17 +30,17 @@
     <string name="backup_secret">The backup file holds your token. Keep it secret.</string>
     <string name="tokens_backed_up">Tokens backed up</string>
     <string name="tokens_restored">Tokens restored</string>
-    <string name="backup_error">Couldn\'t back up the tokens. Try saving them somewhere else.</string>
-    <string name="restore_error">Couldn\'t restore the tokens. Pick a backup file made by this app.</string>
-    <string name="no_authorized_apps">No apps authorised yet. Apps that connect with a token show up here.</string>
-    <string name="app_has_token">Connects with an API token</string>
-    <string name="revoke_access">Revoke access</string>
+    <string name="backup_error">Couldn’t back up the tokens. Try saving them somewhere else.</string>
+    <string name="restore_error">Couldn’t restore the tokens. Pick a backup file made by this app.</string>
+    <!-- The notice's one action after a failed restore or backup -->
+    <string name="pick_another_file">Pick another file</string>
+    <string name="back_up_again">Back up again</string>
 
     <!-- Confirming sheets -->
+    <string name="replace_token_title">Replace this token?</string>
+    <string name="replace_token_body">Apps that use it stop working until you give them the new one. This cannot be undone.</string>
     <string name="delete_token_title">Delete this token?</string>
     <string name="delete_token_body">Apps that use it lose access. This cannot be undone.</string>
-    <string name="revoke_title">Revoke access for %1$s?</string>
-    <string name="revoke_body">Its open conversations close and it can no longer connect. This cannot be undone.</string>
 
     <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
     <string name="log_token_restored">Restored the saved API token.</string>
@@ -41,5 +48,4 @@
     <string name="log_backup_failed">Backup failed: %1$s</string>
     <string name="log_restored">Tokens restored from %1$s</string>
     <string name="log_restore_failed">Restore failed: %1$s</string>
-    <string name="log_revoked">Revoked access for %1$s.</string>
 </resources>

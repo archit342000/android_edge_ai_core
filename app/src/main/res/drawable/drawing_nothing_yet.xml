@@ -4,10 +4,8 @@
      24 grid, spaced as the library's React DottedDrawing spaces them since design PR 33: each ring a whole number of evenly
      spaced dots, round(length / 3.5), the first half a step in; the centre one dot of the same size. Each dot is one
      filled circle; DottedDrawingTest checks them.
-     Not used yet: the Tokens tab's "No token yet" (AEAC-45) shows it. -->
+     The Tokens tab's "No token yet" shows it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    tools:ignore="UnusedResources"
     android:width="@dimen/drawing_size"
     android:height="@dimen/drawing_size"
     android:tint="@color/console_accent_text"

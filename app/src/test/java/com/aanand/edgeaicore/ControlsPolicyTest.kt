@@ -139,6 +139,26 @@ class ControlsPolicyTest {
     }
 
     @Test
+    fun withATokenGeneratingReplacesItAndAsksFirstWithNoneItJustGenerates() {
+        assertEquals(TokenAction.REPLACE, ControlsPolicy.tokenAction(tokenExists = true))
+        assertEquals(TokenAction.GENERATE, ControlsPolicy.tokenAction(tokenExists = false))
+    }
+
+    @Test
+    fun withoutATokenItsControlsHideAndBackUpIsOffForThatReason() {
+        val c = state(token = false)
+        assertFalse(c.tokenControlsShown)
+        assertEquals(ControlState(enabled = false, busy = false), c.backup)
+        assertEquals(OffReason.GENERATE_TOKEN_FIRST, c.tokenReason)
+        assertEquals(ControlState(enabled = true, busy = false), c.restore)
+        val t = state(token = true)
+        assertTrue(t.tokenControlsShown)
+        assertEquals(ControlState(enabled = true, busy = false), t.backup)
+        // The token deleted while a backup runs: it stays busy until it ends.
+        assertTrue(state(token = false, busy = setOf(BusyTask.BACKUP)).backup.busy)
+    }
+
+    @Test
     fun theProbeIsEnabledWhenReadyAndNothingIsBusy() {
         val c = state(ServerStatus.READY)
         assertEquals(ControlState(enabled = true), c.tests.getValue(BusyTask.PROBE_CONTEXT))

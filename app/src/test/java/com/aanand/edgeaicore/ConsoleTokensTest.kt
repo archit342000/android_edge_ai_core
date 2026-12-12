@@ -5,6 +5,7 @@ import dev.architanand.console.sphere.SphereRules
 import dev.architanand.console.sphere.SphereStrength
 import dev.architanand.console.tokens.ConsoleTokens
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -125,6 +126,13 @@ class ConsoleTokensTest {
     }
 
     @Test
+    fun theTokensPageHelperLinesTakeTheBodyLineHeight() {
+        val page = File(RES_DIR, "layout/page_tokens.xml").readText()
+        assertFalse("a helper line on Tokens uses plain Small", page.contains("TextAppearance.Console.Small\""))
+        assertEquals(3, Regex("TextAppearance\\.Console\\.Small\\.Lines").findAll(page).count())
+    }
+
+    @Test
     fun lineHeightsAreTheTextSizeTimesTheTokenFactor() {
         for (style in listOf("greeting", "page", "body", "code")) {
             assertNumber(day, "line_height_$style", day.number("console_text_$style") * day.number("text_${style}_line_height"))
@@ -171,6 +179,8 @@ class ConsoleTokensTest {
         assertNumber(day, "switch_track_radius_bottom_left", ConsoleTokens.Piece.Switch.Radius.bottomLeft.toDouble())
         // .ui-notice: the action sits under the words, in line with them: indented by the light and the gap.
         val indent = day.number("console_status_light") + day.number("console_space_12")
+        // edge.mjs secret(): the eye sits inside the text box's halo and edge.
+        assertEquals("secret box inset", day.number("input_focus_halo") + day.number("input_stroke"), day.number("secret_box_inset"), 0.0)
         assertEquals("notice action indent", indent, day.number("notice_action_indent"), 0.0)
         val fromTheirSources = mapOf(
             "notice_action_padding_top" to 2.0, "notice_action_padding_bottom" to 4.0, // edge.mjs fail()
@@ -184,6 +194,8 @@ class ConsoleTokensTest {
             "brand_head_height" to 44.0, "brand_head_padding" to 8.0, "brand_head_gap" to 10.0, "brand_head_margin_bottom" to 8.0, // kit.css .brand
             "brand_mark_size" to 26.0, // kit.css navx(): mark(26); rule book 2.8 rule 9
             "rows_padding_vertical" to 10.0, "rows_padding_horizontal" to 14.0, // :is(.ui-rows--ruled, .ui-rows--boxed) .ui-row: padding 10px 14px
+            "secret_text_shown" to 11.5, // edge.mjs secret(): font-size 11.5 shown
+            "icon_button_padding" to 0.0, // .ui-icon-button: padding 0
         )
         for ((name, value) in fromTheirSources) assertNumber(day, name, value)
         // Design ruling: the light sits 8 from its word; its box already holds the halo past the light.

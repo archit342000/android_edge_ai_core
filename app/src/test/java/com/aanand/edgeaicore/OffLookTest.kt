@@ -104,6 +104,8 @@ class OffLookTest {
             "console_btn_plain_fg" to MUTED, "console_segment_text" to MUTED, "console_input_text" to MUTED,
             // A switch that is off for good takes the paler knob (the hand-off, "Off means the well and muted words").
             "console_switch_thumb" to "@color/console_edge_strong",
+            // An icon button: the well, and its drawing drops to edge-strong (rule book 7.1, "Switched off").
+            "console_icon_btn_bg" to WELL, "console_icon_btn_fg" to "@color/console_edge_strong",
         )
 
         /** An alpha being set: an assignment (not a comparison), a setter call, or an animation to an alpha. */

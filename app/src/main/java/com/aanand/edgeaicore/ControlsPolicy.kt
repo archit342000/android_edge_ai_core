@@ -9,6 +9,12 @@ enum class BusyTask { MODEL_COPY, TEST_INFERENCE, TEST_VISION, TEST_AUDIO, TEST_
 /** Why a control is switched off, when the person can change it (rule book 7.1). */
 enum class OffReason { SELECT_MODEL_FIRST, WAIT_FOR_COPY, START_SERVER_FIRST, GENERATE_TOKEN_FIRST, WAIT_FOR_PROBE, WAIT_FOR_TEST }
 
+/**
+ * What pressing a generate button does: [GENERATE] makes the first token; [REPLACE] ends the one there for a new one, so it asks
+ * first (rule book 7.11: only what cannot be undone asks).
+ */
+enum class TokenAction { GENERATE, REPLACE }
+
 /** The one action of the error strip. */
 enum class ErrorAction { TRY_AGAIN, SELECT_MODEL }
 
@@ -42,6 +48,9 @@ data class Controls(
     val selectModel: ControlState,
     val copyToken: ControlState,
     val deleteToken: ControlState,
+    /** With a token: the secret box, Copy, Generate and Delete show; without one, the none-yet block shows instead. */
+    val tokenControlsShown: Boolean,
+    /** Why Back up is off (no token yet), shown under the backup buttons; null when it is on. */
     val tokenReason: OffReason?,
     val backup: ControlState,
     val restore: ControlState,
@@ -67,6 +76,9 @@ data class Controls(
 object ControlsPolicy {
     /** The failures a different file fixes. */
     private val FILE_FAULTS = setOf(StatusReason.MODEL_MISSING, StatusReason.UNSUPPORTED_MODEL)
+
+    /** What the generate button does: with a token there, a new one ends the old (it asks first); with none, it just makes one. */
+    fun tokenAction(tokenExists: Boolean): TokenAction = if (tokenExists) TokenAction.REPLACE else TokenAction.GENERATE
 
     /** The six diagnostics tests. */
     val TESTS = listOf(
@@ -107,8 +119,9 @@ object ControlsPolicy {
             selectModel = ControlState(enabled = !copying, busy = copying),
             copyToken = ControlState(enabled = state.tokenExists),
             deleteToken = ControlState(enabled = state.tokenExists),
+            tokenControlsShown = state.tokenExists,
             tokenReason = if (state.tokenExists) null else OffReason.GENERATE_TOKEN_FIRST,
-            backup = ControlState(enabled = BusyTask.BACKUP !in state.busy, busy = BusyTask.BACKUP in state.busy),
+            backup = ControlState(enabled = state.tokenExists && BusyTask.BACKUP !in state.busy, busy = BusyTask.BACKUP in state.busy),
             restore = ControlState(enabled = BusyTask.RESTORE !in state.busy, busy = BusyTask.RESTORE in state.busy),
             working = kind == ServerStatus.STARTING || testBusy || probeBusy || copying,
             errorAction = when {

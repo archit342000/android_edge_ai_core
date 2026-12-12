@@ -40,7 +40,7 @@ boot about 30 s, build and install a few seconds, model copy about 70 s for 3.6 
 | Install | `install` | `adb install -r`, grants runtime permissions and whitelists the app from battery optimisation, so the Server page shows no explain card |
 | Model | `model [FILE]` | `adb push` to `/data/local/tmp`, then `run-as` copies it into the app's `files/` (debug builds only), and seeds `litertlm_prefs` `model_path` so the UI flow needs no file picker |
 | Start | `start [CPU\|GPU\|NPU]` | `am start-foreground-service` with `MODEL_PATH` and `BACKEND` extras (and `SPECULATIVE_DECODING` from `SPEC`, if set); waits for `Model loaded successfully (<backend in use>)` in logcat; `Ping failed` lines are retries, not errors |
-| Token | `token` | Taps Generate token in the Tokens tab, reads the token with `run-as` into `~/.cache/edgeaicore-device/token` (mode 600). Never print it. |
+| Token | `token` | Taps Generate token in the Tokens tab (`btn_generate_first` with no token); with one it taps Replace token (`btn_replace_token`) and confirms the sheet that asks first (`btn_sheet_confirm`), reads the token with `run-as` into `~/.cache/edgeaicore-device/token` (mode 600). Never print it. The screen shows only the token's last four characters until the eye (`btn_show_token`) is pressed, so a step that reads the token from the screen presses the eye first; `ui` and UI dumps then hold the whole token, so never keep or print them while it shows. |
 | Forward | `forward` | `adb forward tcp:18080 tcp:8080`; the API is then `http://127.0.0.1:18080` |
 | Stop | `stop-service` | Sends `ACTION_STOP` |
 

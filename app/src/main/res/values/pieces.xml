@@ -65,11 +65,11 @@
     <dimen name="input_focus_halo">3dp</dimen>
     <!-- Text inset from the view edge: the halo plus the input's own padding -->
     <dimen name="text_box_padding">17dp</dimen>
+    <dimen name="field_gap">6dp</dimen>
 
-    <!-- .lrow: min-height 60px, padding 8px 16px, gap 14px; .row gap 12px -->
+    <!-- .lrow: min-height 60px, padding 8px 16px; the Server tab's model row and Backend row -->
     <dimen name="row_two_line_min_height">60dp</dimen>
     <dimen name="row_padding_vertical">8dp</dimen>
-    <dimen name="row_gap">14dp</dimen>
     <dimen name="rule_thickness">1dp</dimen>
 
     <!-- A row in a boxed list (the block of a settings screen): the ruled and boxed kinds of .ui-rows, each .ui-row: padding 10px 14px (pieces.css);
@@ -141,6 +141,13 @@
 
     <!-- rule book 2.7: a small dotted drawing is 44 to 60 across; edge.mjs tokens-empty draws it at 44 -->
     <dimen name="drawing_size">44dp</dimen>
+
+    <!-- edge.mjs secret(): the token in the mono face at 13 hidden (console_text_code) and 11.5 shown, so it is read whole;
+         the eye (an ibtn, 48 square) sits inside the box's edge: the focus halo and the 1px edge (input_focus_halo + input_stroke).
+         .ui-icon-button: padding 0, the icon centred in the square. -->
+    <dimen name="secret_text_shown">11.5sp</dimen>
+    <dimen name="secret_box_inset">4dp</dimen>
+    <dimen name="icon_button_padding">0dp</dimen>
 
     <!-- .led: 7px, halo 3px at 25%; led keyframe: 1 s loop to opacity 0.5 -->
     <dimen name="status_light_halo">3dp</dimen>

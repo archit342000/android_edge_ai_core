@@ -28,10 +28,11 @@ adb() { "$SDK/platform-tools/adb" -s "$SERIAL" "$@"; }
 die() { echo "device.sh: $*" >&2; exit 1; }
 mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"
 
-# Tap the centre of the first UI node whose resource-id ends with ":id/<id>".
+# Tap the centre of the first UI node whose resource-id ends with ":id/<id>"; <id> may be an extended regular expression
+# (a|b) to tap whichever of several is on screen.
 tap_id() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null
-  local b; b=$(adb shell cat /sdcard/ui.xml | grep -o "resource-id=\"$PKG:id/$1\"[^>]*bounds=\"[^\"]*\"" | head -n 1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' || true)
+  local b; b=$(adb shell cat /sdcard/ui.xml | grep -oE "resource-id=\"$PKG:id/$1\"[^>]*bounds=\"[^\"]*\"" | head -n 1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' || true)
   [ -n "$b" ] || die "UI element '$1' not found on screen"
   set -- $b; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
@@ -102,12 +103,24 @@ cmd_start() {
 
 cmd_stop_service() { adb shell am start-foreground-service -n "$PKG/.InferenceService" -a STOP >/dev/null; echo "service stopped"; }
 
+# The stored token (debug builds), or nothing; never printed by the callers.
+read_token() { adb shell run-as "$PKG" cat shared_prefs/edge_ai_core_tokens_v2.xml 2>/dev/null |
+    grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n 1 || true; }
+
 cmd_token() {
   adb shell am start -n "$PKG/.MainActivity" >/dev/null; sleep 2
-  tap_id nav_tokens; sleep 1; tap_id btn_generate_token; sleep 1
-  adb shell run-as "$PKG" cat shared_prefs/edge_ai_core_tokens_v2.xml |
-    grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n 1 > "$STATE_DIR/token"
+  # Generate token: the none-yet block's button; with a token there it is Replace token, which asks first: confirm the sheet.
+  local before; before=$(read_token)
+  tap_id nav_tokens; sleep 1; tap_id 'btn_(generate_first|replace_token)'
+  local i dump
+  for i in 1 2 3 4 5; do
+    sleep 1; adb shell uiautomator dump /sdcard/ui.xml >/dev/null; dump=$(adb shell cat /sdcard/ui.xml)
+    case "$dump" in *"$PKG:id/btn_sheet_confirm"*) tap_id btn_sheet_confirm; sleep 1; break;; esac
+    [ -n "$before" ] || { [ -z "$(read_token)" ] || break; }   # no token before: Generate asks nothing
+  done
+  read_token > "$STATE_DIR/token"
   chmod 600 "$STATE_DIR/token"; [ -s "$STATE_DIR/token" ] || die "no token found after Generate"
+  [ -z "$before" ] || [ "$(cat "$STATE_DIR/token")" != "$before" ] || die "the token did not change: the Replace sheet was not confirmed"
   echo "token saved to $STATE_DIR/token (not printed)"
 }
 
