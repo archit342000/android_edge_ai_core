@@ -131,6 +131,12 @@
     <!-- rule book 2.7: a small dotted drawing is 44 to 60 across; edge.mjs tokens-empty draws it at 44 -->
     <dimen name="drawing_size">44dp</dimen>
 
+    <!-- edge.mjs models-empty: the dead end has padding 40 above and its sentence max-width 20rem (320) -->
+    <dimen name="models_empty_padding_top">40dp</dimen>
+    <!-- edge.mjs mrow(): the row's chevron is ic('right', 16) -->
+    <dimen name="model_chevron_size">16dp</dimen>
+    <dimen name="models_empty_text_max_width">320dp</dimen>
+
     <!-- edge.mjs secret(): the token in the mono face at 13 hidden (console_text_code) and 11.5 shown, so it is read whole;
          the eye (an ibtn, 48 square) sits inside the box's edge: the focus halo and the 1px edge (input_focus_halo + input_stroke).
          .ui-icon-button: padding 0, the icon centred in the square. -->

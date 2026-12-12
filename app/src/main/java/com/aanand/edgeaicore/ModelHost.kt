@@ -105,6 +105,7 @@ class ModelHost(
             }
             refreshFacts(entry)
             registry.setState(id, EntryState.READY)
+            registry.setActiveBackend(id, chats[id]?.activeBackend ?: embeddings[id]?.activeBackend)
         } catch (e: TimeoutCancellationException) {
             // A timeout is this model's failure; the caller (and the models still to load) carry on.
             val timeout = LoadTimeoutException(e)

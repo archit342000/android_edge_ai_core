@@ -26,8 +26,14 @@ interface TabHost {
     /** Adds a line (or, with [newLine] false, text on the last line) to the user-visible diagnostics log. */
     fun appendLog(msg: String, newLine: Boolean = true)
 
-    /** Shows the Backend tab. */
-    fun openBackend()
+    /** Shows the Backend settings page of the model [id] (until each model has its own page, AEAC-63). */
+    fun openModel(id: String)
+
+    /** Shows the Models tab. */
+    fun openModels()
+
+    /** A model was added to the list (the Server tab's failure may be fixed by it). */
+    fun modelAdded()
 
     /** Sends a ripple through the sphere. */
     fun ripple()

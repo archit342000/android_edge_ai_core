@@ -33,7 +33,7 @@ beyond the device only when the person turns on "Allow other devices" (default o
 ## Files and storage
 
 - Store app data only under `filesDir` or SharedPreferences in `MODE_PRIVATE`. No world-readable files.
-- Names from a content picker (`getFileName`) are untrusted: strip path separators and `..` before building a `File(filesDir, name)`.
+- Names from a content picker (`ModelsPolicy.cleanFileName`) are untrusted: strip path separators and `..` before building a `File(filesDir, name)`.
 - Model files are copied into `filesDir`; never load a model from a path supplied over HTTP.
 
 ## Android components

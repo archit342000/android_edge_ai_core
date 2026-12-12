@@ -34,6 +34,8 @@ data class InputModes(val text: Boolean = true, val image: Boolean = false, val 
  * @property failureReason why the last load failed, in plain words; null unless [state] is FAILED
  * @property refusedFreeBytes with [refusedNeededBytes]: when the last load was refused because memory is short, the free memory
  *   then and the memory the model is expected to need, in bytes (runtime facts like [state]; null otherwise)
+ * @property activeBackend the backend a READY model runs on (it differs from [backend] after a GPU to CPU fallback); a runtime fact like
+ *   [state], null unless READY
  * @property maxNumTokens the requested context size of a chat model; null keeps the model's default
  * @property speculative the stored speculative decoding setting of a chat model ([SpeculativeDecodingOption.fromStored])
  * @property visionBackend the stored vision encoder backend option of a chat model
@@ -52,6 +54,7 @@ data class ModelEntry(
     val failureReason: String? = null,
     val refusedFreeBytes: Long? = null,
     val refusedNeededBytes: Long? = null,
+    val activeBackend: String? = null,
     val maxNumTokens: Int? = null,
     val speculative: String? = null,
     val visionBackend: String? = null,
