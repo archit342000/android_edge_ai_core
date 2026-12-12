@@ -213,6 +213,15 @@
                         android:paddingEnd="@dimen/console_space_12"
                         android:paddingBottom="@dimen/row_padding_vertical">
 
+                        <!-- The chip before the model's name (edge.mjs modelRow: icon cpu, muted, 12 from the words). -->
+                        <ImageView
+                            android:layout_width="@dimen/row_icon_size"
+                            android:layout_height="@dimen/row_icon_size"
+                            android:layout_marginEnd="@dimen/console_space_12"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_nav_backend"
+                            app:tint="@color/console_muted" />
+
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -232,7 +241,7 @@
                                 android:id="@+id/tv_model_size"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:textAppearance="@style/TextAppearance.Console.Small" />
+                                android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
@@ -272,7 +281,7 @@
                                 android:layout_width="@dimen/fact_label_width"
                                 android:layout_height="wrap_content"
                                 android:text="@string/fact_context_size"
-                                android:textAppearance="@style/TextAppearance.Console.Small" />
+                                android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
 
                             <TextView
                                 android:id="@+id/tv_fact_context"
@@ -292,7 +301,7 @@
                                 android:layout_width="@dimen/fact_label_width"
                                 android:layout_height="wrap_content"
                                 android:text="@string/fact_model_allows"
-                                android:textAppearance="@style/TextAppearance.Console.Small" />
+                                android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
 
                             <TextView
                                 android:id="@+id/tv_fact_allows"
@@ -313,7 +322,7 @@
                                 android:layout_width="@dimen/fact_label_width"
                                 android:layout_height="wrap_content"
                                 android:text="@string/fact_also_running"
-                                android:textAppearance="@style/TextAppearance.Console.Small" />
+                                android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
 
                             <TextView
                                 android:id="@+id/tv_fact_running"
@@ -345,7 +354,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="@dimen/fold_header_gap"
-                            android:textAppearance="@style/TextAppearance.Console.Small" />
+                            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
 
                         <ImageView
                             android:layout_width="wrap_content"
@@ -379,7 +388,7 @@
                         android:id="@+id/tv_switch_reason"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:textAppearance="@style/TextAppearance.Console.Small" />
+                        android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
 
                     <View
                         android:layout_width="match_parent"
@@ -398,7 +407,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/allow_network_note"
-                        android:textAppearance="@style/TextAppearance.Console.Small" />
+                        android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
                 </LinearLayout>
             </LinearLayout>
 

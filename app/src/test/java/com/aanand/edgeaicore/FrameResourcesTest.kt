@@ -1,6 +1,7 @@
 package com.aanand.edgeaicore
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.w3c.dom.Element
 import java.io.File
@@ -26,9 +27,9 @@ class FrameResourcesTest {
     }
 
     @Test
-    fun theRailIconsAreOutlinesInTheTextColour() {
+    fun theNavigationIconsAreOutlinesInTheTextColour() {
         for (name in listOf("server", "backend", "tokens")) {
-            val paths = parse("drawable/ic_rail_$name.xml").all("path")
+            val paths = parse("drawable/ic_nav_$name.xml").all("path")
             assertTrue(name, paths.isNotEmpty())
             for (p in paths) {
                 assertEquals(name, "@color/console_fg", p.getAttribute("android:strokeColor"))
@@ -38,15 +39,16 @@ class FrameResourcesTest {
     }
 
     @Test
-    fun theWideMenuNamesTheSameThreeItemsWithTheRailIcons() {
-        val items = parse("menu-w600dp/bottom_nav_menu.xml").all("item")
+    fun oneMenuNamesTheThreeItemsWithTheBoltTheChipAndTheKeyOnEveryFrame() {
+        val items = parse("menu/bottom_nav_menu.xml").all("item")
         assertEquals(listOf("@+id/nav_server", "@+id/nav_backend", "@+id/nav_tokens"), items.map { it.getAttribute("android:id") })
         assertEquals(
-            listOf("@drawable/ic_rail_server", "@drawable/ic_rail_backend", "@drawable/ic_rail_tokens"),
+            listOf("@drawable/ic_nav_server", "@drawable/ic_nav_backend", "@drawable/ic_nav_tokens"),
             items.map { it.getAttribute("android:icon") },
         )
-        val phone = parse("menu/bottom_nav_menu.xml").all("item")
-        assertEquals(items.map { it.getAttribute("android:id") }, phone.map { it.getAttribute("android:id") })
+        assertFalse("a second menu for the wide frames", File(RES_DIR, "menu-w600dp").exists())
+        // The bolt of the hand-off (icon zap), not the two stacked units the phone bar drew before.
+        assertTrue(File(RES_DIR, "drawable/ic_nav_server.xml").readText().contains("M13,2L4,14h7l-1,8l9,-12h-7z"))
     }
 
     @Test

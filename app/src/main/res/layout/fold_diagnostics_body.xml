@@ -20,7 +20,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="@dimen/console_space_12"
-        android:textAppearance="@style/TextAppearance.Console.Small"
+        android:textAppearance="@style/TextAppearance.Console.Small.Lines"
         android:visibility="gone" />
 
     <LinearLayout
@@ -109,7 +109,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/console_space_16"
-        android:textAppearance="@style/TextAppearance.Console.Small"
+        android:textAppearance="@style/TextAppearance.Console.Small.Lines"
         android:visibility="gone" />
 
     <TextView
@@ -157,7 +157,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/console_space_4"
         android:text="@string/probe_size_invalid"
-        android:textAppearance="@style/TextAppearance.Console.Small"
+        android:textAppearance="@style/TextAppearance.Console.Small.Lines"
         android:textColor="@color/console_bad"
         android:visibility="gone" />
 
@@ -166,7 +166,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/console_space_4"
         android:text="@string/probe_help"
-        android:textAppearance="@style/TextAppearance.Console.Small" />
+        android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
 
     <include
         android:id="@+id/card_explain_mic"

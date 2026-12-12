@@ -18,6 +18,8 @@
     <dimen name="button_padding_horizontal">18dp</dimen>
     <dimen name="button_icon_gap">8dp</dimen>
     <dimen name="button_icon_size">18dp</dimen>
+    <!-- .rowi > svg: 18, muted (kit.mjs ic) -->
+    <dimen name="row_icon_size">18dp</dimen>
     <dimen name="button_stroke">1dp</dimen>
     <!-- Only the Outline button has an edge -->
     <dimen name="button_stroke_none">0dp</dimen>

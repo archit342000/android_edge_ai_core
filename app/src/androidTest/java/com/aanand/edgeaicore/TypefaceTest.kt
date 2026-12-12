@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import dev.architanand.console.views.R as ConsoleR
 
 /**
  * The typefaces the views really resolve to, on a device: headings in Sora, labels and addresses in JetBrains Mono, the rest in
@@ -57,7 +58,16 @@ class TypefaceTest {
                 val card = inflater.inflate(R.layout.view_explain_card, null)
                 assertFont(activity, "an explain card's title", card.findViewById(R.id.tv_explain_title), R.font.sora_semibold)
                 val sheet = inflater.inflate(R.layout.sheet_confirm, null)
-                assertFont(activity, "the sheet's question", sheet.findViewById(R.id.tv_sheet_title), R.font.sora_semibold)
+                // Replace token and Delete token both ask in this sheet (ConsoleUi.confirm): its title is Sora SemiBold at the heading size of
+                // the hand-off's drawing (22).
+                val sheetTitle = sheet.findViewById<TextView>(R.id.tv_sheet_title)
+                sheetTitle.text = activity.getString(R.string.replace_token_title)
+                assertFont(activity, "the Replace sheet's question", sheetTitle, R.font.sora_semibold)
+                sheetTitle.text = activity.getString(R.string.delete_token_title)
+                assertFont(activity, "the Delete sheet's question", sheetTitle, R.font.sora_semibold)
+                assertEquals(
+                    "the sheet title's size", activity.resources.getDimension(ConsoleR.dimen.console_text_section), sheetTitle.textSize, 0.5f,
+                )
 
                 // The typewriter labels of the Backend tab.
                 val all = textViews(activity.window.decorView)
@@ -67,6 +77,12 @@ class TypefaceTest {
                     assertFont(activity, "the label ${activity.getString(res)}", requireNotNull(label), R.font.jetbrains_mono_regular)
                 }
                 assertFont(activity, "the SAVED label", activity.findViewById(R.id.tv_settings_state), R.font.jetbrains_mono_regular)
+                // The typewriter labels of the Tokens tab.
+                for (res in listOf(R.string.section_api_token, R.string.section_backup)) {
+                    val label = all.firstOrNull { it.text.toString().equals(activity.getString(res), ignoreCase = true) }
+                    assertNotNull("no label for ${activity.getString(res)}", label)
+                    assertFont(activity, "the label ${activity.getString(res)}", requireNotNull(label), R.font.jetbrains_mono_regular)
+                }
                 // The bottom bar's labels are Instrument Sans (medium when selected).
                 val nav = textViews(activity.findViewById(R.id.bottom_navigation)).filter { it.text.isNotEmpty() }
                 assertTrue(nav.isNotEmpty())

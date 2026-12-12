@@ -126,10 +126,15 @@ class ConsoleTokensTest {
     }
 
     @Test
-    fun theTokensPageHelperLinesTakeTheBodyLineHeight() {
-        val page = File(RES_DIR, "layout/page_tokens.xml").readText()
-        assertFalse("a helper line on Tokens uses plain Small", page.contains("TextAppearance.Console.Small\""))
-        assertEquals(3, Regex("TextAppearance\\.Console\\.Small\\.Lines").findAll(page).count())
+    fun theHelperLinesOfEveryTabTakeTheBodyLineHeight() {
+        // Small helper lines are 1.6 tall wherever a tab has them; nav labels and the status line's aside keep the plain small text.
+        for ((file, lines) in mapOf("page_tokens.xml" to 3, "page_server.xml" to 7, "fold_diagnostics_body.xml" to 4)) {
+            val page = File(RES_DIR, "layout/$file").readText()
+            val plain = Regex("TextAppearance\\.Console\\.Small\"").findAll(page).count()
+            assertEquals("$file: plain Small lines (only the status line's aside may be one)", if (file == "page_server.xml") 1 else 0, plain)
+            assertTrue("$file: helper lines at 1.6", Regex("TextAppearance\\.Console\\.Small\\.Lines").findAll(page).count() >= lines)
+        }
+        assertTrue(File(RES_DIR, "layout/page_server.xml").readText().contains("android:id=\"@+id/tv_status_aside\""))
     }
 
     @Test
@@ -170,6 +175,7 @@ class ConsoleTokensTest {
         assertNumber(day, "button_stroke", ConsoleTokens.Piece.outlineWidth.toDouble())
         assertNumber(day, "button_icon_size", ConsoleTokens.Piece.Icon.row.toDouble())
         assertNumber(day, "brief_icon_size", ConsoleTokens.Piece.Icon.row.toDouble())
+        assertNumber(day, "row_icon_size", ConsoleTokens.Piece.Icon.row.toDouble())
         assertNumber(day, "brief_duration_ms", ConsoleTokens.Piece.BriefMessage.ms.toDouble())
         assertNumber(day, "switch_track_width", ConsoleTokens.Piece.Switch.width.toDouble())
         assertNumber(day, "switch_track_height", ConsoleTokens.Piece.Switch.height.toDouble())

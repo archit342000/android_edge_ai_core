@@ -6,61 +6,13 @@
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M7,7h10v10h-10z"
+        android:pathData="M8,6h8a2,2 0 0,1 2,2v8a2,2 0 0,1 -2,2H8a2,2 0 0,1 -2,-2V8a2,2 0 0,1 2,-2z"
         android:strokeWidth="2"
         android:strokeColor="@color/console_fg"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M10,10h4v4h-4z"
-        android:strokeWidth="2"
-        android:strokeColor="@color/console_fg"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M10,3v4"
-        android:strokeWidth="2"
-        android:strokeColor="@color/console_fg"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M14,3v4"
-        android:strokeWidth="2"
-        android:strokeColor="@color/console_fg"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M10,17v4"
-        android:strokeWidth="2"
-        android:strokeColor="@color/console_fg"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M14,17v4"
-        android:strokeWidth="2"
-        android:strokeColor="@color/console_fg"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M3,10h4"
-        android:strokeWidth="2"
-        android:strokeColor="@color/console_fg"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M3,14h4"
-        android:strokeWidth="2"
-        android:strokeColor="@color/console_fg"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M17,10h4"
-        android:strokeWidth="2"
-        android:strokeColor="@color/console_fg"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M17,14h4"
+        android:pathData="M9,2v4M15,2v4M9,18v4M15,18v4M2,9h4M2,15h4M18,9h4M18,15h4"
         android:strokeWidth="2"
         android:strokeColor="@color/console_fg"
         android:strokeLineCap="round"
