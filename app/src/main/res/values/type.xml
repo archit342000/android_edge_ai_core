@@ -1,42 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Console at Rest lettering (rule book 2.2): Sora for headings, Instrument Sans for everything read or pressed, JetBrains Mono for labels, figures, status and code. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!--
-        Lettering numbers the Console at Rest views library does not hold (it has the sizes only: @dimen/console_text_*,
-        the smallest size for the three that grow). Each names its tokens.json key; ConsoleTokensTest checks them
-        against ConsoleTokens.Text.
-    -->
-    <!-- text.hero.size[1], text.greeting.size[1], text.page.size[1]: the largest sizes -->
-    <dimen name="text_hero_size_max" tools:ignore="UnusedResources">104sp</dimen>
-    <dimen name="text_greeting_size_max" tools:ignore="UnusedResources">80sp</dimen>
-    <dimen name="text_page_size_max" tools:ignore="UnusedResources">36sp</dimen>
-    <!-- text.*.weight -->
-    <integer name="text_hero_weight" tools:ignore="UnusedResources">700</integer>
-    <integer name="text_greeting_weight" tools:ignore="UnusedResources">700</integer>
-    <integer name="text_page_weight" tools:ignore="UnusedResources">600</integer>
-    <integer name="text_popup_weight" tools:ignore="UnusedResources">600</integer>
-    <integer name="text_section_weight" tools:ignore="UnusedResources">600</integer>
-    <integer name="text_heading_weight" tools:ignore="UnusedResources">600</integer>
-    <integer name="text_body_weight" tools:ignore="UnusedResources">400</integer>
-    <integer name="text_strong_weight" tools:ignore="UnusedResources">500</integer>
-    <integer name="text_small_weight" tools:ignore="UnusedResources">400</integer>
-    <integer name="text_label_weight" tools:ignore="UnusedResources">400</integer>
-    <integer name="text_code_weight" tools:ignore="UnusedResources">400</integer>
-    <!-- text.*.tracking (em) -->
-    <item name="text_hero_tracking" format="float" type="dimen" tools:ignore="UnusedResources">-0.055</item>
-    <item name="text_greeting_tracking" format="float" type="dimen">-0.05</item>
-    <item name="text_page_tracking" format="float" type="dimen">-0.03</item>
-    <item name="text_popup_tracking" format="float" type="dimen">-0.02</item>
-    <item name="text_section_tracking" format="float" type="dimen">-0.02</item>
-    <item name="text_heading_tracking" format="float" type="dimen">-0.01</item>
-    <item name="text_label_tracking" format="float" type="dimen">0.08</item>
-    <!-- text.*.lineHeight (times the size); line_height_* in pieces.xml are the products -->
-    <item name="text_hero_line_height" format="float" type="dimen" tools:ignore="UnusedResources">1.12</item>
-    <item name="text_greeting_line_height" format="float" type="dimen" tools:ignore="UnusedResources">1.1</item>
-    <item name="text_page_line_height" format="float" type="dimen" tools:ignore="UnusedResources">1.2</item>
-    <item name="text_body_line_height" format="float" type="dimen" tools:ignore="UnusedResources">1.6</item>
-    <item name="text_code_line_height" format="float" type="dimen" tools:ignore="UnusedResources">1.65</item>
-
+    <!-- The lettering numbers (largest sizes, weights, tracking, line-height factors) come from the views library: @dimen/console_text_*_max, @integer/console_text_*_weight, console_text_*_tracking and console_text_*_line_height. -->
     <style name="TextAppearance.Console" parent="TextAppearance.AppCompat">
         <item name="android:textColor">@color/console_fg</item>
         <item name="android:textSize">@dimen/console_text_body</item>
@@ -51,7 +16,7 @@
         <item name="android:textSize">@dimen/console_text_greeting</item>
         <item name="android:fontFamily">@font/sora_bold</item>
         <item name="fontFamily">@font/sora_bold</item>
-        <item name="android:letterSpacing">@dimen/text_greeting_tracking</item>
+        <item name="android:letterSpacing">@dimen/console_text_greeting_tracking</item>
         <item name="lineHeight">@dimen/line_height_greeting</item>
     </style>
 
@@ -59,7 +24,7 @@
         <item name="android:textSize">@dimen/console_text_page</item>
         <item name="android:fontFamily">@font/sora_semibold</item>
         <item name="fontFamily">@font/sora_semibold</item>
-        <item name="android:letterSpacing">@dimen/text_page_tracking</item>
+        <item name="android:letterSpacing">@dimen/console_text_page_tracking</item>
         <item name="lineHeight">@dimen/line_height_page</item>
     </style>
 
@@ -67,21 +32,21 @@
         <item name="android:textSize">@dimen/console_text_popup</item>
         <item name="android:fontFamily">@font/sora_semibold</item>
         <item name="fontFamily">@font/sora_semibold</item>
-        <item name="android:letterSpacing">@dimen/text_popup_tracking</item>
+        <item name="android:letterSpacing">@dimen/console_text_popup_tracking</item>
     </style>
 
     <style name="TextAppearance.Console.Section">
         <item name="android:textSize">@dimen/console_text_section</item>
         <item name="android:fontFamily">@font/sora_semibold</item>
         <item name="fontFamily">@font/sora_semibold</item>
-        <item name="android:letterSpacing">@dimen/text_section_tracking</item>
+        <item name="android:letterSpacing">@dimen/console_text_section_tracking</item>
     </style>
 
     <style name="TextAppearance.Console.Heading">
         <item name="android:textSize">@dimen/console_text_heading</item>
         <item name="android:fontFamily">@font/sora_semibold</item>
         <item name="fontFamily">@font/sora_semibold</item>
-        <item name="android:letterSpacing">@dimen/text_heading_tracking</item>
+        <item name="android:letterSpacing">@dimen/console_text_heading_tracking</item>
     </style>
 
     <style name="TextAppearance.Console.Body">
@@ -109,7 +74,7 @@
         <item name="android:textSize">@dimen/console_text_label</item>
         <item name="android:fontFamily">@font/jetbrains_mono_regular</item>
         <item name="fontFamily">@font/jetbrains_mono_regular</item>
-        <item name="android:letterSpacing">@dimen/text_label_tracking</item>
+        <item name="android:letterSpacing">@dimen/console_text_label_tracking</item>
         <item name="android:textAllCaps">true</item>
         <item name="textAllCaps">true</item>
         <item name="android:textColor">@color/console_muted</item>

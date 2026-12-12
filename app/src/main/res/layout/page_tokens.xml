@@ -20,7 +20,7 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintWidth_max="@dimen/measure"
+            app:layout_constraintWidth_max="@dimen/console_measure"
             android:background="@drawable/page_panel"
             android:elevation="@dimen/page_panel_elevation"
             android:clipChildren="false"

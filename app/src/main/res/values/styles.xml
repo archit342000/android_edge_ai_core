@@ -177,7 +177,7 @@
         <item name="android:background">@drawable/float_background</item>
         <item name="backgroundTint">@null</item>
         <item name="elevation">@dimen/console_elevation_rest</item>
-        <item name="android:minWidth">@dimen/rail</item>
+        <item name="android:minWidth">@dimen/console_rail</item>
         <item name="itemIconTint">@color/console_nav_item</item>
         <item name="itemTextColor">@color/console_nav_item</item>
         <item name="itemIconSize">@dimen/nav_icon_size</item>

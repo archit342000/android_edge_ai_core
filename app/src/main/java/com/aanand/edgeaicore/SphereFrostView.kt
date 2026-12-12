@@ -43,7 +43,7 @@ class SphereFrostView @JvmOverloads constructor(context: Context, attrs: Attribu
         this.sphere = sphere
         this.radii = FloatArray(CORNERS * 2) { radii.getOrElse(it / 2) { 0f } }
         sphere.addFrost(this)
-        val saturate = ColorMatrix().apply { setSaturation(ResourcesCompat.getFloat(resources, R.dimen.glass_saturate)) }
+        val saturate = ColorMatrix().apply { setSaturation(ResourcesCompat.getFloat(resources, ConsoleR.dimen.console_glass_saturate)) }
         setRenderEffect(
             RenderEffect.createChainEffect(
                 RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(saturate)),

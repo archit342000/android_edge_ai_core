@@ -27,9 +27,11 @@ class DottedDrawingTest {
         val icons = File(composeDir, "dev/architanand/console/compose/components/ConsoleIcons.kt").readText()
         val rules = File(composeDir, "dev/architanand/console/compose/theme/ConsoleRules.kt").readText()
         val block = icons.substringAfter("val DeadEndEmpty = Drawing(").substringBefore("\n    )")
-        val dotted = circles(block.substringAfter("dotted").substringBefore("solid"))
-        val solid = circles(block.substringAfter("solid"))
+        val dotted = circles(block)
+        val centre = Regex("""Shape\.Dot\(([\d.]+)f, ([\d.]+)f\)""").findAll(block)
+            .map { m -> m.destructured.let { (x, y) -> Triple(x.toDouble(), y.toDouble(), 0.0) } }.toList()
         assertTrue("DeadEndEmpty has no dotted rings", dotted.isNotEmpty())
+        assertEquals("one centre dot", 1, centre.size)
         fun rule(name: String) = Regex("""$name = ([\d.]+)f""").find(rules)!!.groupValues[1].toDouble()
         val stroke = rule("DEAD_END_STROKE")
         val dash = rule("DEAD_END_DASH")
@@ -42,8 +44,8 @@ class DottedDrawingTest {
                 val angle = 2 * PI * (k + 0.5) / n
                 Triple(cx + r * cos(angle), cy + r * sin(angle), stroke / 2)
             }
-        // The centre is one dot the size of the others (design PR 33), not the library's solid mark of radius r stroked wider.
-        } + solid.map { (cx, cy, _) -> Triple(cx, cy, stroke / 2) }
+        // The centre is one dot (`Shape.Dot`) the size of the others (design PR 33).
+        } + centre.map { (cx, cy, _) -> Triple(cx, cy, stroke / 2) }
 
         val drawn = Regex("""pathData="M([\d.-]+),([\d.-]+)a([\d.]+),""").findAll(drawable).map { m ->
             val (left, y, r) = m.destructured

@@ -479,7 +479,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             r.getDimension(ConsoleR.dimen.console_radius_panel_bottom_right),
             r.getDimension(ConsoleR.dimen.console_radius_panel_bottom_left),
         )
-        findViewById<SphereFrostView?>(R.id.frost_nav)?.attach(sphere, r.getDimension(R.dimen.glass_float_blur), panel)
+        findViewById<SphereFrostView?>(R.id.frost_nav)?.attach(sphere, r.getDimension(ConsoleR.dimen.console_glass_float_blur), panel)
     }
 
     private fun reasonRes(reason: OffReason) = when (reason) {

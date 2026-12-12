@@ -16,6 +16,7 @@ import android.view.ViewTreeObserver
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.withScale
+import dev.architanand.console.sphere.SphereEngine
 import dev.architanand.console.sphere.SphereKinds
 import dev.architanand.console.sphere.SphereLines
 import dev.architanand.console.sphere.SphereMaths
@@ -23,8 +24,8 @@ import dev.architanand.console.sphere.SphereYield
 import dev.architanand.console.views.R as ConsoleR
 
 /**
- * The background of every screen: the dot sphere (rule book Part 3) and, at night, the still stars, drawn with the Console
- * at Rest `sphere` library through a [DotSphereEngine]. Dots give way under every view marked bare with [markBare] (rule 3.3):
+ * The background of every screen: the dot sphere (rule book Part 3) and, at night, the still stars, drawn by the Console
+ * at Rest `sphere` library's [SphereEngine], which this view drives. Dots give way under every view marked bare with [markBare] (rule 3.3):
  * one box per line of words and one per shape, measured again before every draw. Left alone it comes to rest and asks for no
  * more frames until something wakes it (rule 3.1). It hands the same dots to the [SphereFrostView]s that frost the floating
  * pieces. The frame loop runs only between [start] and [stop] (the activity's resume and pause); when the system turns
@@ -38,7 +39,13 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     private val density = resources.displayMetrics.density
     private val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    private val engine = DotSphereEngine()
+    private val engine = SphereEngine()
+    // What the engine does not keep (it is told on each call): the kind of screen in front, whether the app is working, whether
+    // animations run, and a ripple asked for that the next frame rings.
+    private var kind = SphereKinds.Kind.OPEN
+    private var working = false
+    private var motionEnabled = true
+    private var rippleAsked = false
     private val palette = DOT_COLOURS.map { ContextCompat.getColor(context, it) }.toIntArray()
     private val starColour = ContextCompat.getColor(context, ConsoleR.color.console_fg)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -75,16 +82,16 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
         true
     }
 
-    private val still: Boolean get() = !engine.motionEnabled
+    private val still: Boolean get() = !motionEnabled
 
     /** The sphere's current strength (0..1): the library's open or reading strength for the mode, with the phone factor. */
-    val currentStrength: Float get() = engine.strength(still)
+    val currentStrength: Float get() = engine.strength(kind, still)
 
     /** Open screens show the sphere at full strength; reading screens dim it (rule book 3.2). */
     fun setOpen(isOpen: Boolean) {
-        val kind = if (isOpen) SphereKinds.Kind.OPEN else SphereKinds.Kind.READING
-        if (engine.kind == kind) return
-        engine.kind = kind
+        val next = if (isOpen) SphereKinds.Kind.OPEN else SphereKinds.Kind.READING
+        if (kind == next) return
+        kind = next
         wake()
         if (!framePosted) invalidateAll()
     }
@@ -96,10 +103,11 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
     fun start() {
         wanted = true
         removeCallbacks(motionCheck)
-        engine.motionEnabled = ValueAnimator.areAnimatorsEnabled()
-        if (!engine.motionEnabled) {
+        motionEnabled = ValueAnimator.areAnimatorsEnabled()
+        if (!motionEnabled) {
             cancelFrame()
-            engine.stop()
+            rippleAsked = false
+            stopEngine()
             engine.project()
             invalidateAll()
             postDelayed(motionCheck, motionCheckMs)
@@ -115,13 +123,19 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
         wanted = false
         removeCallbacks(motionCheck)
         cancelFrame()
+        stopEngine()
+    }
+
+    /** The frame loop ends: the finger is let go as well (the library's `stop` leaves it to the caller), so nothing is left half moved. */
+    private fun stopEngine() {
         engine.stop()
+        engine.release()
     }
 
     /** Something happened (a touch, a change of tab, a commit, work starting): a resting sphere moves again. */
     fun wake() {
         engine.wake()
-        if (!wanted || !engine.motionEnabled) return
+        if (!wanted || !motionEnabled) return
         if (resting) {
             resting = false
             Log.d(TAG, "Sphere woke")
@@ -131,14 +145,15 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     /** A ripple through the sphere for a commit (server switched on, token generated). */
     fun ripple() {
-        engine.ripple()
+        // Rung by the next frame; with animations off there is no frame, and nothing is drawn moving.
+        if (motionEnabled) rippleAsked = true
         wake()
     }
 
     /** Pulses while the app works (a model loading, a test running); work keeps it from resting. */
     fun setWorking(working: Boolean) {
-        val started = working && !engine.working
-        engine.working = working
+        val started = working && !this.working
+        this.working = working
         if (started) wake()
     }
 
@@ -148,10 +163,10 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
         engine.release()
     }
 
-    /** Leans toward a finger at window coordinates ([x], [y]) in pixels. Ripples are kept for commits. */
+    /** Leans toward a finger at window coordinates ([x], [y]) in pixels. */
     fun leanToward(x: Float, y: Float) {
         getLocationInWindow(location)
-        engine.pointer((x - location[0]) / density, (y - location[1]) / density)
+        engine.pointer((x - location[0]) / density, (y - location[1]) / density, pressed = true)
         lastTouchMs = SystemClock.uptimeMillis()
         wake()
     }
@@ -186,7 +201,9 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
             return
         }
         lastDrawnNanos = frameTimeNanos
-        engine.frame(frameTimeNanos)
+        engine.frame(frameTimeNanos, kind, working, ripple = rippleAsked)
+        rippleAsked = false
+        engine.project()
         invalidateAll()
         if (engine.asleep) {
             resting = true
@@ -243,7 +260,7 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private fun drawStars(canvas: Canvas) {
-        val layer = engine.starsAlpha(still)
+        val layer = engine.starsAlpha(kind, still)
         if (layer <= 0f) return
         val stars = engine.stars
         paint.color = starColour

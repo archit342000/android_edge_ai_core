@@ -5,7 +5,7 @@ import org.junit.Test
 import java.util.Locale
 
 /**
- * The words of the Tests and logs fold and the microphone, in the hand-off's English (Console at Rest `docs/apps/edge.md`):
+ * The words of the Tests and logs fold and the microphone, in the hand-off’s English (Console at Rest `docs/apps/edge.md`):
  * read from the string resources and formatted as the app formats them, so numbers take a comma (Part 9).
  */
 class TestsWordsTest {
@@ -27,14 +27,14 @@ class TestsWordsTest {
                 "Memory 1,024 MB, 300 MB of it the model. The model is back as it was.",
             tried("log_probe_clamped", 10_000, 4096, 1.5, "CPU", 1024, 300),
         )
-        assertEquals("Tried 8,192 tokens: the model didn't load. The model is back as it was.", tried("log_probe_failed", 8192))
+        assertEquals("Tried 8,192 tokens: the model didn’t load. The model is back as it was.", tried("log_probe_failed", 8192))
         assertEquals("Tried 8,192 tokens: loading took too long. The model is back as it was.", tried("log_probe_timeout", 8192))
         assertEquals(
-            "Tried 131,072 tokens: the model didn't load and couldn't be put back. Start the server again.",
+            "Tried 131,072 tokens: the model didn’t load and couldn’t be put back. Start the server again.",
             tried("log_probe_not_restored", 131_072),
         )
-        assertEquals("Can't try a size while a request or a model load is running.", tests("log_probe_busy"))
-        assertEquals("Can't try a size: no model is running.", tests("log_probe_no_model"))
+        assertEquals("Can’t try a size while a request or a model load is running.", tests("log_probe_busy"))
+        assertEquals("Can’t try a size: no model is running.", tests("log_probe_no_model"))
         assertEquals(
             "Tried 8,192 tokens: the app was stopped while loading. The size may be too large for this phone.",
             tried("log_probe_killed", 8192),
@@ -59,7 +59,7 @@ class TestsWordsTest {
         assertEquals("Try this size", tests("probe_button"))
         assertEquals("Loads the model at this size, measures it, then puts it back as it was.", tests("probe_help"))
         assertEquals("Enter a whole number above 0.", tests("probe_size_invalid"))
-        assertEquals("Couldn't try that size. Try again.", tests("probe_start_failed"))
+        assertEquals("Couldn’t try that size. Try again.", tests("probe_start_failed"))
         assertEquals("Trying 8,192 tokens…", format(StringResources.plural("strings_server.xml", "status_trying_size", "other"), arrayOf(8192)))
         assertEquals("Trying 1 token…", format(StringResources.plural("strings_server.xml", "status_trying_size", "one"), arrayOf(1)))
     }
@@ -96,9 +96,9 @@ class TestsWordsTest {
 
     @Test
     fun theServerLinesThatNameTheProbeUseItsNewName() {
-        assertEquals("Couldn't reach the server. Try again.", StringResources.get("strings_server.xml", "service_unreachable"))
+        assertEquals("Couldn’t reach the server. Try again.", StringResources.get("strings_server.xml", "service_unreachable"))
         assertEquals(
-            "The model couldn't load. Try another backend or model, or a smaller context size. Tests and logs can try a size for you.",
+            "The model couldn’t load. Try another backend or model, or a smaller context size. Tests and logs can try a size for you.",
             StringResources.get("strings_service.xml", "status_load_failed"),
         )
         assertEquals(

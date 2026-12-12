@@ -76,9 +76,9 @@ class ConsoleTokensTest {
         assertNumber(day, "console_touch_phone", ConsoleTokens.Size.Touch.phone.toDouble())
         assertNumber(day, "console_touch", ConsoleTokens.Size.Touch.other.toDouble())
         assertNumber(day, "console_status_light", ConsoleTokens.Size.statusLight.toDouble())
-        assertNumber(day, "measure", ConsoleTokens.Size.measure.toDouble())
-        assertNumber(day, "side_panel", ConsoleTokens.Size.sidePanel.toDouble())
-        assertNumber(day, "rail", ConsoleTokens.Size.rail.toDouble())
+        assertNumber(day, "console_measure", ConsoleTokens.Size.measure.toDouble())
+        assertNumber(day, "console_side_panel", ConsoleTokens.Size.sidePanel.toDouble())
+        assertNumber(day, "console_rail", ConsoleTokens.Size.rail.toDouble())
         for ((name, corners) in listOf(
             "small" to ConsoleTokens.Radius.small, "control" to ConsoleTokens.Radius.control,
             "panel" to ConsoleTokens.Radius.panel, "sheet" to ConsoleTokens.Radius.sheet,
@@ -94,10 +94,10 @@ class ConsoleTokensTest {
     fun lettering() {
         for ((name, style) in TEXT_STYLES) {
             assertNumber(day, "console_text_$name", style.sizeMin.toDouble())
-            if (style.sizeMax != style.sizeMin) assertNumber(day, "text_${name}_size_max", style.sizeMax.toDouble())
-            assertNumber(day, "text_${name}_weight", style.weight.toDouble())
-            if (style.tracking != 0.0) assertNumber(day, "text_${name}_tracking", style.tracking)
-            style.lineHeight?.let { assertNumber(day, "text_${name}_line_height", it) }
+            if (style.sizeMax != style.sizeMin) assertNumber(day, "console_text_${name}_max", style.sizeMax.toDouble())
+            assertNumber(day, "console_text_${name}_weight", style.weight.toDouble())
+            if (style.tracking != 0.0) assertNumber(day, "console_text_${name}_tracking", style.tracking)
+            style.lineHeight?.let { assertNumber(day, "console_text_${name}_line_height", it) }
         }
         val fontFiles = mapOf(
             ConsoleTokens.Font.DISPLAY to mapOf(600 to "sora_semibold", 700 to "sora_bold"),
@@ -135,10 +135,10 @@ class ConsoleTokensTest {
     @Test
     fun lineHeightsAreTheTextSizeTimesTheTokenFactor() {
         for (style in listOf("greeting", "page", "body", "code")) {
-            assertNumber(day, "line_height_$style", day.number("console_text_$style") * day.number("text_${style}_line_height"))
+            assertNumber(day, "line_height_$style", day.number("console_text_$style") * day.number("console_text_${style}_line_height"))
         }
         // Small helper lines take the body factor.
-        assertNumber(day, "line_height_small", day.number("console_text_small") * day.number("text_body_line_height"))
+        assertNumber(day, "line_height_small", day.number("console_text_small") * day.number("console_text_body_line_height"))
     }
 
     @Test
@@ -150,14 +150,14 @@ class ConsoleTokensTest {
         for ((key, ms) in durations) {
             assertNumber(day, "console_time_$key", ms.toDouble())
         }
-        assertNumber(day, "breakpoint_tablet", ConsoleTokens.Breakpoint.tablet[0].toDouble())
-        assertNumber(day, "breakpoint_computer", ConsoleTokens.Breakpoint.computer[0].toDouble())
+        assertNumber(day, "console_breakpoint_tablet", ConsoleTokens.Breakpoint.tablet[0].toDouble())
+        assertNumber(day, "console_breakpoint_computer", ConsoleTokens.Breakpoint.computer[0].toDouble())
         assertNumber(day, "console_elevation_rest", ConsoleTokens.Elevation.rest.toDouble())
         assertNumber(day, "console_elevation_lift", ConsoleTokens.Elevation.lift.toDouble())
-        assertNumber(day, "glass_frost", ConsoleTokens.Glass.frost)
-        assertNumber(day, "glass_float_blur", ConsoleTokens.Glass.floatBlur.toDouble())
-        assertNumber(day, "glass_panel_blur", ConsoleTokens.Glass.panelBlur)
-        assertNumber(day, "glass_saturate", ConsoleTokens.Glass.saturate)
+        assertNumber(day, "console_glass_frost", ConsoleTokens.Glass.frost)
+        assertNumber(day, "console_glass_float_blur", ConsoleTokens.Glass.floatBlur.toDouble())
+        assertNumber(day, "console_glass_panel_blur", ConsoleTokens.Glass.panelBlur)
+        assertNumber(day, "console_glass_saturate", ConsoleTokens.Glass.saturate)
     }
 
     /**

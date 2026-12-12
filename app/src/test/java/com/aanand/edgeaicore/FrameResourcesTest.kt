@@ -59,7 +59,7 @@ class FrameResourcesTest {
     @Test
     fun theColumnsAreAsWideAsTheHandOffSays() {
         assertTrue(File(RES_DIR, "layout/page_server.xml").readText().contains("@dimen/server_measure"))
-        assertTrue(File(RES_DIR, "layout/page_tokens.xml").readText().contains("@dimen/measure"))
+        assertTrue(File(RES_DIR, "layout/page_tokens.xml").readText().contains("@dimen/console_measure"))
         // Settings are never wider than 40rem (rule book 2.3), inside the hand-off's 44rem at most.
         assertTrue(File(RES_DIR, "layout/page_backend.xml").readText().contains("@dimen/settings_measure"))
     }

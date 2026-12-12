@@ -28,7 +28,7 @@
 
         <FrameLayout
             android:id="@+id/nav_frame"
-            android:layout_width="@dimen/side_panel"
+            android:layout_width="@dimen/console_side_panel"
             android:layout_height="match_parent">
 
             <com.aanand.edgeaicore.SphereFrostView
