@@ -17,6 +17,9 @@ data class ExplainCardState(
     val awaiting: ExplainCard?,
 )
 
+/** What the Tests and logs fold shows about the microphone, where the card goes (above the log). */
+enum class MicPrompt { NONE, CARD, NOTICE }
+
 /** The card to show, and whether its buttons can be pressed. */
 data class ExplainCardChoice(val card: ExplainCard?, val buttonsEnabled: Boolean)
 
@@ -35,5 +38,16 @@ object ExplainCardPolicy {
             else -> null
         }
         return ExplainCardChoice(card, buttonsEnabled = card != null)
+    }
+
+    /**
+     * The microphone's card or notice: the card while the person is being asked (Test audio pressed without the permission); once
+     * refused, the notice until the permission is allowed (in system settings: read again on resume); a granted permission ends both.
+     */
+    fun mic(cardShown: Boolean, refused: Boolean, granted: Boolean): MicPrompt = when {
+        granted -> MicPrompt.NONE
+        cardShown -> MicPrompt.CARD
+        refused -> MicPrompt.NOTICE
+        else -> MicPrompt.NONE
     }
 }

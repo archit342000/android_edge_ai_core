@@ -1,6 +1,6 @@
 # Context size, larger-context Gemma 4 files and the context probe
 
-What decides how many tokens a conversation can hold, how to get a larger-context Gemma 4 `.litertlm`, and how to read **Probe context** in Tests and logs.
+What decides how many tokens a conversation can hold, how to get a larger-context Gemma 4 `.litertlm`, and how to read **Try this size** in Tests and logs (the context probe).
 The app makes no fixed promise: the context follows the model file and the **Context size (tokens)** setting on the Backend tab.
 
 ## What decides the context
@@ -20,22 +20,22 @@ A dynamic model with no size set runs at 131072 because the declared 4096 is onl
 
 ## Reading the probe
 
-Start the server, open **Tests and logs**, type a size, press **Probe context**. The app closes the running engine, loads the same model, backend and settings at that size, measures, closes it and loads the original engine again. One line goes to the log:
+Start the server, open **Tests and logs** (the tab becomes a reading screen), type a size under **Context size to try**, press **Try this size** (it says Trying… while it runs; a size that is not a whole number above 0 shows a red line under the box and sends nothing). The app closes the running engine, loads the same model, backend and settings at that size, measures, closes it and loads the original engine again. One line goes to the log:
 
 | Part | Meaning |
 |------|---------|
-| `Probe at N: loaded in S s on BACKEND` | the load worked; S is the load time of the probe engine alone |
-| `the model's maximum is M, which it used` | a fixed-context model clamps N to M, as a real start does; the probe tested M |
-| `Memory X MB (the model added Y MB)` | this process's PSS with the probed engine loaded, and the rise over the PSS with no engine; approximate (freed memory may not be returned yet) |
-| `did not load` | the load threw: this size does not fit this backend or memory |
-| `did not finish loading in time` | the load took over 300 s and is given up on |
-| `the model is back as it was` / `could not be put back` | the previous engine is restored on the same backend, never on another; if it could not be, no model is loaded and the status turns to an error: start the server again |
+| `Tried N tokens: loaded in S s on BACKEND` | the load worked; S is the load time of the probe engine alone (numbers take a comma: 8,192) |
+| `this model stops at M, so M was used` | a fixed-context model clamps N to M, as a real start does; the probe tested M |
+| `Memory X MB, Y MB of it the model` | this process's PSS with the probed engine loaded, and the rise over the PSS with no engine; approximate (freed memory may not be returned yet) |
+| `the model didn't load` | the load threw: this size does not fit this backend or memory |
+| `loading took too long` | the load took over 300 s and is given up on |
+| `The model is back as it was` / `couldn't be put back` | the previous engine is restored on the same backend, never on another; if it could not be, no model is loaded and the status turns to an error: start the server again |
 | `the app was stopped while loading` | the process died during the probe (usually memory); the server must be started again, with a smaller size |
 
 What a probe does and does not do:
 
 - It **loads**, it does not generate. On the emulator the engine did not allocate for the size at load (see below), so a size that loads can still fail on a long prompt, and the memory read at load is a floor (the same model uses about 2.3 GB PSS after its first chat). After a probe passes, send a long request at that size (the owner checks below).
-- It needs a ready server, refuses while a request or a start is running ("Probe refused"), and refuses a second probe while one runs. While it runs (a few seconds to a minute), other requests wait for the engine and then get the usual busy (503) or model-not-loaded answer.
+- It needs a ready server, refuses while a request or a start is running ("Can't try a size while a request or a model load is running." or "Can't try a size: no model is running."), and refuses a second probe while one runs. While it runs (a few seconds to a minute), other requests wait for the engine and then get the usual busy (503) or model-not-loaded answer.
 - It drops the cached conversations (the next request prefills in full).
 - The load has the same 300 s limit as a start. The native call itself cannot be interrupted: after the limit the probe reports it, restores the model, and the late engine is closed when it returns.
 - Stopping the server during a probe closes whatever it loaded and restores nothing.
@@ -58,7 +58,7 @@ Fixed-context Qwen3-0.6B (declares 4096): a probe at 2048 loaded at 2048 and at 
 
 On each phone and model of interest, with the real backend:
 
-1. Probe at 32768, 65536, 131072 (and 262144 where the file declares it), on CPU and on GPU; note the result, load time and memory.
+1. Try 32768, 65536, 131072 (and 262144 where the file declares it), on CPU and on GPU; note the result, load time and memory.
 2. At the largest size that loaded, set it on the Backend tab and send one long request (near that many tokens); note the memory and whether it answers.
 3. With no size set, start Gemma 4 and check the memory at the 131072 default on the phone.
 4. Record each result in `docs/testing-on-device.md` and the ticket.

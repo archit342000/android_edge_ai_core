@@ -38,6 +38,11 @@
     <string name="explain_battery_body">Android may stop the server to save battery. Allowing this keeps it running while other apps use it.</string>
     <string name="explain_battery_allow">Allow in background</string>
     <string name="service_unreachable">Couldn’t reach the server. Try again.</string>
+    <!-- The line beside the status light on the reading screen while a context size is tried -->
+    <plurals name="status_trying_size">
+        <item quantity="one">Trying %1$,d token…</item>
+        <item quantity="other">Trying %1$,d tokens…</item>
+    </plurals>
 
     <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
     <string name="log_model_restored">Model: %1$s</string>

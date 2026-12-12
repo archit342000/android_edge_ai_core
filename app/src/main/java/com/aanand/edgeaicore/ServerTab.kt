@@ -19,6 +19,9 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import androidx.core.view.marginTop
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -30,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import dev.architanand.console.views.R as ConsoleR
 
 /**
  * The Server page: the state as the headline with its lines, the model, the Run server and network switches, the error notice, the context of the
@@ -52,6 +56,14 @@ class ServerTab(
     private val ivStatusLight: ImageView = activity.findViewById(R.id.iv_status_light)
     private val tvStatusWord: TextView = activity.findViewById(R.id.tv_status_word)
     private val workingDots: ViewGroup = activity.findViewById(R.id.working_dots)
+    private val tvStatusAside: TextView = activity.findViewById(R.id.tv_status_aside)
+    private val openBlock: View = activity.findViewById(R.id.open_block)
+    private val serverPanel: View = activity.findViewById(R.id.server_panel)
+    private val foldBox: View = activity.findViewById(R.id.fold_diagnostics_box)
+    private val readingHidden: List<View> = listOf(
+        activity.findViewById(R.id.tv_headline), activity.findViewById(R.id.tv_server_address), activity.findViewById(R.id.server_controls),
+    )
+    private val openSpacing = Spacing(openBlock.paddingTop, openBlock.paddingBottom, serverPanel.paddingTop, foldBox.marginTop)
     private val tvSwitchReason: TextView = activity.findViewById(R.id.tv_switch_reason)
     private val tvHeadline: TextView = activity.findViewById(R.id.tv_headline)
     private val tvServerAddress: TextView = activity.findViewById(R.id.tv_server_address)
@@ -88,6 +100,9 @@ class ServerTab(
     var pendingAction = PendingAction.NONE
         private set
 
+    /** True while Tests and logs is open: the tab is a reading screen, its top block only the status line. */
+    private var reading = false
+
     /** Whether a model file is selected. */
     val hasModel: Boolean get() = selectedModelPath != null
 
@@ -99,6 +114,23 @@ class ServerTab(
         // The top block stands bare on the open sphere (rule book 3.3): its dots give way to each line and to the light.
         DotSphereView.markBare(DotSphereView.Bare.WORDS, tvStatusWord, tvHeadline, tvStatus, tvServerAddress, tvNetworkAddress)
         DotSphereView.markBare(DotSphereView.Bare.SHAPE, ivStatusLight, workingDots)
+    }
+
+    /**
+     * Tests and logs opened or shut: open, the tab is a reading screen (edge.mjs tests()): the status line with what the server runs
+     * on at its end, the error notice if there is one, then the fold; the headline, the address and the tab's own controls go.
+     */
+    fun setReading(open: Boolean) {
+        reading = open
+        readingHidden.forEach { it.visibility = if (open) View.GONE else View.VISIBLE }
+        tvStatusAside.visibility = if (open) View.VISIBLE else View.GONE
+        val r = activity.resources
+        val spacing = if (open) Spacing(
+            r.getDimensionPixelSize(ConsoleR.dimen.console_space_16), 0, r.getDimensionPixelSize(ConsoleR.dimen.console_space_12), 0,
+        ) else openSpacing
+        openBlock.updatePadding(top = spacing.blockTop, bottom = spacing.blockBottom)
+        serverPanel.updatePadding(top = spacing.panelTop)
+        foldBox.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = spacing.foldTop }
     }
 
     /** Shows the saved model (logging it) and the network setting, then listens for the controls. */
@@ -141,19 +173,23 @@ class ServerTab(
         ivStatusLight.setImageLevel(c.kind.ordinal)
         host.ui.setLightPulsing(ivStatusLight, c.working)
         tvHeadline.text = word
-        tvStatus.text = heroText(c.hero, status)
-        tvStatus.visibility = if (tvStatus.text.isEmpty()) View.GONE else View.VISIBLE
+        val hero = heroText(c.hero, status)
+        tvStatus.text = hero
+        tvStatus.visibility = if (hero.isEmpty() || reading) View.GONE else View.VISIBLE
+        // On the reading screen the line under the headline moves to the end of the status line, or says which size is being tried.
+        val trying = ContextProbeStore.running
+        tvStatusAside.text = if (trying != null) activity.resources.getQuantityString(R.plurals.status_trying_size, trying, trying) else hero
         val network = networkAddress
-        tvNetworkAddress.visibility = if (network != null && NetworkSetting.get(activity)) View.VISIBLE else View.GONE
+        tvNetworkAddress.visibility = if (network != null && NetworkSetting.get(activity) && !reading) View.VISIBLE else View.GONE
         if (network != null) tvNetworkAddress.text = activity.getString(R.string.network_address, network, MainActivity.SERVER_PORT)
-        host.ui.setDotsWorking(workingDots, c.working)
+        host.ui.setDotsWorking(workingDots, c.working && !reading)
 
         switchEnableServer.isChecked = c.switchChecked
         switchEnableServer.isEnabled = c.switchEnabled
         tvSwitchReason.text = activity.getString(runLineRes(c.run))
         switchAllowNetwork.isEnabled = c.networkEnabled
 
-        btnSelectModelMain.visibility = if (c.selectModelAsMain) View.VISIBLE else View.GONE
+        btnSelectModelMain.visibility = if (c.selectModelAsMain && !reading) View.VISIBLE else View.GONE
         btnSelectModelMain.isEnabled = c.selectModel.enabled
         btnSelectModel.isEnabled = c.selectModel.enabled
         // While copying the row shows the name and how far it is, not a button.
@@ -539,6 +575,9 @@ class ServerTab(
         }
         return result
     }
+
+    /** The top block's and the panel's spacing above the fold, on the open screen or the reading screen. */
+    private data class Spacing(val blockTop: Int, val blockBottom: Int, val panelTop: Int, val foldTop: Int)
 
     companion object {
         private const val TAG = "ServerTab"

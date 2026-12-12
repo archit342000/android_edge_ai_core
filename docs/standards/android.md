@@ -21,6 +21,7 @@
 
 - Declared in `AndroidManifest.xml`. Runtime ones are asked at the point of use, each after an explain card with "Not now" as an equal choice:
   notifications (API 33+) and the battery exemption once the server is ready (`ExplainCardPolicy`), the microphone from the audio test.
+  A refused microphone leaves a notice with **Open settings** (the app's settings page) in the card's place until it is allowed (`ExplainCardPolicy.mic`, read on every render, so on resume).
   Files come through document pickers, so the media and storage permissions are not requested.
 - Add a permission only for a feature that needs it, request it at the point of use, and handle denial without crashing.
 - Battery optimisation exemption is requested so the service stays alive; do not add other special-access requests without the owner.
