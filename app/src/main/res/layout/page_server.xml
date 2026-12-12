@@ -15,9 +15,22 @@
         android:clipChildren="false">
 
         <!-- The top block: centred and bare on the sphere; ServerTab marks each line and shape so the dots give way to them (rule book 3.3). -->
+        <!-- One column holds the top block and the panel below it; with Tests and logs open it carries the reading panel behind both. -->
+        <LinearLayout
+            android:id="@+id/server_column"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintWidth_max="@dimen/server_measure">
+
         <LinearLayout
             android:id="@+id/open_block"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
@@ -26,15 +39,11 @@
             android:paddingStart="@dimen/page_padding"
             android:paddingEnd="@dimen/page_padding"
             android:paddingTop="@dimen/console_space_36"
-            android:paddingBottom="@dimen/console_space_24"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintWidth_max="@dimen/server_measure">
+            android:paddingBottom="@dimen/console_space_24">
 
             <LinearLayout
                 android:id="@+id/status_line"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
@@ -152,12 +161,8 @@
         <!-- Below the top block everything is a solid box on the sphere: no panel behind it, one background from top to bottom. -->
         <LinearLayout
             android:id="@+id/server_panel"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/open_block"
-            app:layout_constraintWidth_max="@dimen/server_measure"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:orientation="vertical"
@@ -501,6 +506,7 @@
 
             <!-- The fold's body sits under its box, not inside it (edge.mjs tests()). -->
             <include layout="@layout/fold_diagnostics_body" />
+        </LinearLayout>
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.core.widget.NestedScrollView>

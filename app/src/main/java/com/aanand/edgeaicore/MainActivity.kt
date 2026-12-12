@@ -239,7 +239,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             serverScrolledPastOpen = y > openUntilScroll
             updateSphereStrength()
         }
-        fillToBottom(pageServer, R.id.server_panel)
+        fillToBottom(pageServer, R.id.server_column)
         fillToBottom(pageBackend, R.id.backend_panel)
         fillToBottom(pageTokens, R.id.tokens_panel)
         setUpEdgeToEdge()

@@ -36,6 +36,16 @@ class OffLookTest {
     }
 
     @Test
+    fun theTextBoxAndTheLogBoxAreOpaqueSoNoDotShowsThroughThem() {
+        val textBox = File(RES_DIR, "drawable/text_box.xml").readText()
+        assertFalse("the text box is filled with a see-through glass", textBox.contains("consoleGlass"))
+        assertTrue(textBox.contains("@color/console_solid_glass_strong"))
+        // The night code colour is half see-through: the log box lays it over a solid base.
+        val codeBox = File(RES_DIR, "drawable/code_box.xml").readText()
+        assertTrue("the log box has no solid base", codeBox.indexOf("@color/console_solid_pop") in 0 until codeBox.indexOf("@color/console_code_bg"))
+    }
+
+    @Test
     fun theAlphaValuesAreGone() {
         val pieces = File(RES_DIR, "values/pieces.xml").readText()
         for (name in listOf("switched_off_alpha", "input_switched_off_alpha", "fold_surface_mix")) {

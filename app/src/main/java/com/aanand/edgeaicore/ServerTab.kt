@@ -58,6 +58,8 @@ class ServerTab(
     private val workingDots: ViewGroup = activity.findViewById(R.id.working_dots)
     private val tvStatusAside: TextView = activity.findViewById(R.id.tv_status_aside)
     private val openBlock: View = activity.findViewById(R.id.open_block)
+    private val serverColumn: View = activity.findViewById(R.id.server_column)
+    private val statusLine: View = activity.findViewById(R.id.status_line)
     private val serverPanel: View = activity.findViewById(R.id.server_panel)
     private val foldBox: View = activity.findViewById(R.id.fold_diagnostics_box)
     private val readingHidden: List<View> = listOf(
@@ -124,6 +126,11 @@ class ServerTab(
         reading = open
         readingHidden.forEach { it.visibility = if (open) View.GONE else View.VISIBLE }
         tvStatusAside.visibility = if (open) View.VISIBLE else View.GONE
+        // The open screen centres the whole hero, the light and its label included; the reading screen is a status line from edge to edge
+        // on the reading panel (the page's panel, as Backend and Tokens have), so the sphere is behind glass.
+        statusLine.updateLayoutParams<ViewGroup.LayoutParams> { width = if (open) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT }
+        serverColumn.setBackgroundResource(if (open) R.drawable.page_panel else 0)
+        serverColumn.elevation = activity.resources.getDimension(if (open) R.dimen.page_panel_elevation else R.dimen.elevation_none)
         val r = activity.resources
         val spacing = if (open) Spacing(
             r.getDimensionPixelSize(ConsoleR.dimen.console_space_16), 0, r.getDimensionPixelSize(ConsoleR.dimen.console_space_12), 0,
