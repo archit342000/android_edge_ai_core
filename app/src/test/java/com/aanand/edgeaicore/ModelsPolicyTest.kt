@@ -165,4 +165,21 @@ class ModelsPolicyTest {
         assertEquals("a", ModelsPolicy.startEntry(listOf(entry("e", EntryKind.EMBEDDING), a, b.copy(keepLoaded = false)))?.id)
         assertEquals("b", ModelsPolicy.startEntry(listOf(a, b))?.id)
     }
+
+    @Test
+    fun theServerSwitchRunsWithAnyModelOfEitherKindAndNotWithNone() {
+        assertFalse(ModelsPolicy.canRunServer(emptyList()))
+        assertTrue(ModelsPolicy.canRunServer(listOf(entry("e", EntryKind.EMBEDDING))))
+        assertTrue(ModelsPolicy.canRunServer(listOf(entry("a"))))
+    }
+
+    @Test
+    fun anEmbeddingModelAloneIsKeptLoadedForTheStartAndOnlyWhenNothingElseStartsOrIsKept() {
+        val e = entry("e", EntryKind.EMBEDDING)
+        assertNull(ModelsPolicy.embeddingToKeep(emptyList()))
+        assertEquals("e", ModelsPolicy.embeddingToKeep(listOf(e))?.id)
+        assertNull(ModelsPolicy.embeddingToKeep(listOf(e, entry("a"))))
+        assertNull(ModelsPolicy.embeddingToKeep(listOf(e.copy(keepLoaded = true))))
+        assertNull(ModelsPolicy.embeddingToKeep(listOf(e, entry("other", EntryKind.EMBEDDING).copy(keepLoaded = true))))
+    }
 }

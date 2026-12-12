@@ -50,6 +50,16 @@ object ModelsPolicy {
     fun startEntry(entries: List<ModelEntry>): ModelEntry? =
         entries.filter { it.kind == EntryKind.CHAT }.sortedByDescending { it.keepLoaded }.firstOrNull()
 
+    /** Whether the Run server switch has a model to start: any added model, of either kind (the server is Ready while one of them is). */
+    fun canRunServer(entries: List<ModelEntry>): Boolean = entries.isNotEmpty()
+
+    /**
+     * The model the switch must keep loaded so that a start of the kept-loaded set has something to run when no chat model starts
+     * it ([startEntry] is null): the first embedding model, or null when one is kept loaded already or there is none.
+     */
+    fun embeddingToKeep(entries: List<ModelEntry>): ModelEntry? =
+        if (startEntry(entries) != null || entries.any { it.keepLoaded }) null else entries.firstOrNull { it.kind == EntryKind.EMBEDDING }
+
     /** The extensions a model file's name may end in ([LoadedModel.idFromPath] drops them to make the id). */
     private val EXTENSIONS = listOf(".litertlm", ".bin", ".tflite")
 

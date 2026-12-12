@@ -81,7 +81,7 @@ class ServerTab(
     /** True while Tests and logs is open: the tab is a reading screen, its top block only the status line. */
     private var reading = false
 
-    /** The model the Run server switch starts ([ModelsPolicy.startEntry]); null while no chat model is added. */
+    /** The model the Run server switch starts ([ModelsPolicy.startEntry]); null while no chat model is added (an embedding model alone is started as the kept-loaded set, see [hasModel]). */
     private val startEntry: ModelEntry?
         get() = ModelsPolicy.startEntry(registry.snapshot())
 
@@ -89,8 +89,8 @@ class ServerTab(
     fun models(status: ServerStatusSnapshot): List<ModelLine> =
         ServerLines.kept(status, registry.snapshot().map { ModelLine.of(it) })
 
-    /** Whether a model the switch can start is added. */
-    val hasModel: Boolean get() = startEntry != null
+    /** Whether a model the switch can start is added: any model, chat or embedding. */
+    val hasModel: Boolean get() = ModelsPolicy.canRunServer(registry.snapshot())
 
     /** Whether a model was added since the status now shown (a failure it may fix): its action is Try again, not Add model. */
     val replacedSinceFailure: Boolean get() = replacedAfter != null && replacedAfter === ServerStatusStore.current
@@ -373,6 +373,8 @@ class ServerTab(
             host.render()
             return
         }
+        // No chat model starts the server: an embedding model alone is kept loaded, so the start of the kept set runs it.
+        if (!retryOnly) ModelsPolicy.embeddingToKeep(registry.snapshot())?.let { registry.setKeepLoaded(it.id, true) }
         pendingAction = PendingAction.START
         try {
             startInferenceService(entry, retryOnly)
