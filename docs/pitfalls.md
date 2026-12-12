@@ -23,7 +23,7 @@ Known traps in the current code. Each is recorded, not yet fixed. Fix one only a
 
 11. **Stale AIDL flag.** `buildFeatures { aidl = true }` remains in `app/build.gradle.kts` although `app/src/main/aidl/` was removed in 2.0.0.
 12. **Missing ProGuard file.** `buildTypes.release` references `proguard-rules.pro`, which does not exist. Minify is off, so this matters only if someone enables it.
-13. **No signing config.** `./gradlew assembleRelease` gives an unsigned APK under `app/build/`. Release APKs are signed in Android Studio (`docs/release.md`).
+13. *(Removed.)* `./gradlew assembleRelease` signs with the release key when the `edgeaicore.release.*` Gradle properties are set (`scripts/setup-release-signing.sh`, `docs/release.md`), and builds unsigned without them. The number is kept because docs and tickets cite later entries.
 14. *(Removed.)* The JVM 1.8 target and `-Xskip-metadata-version-check` went away with the LiteRT-LM 0.19.1 upgrade. The number is kept because docs and tickets cite later entries.
 15. *(Removed.)* The themes no longer set `windowLightNavigationBar`; the bar icon colours are set in code for every API level. The number is kept because docs and tickets cite later entries.
 

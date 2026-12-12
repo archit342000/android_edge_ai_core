@@ -108,6 +108,9 @@ read_token() { adb shell run-as "$PKG" cat shared_prefs/edge_ai_core_tokens_v2.x
     grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n 1 || true; }
 
 cmd_token() {
+  # The UI dumps on the Tokens tab (tap_id's and the screen read below) hold the token in shared storage: remove
+  # /sdcard/ui.xml however the script ends, including Ctrl-C.
+  trap 'adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM
   adb shell am start -n "$PKG/.MainActivity" >/dev/null; sleep 2
   # Generate token: the none-yet block's button; with a token there it is Replace token, which asks first: confirm the sheet.
   local before; before=$(read_token)
@@ -119,6 +122,14 @@ cmd_token() {
     [ -n "$before" ] || { [ -z "$(read_token)" ] || break; }   # no token before: Generate asks nothing
   done
   read_token > "$STATE_DIR/token"
+  # Release build (no run-as): the screen shows only the last four characters until the eye is pressed, so press it
+  # and read the token from the screen. The dump holds the token in shared storage: it is removed straight after.
+  if [ ! -s "$STATE_DIR/token" ]; then
+    tap_id btn_show_token; sleep 1
+    adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+    adb shell cat /sdcard/ui.xml | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n 1 > "$STATE_DIR/token" || true
+    adb shell rm -f /sdcard/ui.xml
+  fi
   chmod 600 "$STATE_DIR/token"; [ -s "$STATE_DIR/token" ] || die "no token found after Generate"
   [ -z "$before" ] || [ "$(cat "$STATE_DIR/token")" != "$before" ] || die "the token did not change: the Replace sheet was not confirmed"
   echo "token saved to $STATE_DIR/token (not printed)"

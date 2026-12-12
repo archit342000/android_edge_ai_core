@@ -3,6 +3,19 @@ plugins {
 
 }
 
+// Release signing (docs/release.md): scripts/setup-release-signing.sh writes these properties to
+// ~/.gradle/gradle.properties once per machine. Without them (or with any blank) the release APK is built unsigned.
+val releaseSigningProps: Map<String, String?> =
+    listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .associateWith { providers.gradleProperty("edgeaicore.release.$it").orNull?.takeIf(String::isNotBlank) }
+val releaseSigning: Map<String, String>? =
+    releaseSigningProps.takeIf { props -> props.values.all { it != null } }?.mapValues { it.value.orEmpty() }
+if (releaseSigning == null && releaseSigningProps.values.any { it != null }) {
+    // Names only, never values: a partial set (for example a misspelt name) would otherwise be silently unsigned.
+    val missing = releaseSigningProps.filterValues { it == null }.keys.joinToString { "edgeaicore.release.$it" }
+    logger.warn("Release signing is off: $missing missing or blank, so the release APK is unsigned (docs/release.md).")
+}
+
 android {
     namespace = "com.aanand.edgeaicore"
     // 36 because the Console at Rest views library requires it (checkDebugAarMetadata); targetSdk stays 34.
@@ -18,8 +31,20 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        releaseSigning?.let { props ->
+            create("release") {
+                storeFile = file(props.getValue("storeFile"))
+                storePassword = props.getValue("storePassword")
+                keyAlias = props.getValue("keyAlias")
+                keyPassword = props.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
