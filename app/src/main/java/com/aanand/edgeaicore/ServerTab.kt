@@ -31,8 +31,8 @@ import java.io.File
 import dev.architanand.console.views.R as ConsoleR
 
 /**
- * The Server page: the state as the headline with its lines, the model, the Run server and network switches, the error notice, the context of the
- * running model and the notification and battery explain cards. Starts and stops the service. Models are added on the Models tab ([ModelsTab]). Applies only the
+ * The Server page: the state as the headline with its lines, the box of the models kept loaded, the Run server and network switches,
+ * the notice and the notification and battery explain cards. Starts and stops the service. Models are added on the Models tab ([ModelsTab]). Applies only the
  * [Controls] [render] is handed; [MainActivity.render] decides them.
  */
 class ServerTab(
@@ -42,7 +42,7 @@ class ServerTab(
     private val batteryExemptionLauncher: ActivityResultLauncher<Intent>,
 ) {
     private val activity = host.activity
-    private val tvModelPath: TextView = activity.findViewById(R.id.tv_model_path)
+    private val registry = ModelRegistry.getInstance(activity)
     private val switchEnableServer: MaterialSwitch = activity.findViewById(R.id.switch_enable_server)
     private val switchAllowNetwork: MaterialSwitch = activity.findViewById(R.id.switch_allow_network)
     private val tvStatus: TextView = activity.findViewById(R.id.tv_status)
@@ -64,26 +64,15 @@ class ServerTab(
     private val tvServerAddress: TextView = activity.findViewById(R.id.tv_server_address)
     private val tvNetworkAddress: TextView = activity.findViewById(R.id.tv_network_address)
     private val btnAddModelMain: MaterialButton = activity.findViewById(R.id.btn_add_model_main)
-    private val tvModelSize: TextView = activity.findViewById(R.id.tv_model_size)
-    private val boxModel: View = activity.findViewById(R.id.box_model)
-    private val rowModel: View = activity.findViewById(R.id.row_model)
-    private val rowBackend: View = activity.findViewById(R.id.row_backend)
-    private val tvBackendChip: TextView = activity.findViewById(R.id.tv_backend_chip)
-    private val facts: View = activity.findViewById(R.id.facts)
-    private val tvFactContext: TextView = activity.findViewById(R.id.tv_fact_context)
-    private val tvFactAllows: TextView = activity.findViewById(R.id.tv_fact_allows)
-    private val tvFactRunning: TextView = activity.findViewById(R.id.tv_fact_running)
-    private val rowFactRunning: View = activity.findViewById(R.id.row_fact_running)
+    private val boxModel: ViewGroup = activity.findViewById(R.id.box_model)
     private val noticeError: View = activity.findViewById(R.id.notice_error)
     private val cardExplain: View = activity.findViewById(R.id.card_explain)
-    private val registry = ModelRegistry.getInstance(activity)
     private var awaitingCard: ExplainCard? = null
     private var networkAddress: String? = null
     private var addressJob: Job? = null
     private var replacedAfter: ServerStatusSnapshot? = null
-    // What the last start tried, so a failure names it even after the person changes the Backend tab or the file.
-    private var triedFile: String? = null
-    private var triedBackend: String? = null
+    /** The text of the rows now in the model box; the box is built again only when it changes. */
+    private var shownRows: List<List<String>> = emptyList()
 
     /** What the person asked the service for that it has not answered yet; read by [MainActivity.render]. */
     var pendingAction = PendingAction.NONE
@@ -95,6 +84,10 @@ class ServerTab(
     /** The model the Run server switch starts ([ModelsPolicy.startEntry]); null while no chat model is added. */
     private val startEntry: ModelEntry?
         get() = ModelsPolicy.startEntry(registry.snapshot())
+
+    /** The models kept loaded with their states: the registry's while the server is off, the service's status otherwise. */
+    fun models(status: ServerStatusSnapshot): List<ModelLine> =
+        ServerLines.kept(status, registry.snapshot().map { ModelLine.of(it) })
 
     /** Whether a model the switch can start is added. */
     val hasModel: Boolean get() = startEntry != null
@@ -131,16 +124,11 @@ class ServerTab(
         foldBox.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = spacing.foldTop }
     }
 
-    /** Shows the model and the network setting, then listens for the controls. */
+    /** Shows the model the switch starts in the log, then listens for the controls. */
     fun restore() {
-        startEntry?.let {
-            showModelEntry(it)
-            host.appendLog(activity.getString(R.string.log_model_restored, it.id))
-        }
+        startEntry?.let { host.appendLog(activity.getString(R.string.log_model_restored, it.id)) }
 
         btnAddModelMain.setOnClickListener { host.openModels() }
-        rowBackend.setOnClickListener { startEntry?.let { host.openModel(it.id) } ?: host.openModels() }
-
         // A click, not a checked-change listener: the switch shows what the person chose until render() shows the state.
         switchEnableServer.setOnClickListener {
             if (switchEnableServer.isChecked) requestStart() else requestStop()
@@ -161,20 +149,21 @@ class ServerTab(
      * second lines, the model box (row, facts, Backend row), the notice and the explain card.
      */
     fun render(c: Controls, status: ServerStatusSnapshot, word: String) {
+        val kept = models(status)
         ivStatusLight.setImageLevel(c.kind.ordinal)
         host.ui.setLightPulsing(ivStatusLight, c.working)
         tvHeadline.text = word
         // The light's label is the app's name on the open screen; on the reading screen (Tests and logs open) it is the state, as the
         // headline is gone (edge.mjs tests()).
         tvStatusWord.text = if (reading) word else activity.getString(R.string.app_name)
-        val hero = heroText(c.hero, status)
+        val hero = heroText(c.hero, status, kept)
         tvStatus.text = hero
         tvStatus.visibility = if (hero.isEmpty() || reading) View.GONE else View.VISIBLE
         // On the reading screen the end of the status line says what the server runs on, or which size is being tried.
         val trying = ContextProbeStore.running
         tvStatusAside.text = when {
             trying != null -> activity.resources.getQuantityString(R.plurals.status_trying_size, trying, trying)
-            c.hero == HeroLine.RUNNING_ON -> hero
+            c.hero == HeroLine.MODELS -> hero
             else -> ""
         }
         val network = networkAddress
@@ -188,28 +177,32 @@ class ServerTab(
         switchAllowNetwork.isEnabled = c.networkEnabled
 
         btnAddModelMain.visibility = if (c.addModelAsMain && !reading) View.VISIBLE else View.GONE
-        boxModel.visibility = if (c.showModelBox || c.showBackendRow) View.VISIBLE else View.GONE
-        rowModel.visibility = if (c.showModelBox) View.VISIBLE else View.GONE
-        rowBackend.visibility = if (c.showBackendRow) View.VISIBLE else View.GONE
-        tvBackendChip.text = triedBackend ?: backend.chosenBackend()
-        startEntry?.let(::showModelEntry)
+        renderModelBox(kept, c.kind)
 
-        renderErrorNotice(c, status)
+        renderNotice(c, status)
 
-        renderFacts(status)
         renderExplainCards(status.kind)
     }
 
-    private fun heroText(line: HeroLine, status: ServerStatusSnapshot): String = when (line) {
+    private fun heroText(line: HeroLine, status: ServerStatusSnapshot, models: List<ModelLine>): String = when (line) {
         HeroLine.NONE -> ""
-        HeroLine.RUNNING_ON -> activity.getString(R.string.hero_running_on, status.context?.runs?.backend.orEmpty())
+        HeroLine.MODELS -> countText(models)
         HeroLine.START_TO_USE -> activity.getString(R.string.hero_start_to_use)
         HeroLine.NO_MODEL -> activity.getString(R.string.status_no_model)
         HeroLine.STEP -> status.detail
-        HeroLine.TRIED -> activity.getString(
-            R.string.hero_tried, triedFile ?: startEntry?.let { File(it.path).name }.orEmpty(), triedBackend ?: backend.chosenBackend(),
-        )
-        HeroLine.PORT_MODEL_KEPT -> activity.getString(R.string.server_port_model_kept)
+        HeroLine.NONE_LOADED -> activity.getString(R.string.hero_none_loaded)
+        HeroLine.PORT_MODELS_KEPT -> activity.getString(R.string.server_port_model_kept)
+    }
+
+    /** "2 models ready", "1 model ready, 1 loading" or "1 of 2 models ready" (hand-off screens server, server-loading, server-partfail). */
+    private fun countText(models: List<ModelLine>): String {
+        val count = ServerLines.count(models) ?: return ""
+        val ready = activity.resources.getQuantityString(R.plurals.models_ready, count.ready, count.ready)
+        return when (count.line) {
+            CountLine.ALL_READY -> ready
+            CountLine.SOME_LOADING -> activity.getString(R.string.models_ready_loading, ready, count.loading)
+            CountLine.SOME_FAILED -> activity.getString(R.string.models_of_ready, count.ready, count.total)
+        }
     }
 
     private fun runLineRes(line: RunLine) = when (line) {
@@ -220,25 +213,70 @@ class ServerTab(
         RunLine.PHONE_AND_NETWORK -> R.string.run_phone_and_network
     }
 
-    /** The model row shows the model's id and its size, never its path. */
-    private fun showModelEntry(entry: ModelEntry) {
-        val file = File(entry.path)
-        activity.findViewById<android.widget.ImageView>(R.id.iv_server_model_kind).setImageResource(
-            if (entry.kind == EntryKind.CHAT) R.drawable.ic_kind_chat else R.drawable.ic_kind_embedding,
-        )
-        tvModelPath.text = file.name
-        tvModelSize.text = if (file.exists()) ModelCopyFigures.size(file.length()) else ""
+    /** One row per model kept loaded (edge.mjs mrow): kind icon, id, "kind · size · state"; a press opens the model's page. */
+    private fun renderModelBox(models: List<ModelLine>, shown: ServerStatus) {
+        boxModel.visibility = if (models.isEmpty()) View.GONE else View.VISIBLE
+        val rows = models.map { line ->
+            val kind = activity.getString(if (line.kind == EntryKind.CHAT) R.string.kind_chat else R.string.kind_embedding)
+            listOf(line.id, line.kind.name, activity.getString(R.string.model_row_second, kind, ModelCopyFigures.size(line.sizeBytes), rowStateText(line, shown)), line.id)
+        }
+        if (rows == shownRows) return
+        shownRows = rows
+        boxModel.removeAllViews()
+        val inflater = android.view.LayoutInflater.from(activity)
+        for (r in rows) {
+            val row = inflater.inflate(R.layout.row_server_model, boxModel, false)
+            row.findViewById<ImageView>(R.id.iv_model_kind).setImageResource(if (r[1] == EntryKind.CHAT.name) R.drawable.ic_kind_chat else R.drawable.ic_kind_embedding)
+            row.findViewById<TextView>(R.id.tv_model_id).text = r[0]
+            row.findViewById<TextView>(R.id.tv_model_state).text = r[2]
+            row.setOnClickListener { host.openModel(r[3]) }
+            boxModel.addView(row)
+        }
     }
 
-    /** The error strip: a bad notice with the status detail and its one action, Try again or Add model; or the amber kept-model notice. */
-    private fun renderErrorNotice(c: Controls, status: ServerStatusSnapshot) {
+    /** The notice words for [words] ([id] is the one failed model's id); empty when the service's own line stays. */
+    private fun failureText(words: FailureWords?, id: String): String = when (words) {
+        null -> ""
+        FailureWords.ONE_MEMORY -> activity.getString(R.string.partfail_memory, id)
+        FailureWords.ONE_OTHER -> activity.getString(R.string.partfail_other, id)
+        FailureWords.SOME_MEMORY -> activity.getString(R.string.partfail_some_memory)
+        FailureWords.SOME_OTHER -> activity.getString(R.string.partfail_some_other)
+        FailureWords.SOME_DIFFER -> activity.getString(R.string.partfail_some_differ)
+        FailureWords.NONE_MEMORY -> activity.getString(R.string.failed_all_memory)
+        FailureWords.NONE_OTHER -> activity.getString(R.string.failed_all_other)
+        FailureWords.NONE_DIFFER -> activity.getString(R.string.failed_all_differ)
+    }
+
+    private fun rowStateText(line: ModelLine, shown: ServerStatus): String = when (ServerLines.rowState(line, shown)) {
+        ServerRowState.READY_ON -> activity.getString(R.string.row_ready_on, line.backend)
+        ServerRowState.LOADING_ON -> activity.getString(R.string.row_loading_on, line.backend)
+        ServerRowState.WAITING -> activity.getString(R.string.row_waiting)
+        ServerRowState.LOADS_ON_START -> activity.getString(R.string.row_loads_on_start)
+        ServerRowState.NOT_LOADED -> activity.getString(R.string.row_not_loaded)
+        ServerRowState.NOT_ENOUGH_MEMORY -> activity.getString(R.string.row_not_enough_memory)
+        ServerRowState.FAILED_ON -> activity.getString(R.string.row_failed_on, line.backend)
+    }
+
+    /**
+     * The strip: amber with the status detail while a rejected file left the old model running; amber with Try again while the server is
+     * Ready and kept models failed (one, or several: shared reason or the rows); otherwise a bad notice with the status detail and its one action, Try again or Add model.
+     */
+    private fun renderNotice(c: Controls, status: ServerStatusSnapshot) {
         if (c.keptNotice) {
             host.ui.showNotice(noticeError, status.detail, NoticeKind.WARN)
             return
         }
+        c.failedModel?.let { failed ->
+            val words = failureText(ServerLines.failureWords(c.kind, status.reason, models(status)), failed.id)
+            host.ui.showNotice(noticeError, words, NoticeKind.WARN, activity.getString(R.string.try_again)) { requestStart(retryOnly = true) }
+            return
+        }
+        // Several models, none loaded: the notice names the shared reason, or points to the rows.
+        val several = failureText(ServerLines.failureWords(c.kind, status.reason, models(status)), "")
+        val detail = several.ifEmpty { status.detail }
         val action = c.errorAction ?: return host.ui.hideNotice(noticeError)
         host.ui.showNotice(
-            noticeError, status.detail, NoticeKind.BAD,
+            noticeError, detail, NoticeKind.BAD,
             activity.getString(if (action == ErrorAction.ADD_MODEL) R.string.add_model else R.string.try_again),
         ) {
             when (action) {
@@ -278,31 +316,6 @@ class ServerTab(
         }
         if (awaitingCard == card) awaitingCard = null
         host.render()
-    }
-
-    /** The facts under the model row (decided in [ContextPanel]): hidden unless the model is serving or kept. */
-    private fun renderFacts(status: ServerStatusSnapshot) {
-        val server = ContextPanel.server(status)
-        facts.visibility = if (server == null) View.GONE else View.VISIBLE
-        if (server == null) return
-        tvFactContext.text = server.tokens?.let { activity.getString(R.string.fact_context_tokens, it) } ?: activity.getString(R.string.fact_context_model_own)
-        tvFactAllows.text = when (server.allows) {
-            Allows.NONE -> activity.getString(R.string.fact_allows_none)
-            Allows.DYNAMIC -> activity.getString(R.string.fact_allows_dynamic, server.declared)
-            Allows.FIXED -> activity.getString(R.string.fact_allows_fixed, server.declared)
-        }
-        val runs = server.runs
-        val parts = listOfNotNull(
-            runs?.speculative?.let { activity.getString(R.string.fact_running_speculative, it) },
-            when (server.encoders) {
-                Encoders.BOTH -> activity.getString(R.string.fact_running_encoders, runs?.vision, runs?.audio)
-                Encoders.VISION -> activity.getString(R.string.fact_running_vision, runs?.vision)
-                Encoders.AUDIO -> activity.getString(R.string.fact_running_audio, runs?.audio)
-                Encoders.NONE -> null
-            },
-        )
-        rowFactRunning.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
-        tvFactRunning.text = parts.joinToString(". ")
     }
 
     private fun askNotifications() {
@@ -352,7 +365,7 @@ class ServerTab(
     }
 
     /** Switching the server on (or "Try again"): checks the context size, then asks the service to start. */
-    private fun requestStart() {
+    private fun requestStart(retryOnly: Boolean = false) {
         val contextTokens = backend.contextSizeForStart()
         if (contextTokens == null) {
             host.ui.brief(activity.getString(R.string.context_size_check_backend))
@@ -360,10 +373,8 @@ class ServerTab(
             return
         }
         pendingAction = PendingAction.START
-        triedFile = startEntry?.let { File(it.path).name }
-        triedBackend = backend.chosenBackend()
         try {
-            startInferenceService(contextTokens)
+            startInferenceService(contextTokens, retryOnly)
             host.appendLog(activity.getString(R.string.log_starting))
             host.ripple()
         } catch (e: IllegalStateException) {
@@ -417,13 +428,19 @@ class ServerTab(
     }
 
     /** Starts the service with the settings on screen; [contextTokens] is the checked context size (0 = model default). */
-    private fun startInferenceService(contextTokens: Int) {
+    private fun startInferenceService(contextTokens: Int, retryOnly: Boolean) {
+        // The first chat model kept loaded takes the Backend tab's settings; every other kept model loads beside it as its entry says.
+        // Try again after a failed model only loads what is not loaded: the serving model is never reloaded.
+        val chat = startEntry.takeUnless { retryOnly }
         val intent = Intent(activity, InferenceService::class.java).apply {
-            putExtra(InferenceService.EXTRA_MODEL_PATH, startEntry?.path)
-            // The other models added on the Models tab are not replaced by this one.
-            putExtra(InferenceService.EXTRA_KEEP_OTHER_MODELS, true)
+            if (chat != null) {
+                putExtra(InferenceService.EXTRA_MODEL_PATH, chat.path)
+                putExtra(InferenceService.EXTRA_KEEP_OTHER_MODELS, true)
+            } else {
+                action = InferenceService.ACTION_START_SERVER
+            }
         }
-        backend.fillStartIntent(intent, contextTokens)
+        if (chat != null) backend.fillStartIntent(intent, contextTokens)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             activity.startForegroundService(intent)
         } else {

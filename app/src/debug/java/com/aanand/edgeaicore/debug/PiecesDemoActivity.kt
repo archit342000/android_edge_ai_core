@@ -40,9 +40,9 @@ class PiecesDemoActivity : AppCompatActivity() {
         val chat = getString(R.string.demo_kind_chat)
         val embedding = getString(R.string.demo_kind_embedding)
         val options = listOf(
-            DropdownOption(CHAT, "gemma-4-e4b", getString(R.string.demo_detail_chat_large), chat, R.drawable.ic_nav_backend, OptionState.READY),
-            DropdownOption(SMALL, "qwen3-0.6b", getString(R.string.demo_detail_chat_small), chat, R.drawable.ic_nav_backend, OptionState.NOT_LOADED),
-            DropdownOption(EMBEDDING, "embeddinggemma-2-740m", getString(R.string.demo_detail_embedding), embedding, R.drawable.ic_nav_backend, OptionState.READY),
+            DropdownOption(CHAT, "gemma-4-e4b", getString(R.string.demo_detail_chat_large), chat, R.drawable.ic_nav_models, OptionState.READY),
+            DropdownOption(SMALL, "qwen3-0.6b", getString(R.string.demo_detail_chat_small), chat, R.drawable.ic_nav_models, OptionState.NOT_LOADED),
+            DropdownOption(EMBEDDING, "embeddinggemma-2-740m", getString(R.string.demo_detail_embedding), embedding, R.drawable.ic_nav_models, OptionState.READY),
         )
         val dropdown = findViewById<DropdownView>(R.id.demo_dropdown)
         dropdown.bind(getString(R.string.demo_label), options, intent.getStringExtra(EXTRA_CHOSEN) ?: CHAT) { }

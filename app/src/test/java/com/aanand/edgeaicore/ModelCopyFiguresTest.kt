@@ -36,4 +36,15 @@ class ModelCopyFiguresTest {
     fun justUnderAGigabyteRoundsUpToOneGigabyteNotTo1024Megabytes() {
         assertEquals("1.0 GB", ModelCopyFigures.size(gb - 100_000))
     }
+
+    /** Follows `server`: sizes count in 1000s, as the download page does. */
+    @Test
+    fun theUnitsAreThousandsAtTheirBoundaries() {
+        assertEquals("1 MB", ModelCopyFigures.size(999_999))
+        assertEquals("1 MB", ModelCopyFigures.size(1_000_000))
+        assertEquals("1.0 GB", ModelCopyFigures.size(999_999_999))
+        assertEquals("1.0 GB", ModelCopyFigures.size(1_000_000_000))
+        assertEquals("485 MB", ModelCopyFigures.size(484_622_336))
+        assertEquals("1 KB", ModelCopyFigures.size(1))
+    }
 }
