@@ -207,6 +207,27 @@ class OpenAIModelsTest {
     }
 
     @Test
+    fun theModelErrorsNameTheModelFieldAndTheIdTheClientSent() {
+        assertEquals(ErrorDetail("model is required", "invalid_request_error", "invalid_request", "model"), ErrorDetail.MODEL_REQUIRED)
+        assertEquals("model_not_found", ErrorDetail.MODEL_NOT_FOUND.code)
+        assertEquals("invalid_request_error", ErrorDetail.MODEL_NOT_FOUND.type)
+        assertEquals("model", ErrorDetail.MODEL_NOT_FOUND.param)
+        assertEquals(
+            ErrorDetail("The model 'x' does not exist", "invalid_request_error", "model_not_found", "model"),
+            ErrorDetail.modelNotFound("x")
+        )
+        assertEquals(
+            ErrorDetail("The model 'e' does not support this endpoint", "invalid_request_error", "invalid_request", "model"),
+            ErrorDetail.modelWrongKind("e")
+        )
+        // each is one JSON body with param "model", as the route sends it
+        val json = ErrorResponse(ErrorDetail.modelNotFound("x")).let {
+            Gson().newBuilder().registerTypeAdapter(ErrorDetail::class.java, ErrorDetailAdapter()).create().toJson(it)
+        }
+        assertTrue(json, json.contains("\"param\":\"model\""))
+    }
+
+    @Test
     fun ofMapsKnownExceptionsToTheirEntriesAndNothingElse() {
         val fallback = ErrorDetail.BAD_REQUEST
         assertEquals(ErrorDetail.SERVER_BUSY, ErrorDetail.of(EngineBusyException(), fallback))

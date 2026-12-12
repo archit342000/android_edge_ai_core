@@ -50,6 +50,25 @@ class ModelHostTest {
     private fun userMessage(text: String) = ChatMessage("user", JsonPrimitive(text))
 
     @Test
+    fun theRouterOfAHostServesWhatTheHostHoldsAndRefusesTheRest() = runBlocking {
+        val host = host()
+        addChat("chat"); addEmbedding("embed")
+        val router = ModelRouter.of(host)
+        // known, not loaded yet: 503 without Retry-After
+        val before = router.resolveChat("chat") as ModelRouter.Route.Refused
+        assertEquals(503, before.status.value)
+        assertFalse(before.retryAfter)
+        host.load("chat", null)
+        host.load("embed", null)
+        val route = router.resolveChat("chat") as ModelRouter.Route.Chat
+        assertSame(host.chatManager("chat"), route.manager)
+        assertEquals(400, (router.resolveChat("embed") as ModelRouter.Route.Refused).status.value)
+        assertEquals(404, (router.resolveChat("nope") as ModelRouter.Route.Refused).status.value)
+        host.unload("chat")
+        assertEquals(503, (router.resolveChat("chat") as ModelRouter.Route.Refused).status.value)
+    }
+
+    @Test
     fun aChatModelAndAnEmbeddingModelAreBothReady() = runBlocking {
         val host = host()
         addChat(); addEmbedding()
