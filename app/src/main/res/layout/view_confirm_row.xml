@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inside a ConfirmRowView (edge.mjs askRow; rule book 7.8, "Asking first, in place"): the question, wrapping and never cut, then two buttons
+     of equal width side by side, the red verb first and the Outline Keep second. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <TextView
+        android:id="@+id/tv_confirm_question"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="@dimen/confirm_row_leading"
+        android:paddingBottom="@dimen/confirm_row_leading"
+        android:textAppearance="@style/TextAppearance.Console.Strong"
+        android:textColor="@color/console_fg"
+        app:lineHeight="@dimen/line_height_body" />
+
+    <LinearLayout
+        android:id="@+id/row_confirm_buttons"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/confirm_row_gap"
+        android:baselineAligned="false"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_confirm_verb"
+            style="@style/Widget.Console.Button.Danger"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/console_space_8"
+            android:layout_weight="1" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_confirm_keep"
+            style="@style/Widget.Console.Button.Outline"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/confirm_keep" />
+    </LinearLayout>
+</merge>

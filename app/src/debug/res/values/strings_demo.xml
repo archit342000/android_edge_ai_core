@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words of the debug-only pieces demo (PiecesDemoActivity); not shipped. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="TypographyDashes">
+    <string name="demo_question">Remove embeddinggemma-2-740m and delete its copy? Apps asking for it will get “model not found”.</string>
+    <string name="demo_question_second">Remove qwen3-0.6b and delete its copy? Apps asking for it will get “model not found”.</string>
+    <string name="demo_remove">Remove</string>
+    <string name="demo_removing">Removing…</string>
+    <string name="demo_label">Model to test</string>
+    <string name="demo_kind_chat">Chat</string>
+    <string name="demo_kind_embedding">Embedding</string>
+    <string name="demo_detail_chat_large">Chat · 3.6 GB</string>
+    <string name="demo_detail_chat_small">Chat · 586 MB</string>
+    <string name="demo_detail_embedding">Embedding · 485 MB</string>
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inside a DropdownView (edge.mjs pick(); rule book 7.2): the chosen option's icon, its words, a short muted word at the end and the down chevron. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <ImageView
+        android:id="@+id/iv_dropdown_icon"
+        android:layout_width="@dimen/row_icon_size"
+        android:layout_height="@dimen/row_icon_size"
+        android:layout_marginEnd="@dimen/dropdown_icon_gap"
+        android:importantForAccessibility="no"
+        app:tint="@color/console_muted" />
+
+    <TextView
+        android:id="@+id/tv_dropdown_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textAppearance="@style/TextAppearance.Console.Body"
+        android:textColor="@color/console_input_text" />
+
+    <TextView
+        android:id="@+id/tv_dropdown_short"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dropdown_gap"
+        android:singleLine="true"
+        android:textAppearance="@style/TextAppearance.Console.Small" />
+
+    <ImageView
+        android:layout_width="@dimen/dropdown_chevron_size"
+        android:layout_height="@dimen/dropdown_chevron_size"
+        android:layout_marginStart="@dimen/dropdown_gap"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_chevron_down"
+        app:tint="@color/console_fg" />
+</merge>

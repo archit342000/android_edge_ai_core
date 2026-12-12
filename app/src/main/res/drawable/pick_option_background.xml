@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An option of the drop-down's sheet (.rowi): the well under a press, and the chosen one (activated) the soft blue tint (.rowi.on),
+     laid over the sheet, which is solid (rule book 3.3 rule 2), as the drawing does. The keyboard's focus is the blue ring just inside the row (the list's box clips
+     anything outside it). The list's box clips the corners. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:state_activated="true">
+        <layer-list>
+            <item>
+                <shape>
+                    <solid android:color="@color/console_accent_soft" />
+                </shape>
+            </item>
+            <item android:drawable="@drawable/pick_option_focus_ring" />
+        </layer-list>
+    </item>
+    <item android:state_focused="true" android:drawable="@drawable/pick_option_focus_ring" />
+    <item android:state_activated="true">
+        <shape>
+            <solid android:color="@color/console_accent_soft" />
+        </shape>
+    </item>
+    <item>
+        <ripple android:color="@color/console_well">
+            <item android:id="@android:id/mask">
+                <shape>
+                    <solid android:color="@color/console_fg" />
+                </shape>
+            </item>
+        </ripple>
+    </item>
+</selector>

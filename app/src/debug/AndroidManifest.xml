@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only (docs/testing-on-device.md, "Showing a piece on its own"): shows the confirm row and the drop-down for captures. -->
+        <activity
+            android:name=".debug.PiecesDemoActivity"
+            android:exported="true"
+            android:theme="@style/Theme.LiteRTLMServer" />
+    </application>
+</manifest>

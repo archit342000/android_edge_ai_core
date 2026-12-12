@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One option of the drop-down's sheet (kit.css .rowi in a boxed list; c.pickList): two lines, then at the end a status light and its word,
+     and a tick on the chosen one. The chosen row is activated (the tint, the blue title). Each line is as tall as CSS makes its line box
+     (24 for the title, 20.8 for the detail: .rowi .t and .s at 1.6), the words centred in it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/pick_option_background"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="@dimen/piece_touch"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/rows_padding_horizontal"
+    android:paddingTop="@dimen/rows_padding_vertical"
+    android:paddingEnd="@dimen/rows_padding_horizontal"
+    android:paddingBottom="@dimen/rows_padding_vertical">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="@dimen/pick_option_gap"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tv_pick_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textAppearance="@style/TextAppearance.Console.Strong"
+            android:textColor="@color/console_pick_title"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/line_height_body" />
+
+        <TextView
+            android:id="@+id/tv_pick_detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/line_height_small"
+            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/iv_pick_light"
+        android:layout_width="@dimen/status_light_box"
+        android:layout_height="@dimen/status_light_box"
+        android:importantForAccessibility="no"
+        android:src="@drawable/status_light" />
+
+    <TextView
+        android:id="@+id/tv_pick_state"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/status_light_word_gap"
+        android:singleLine="true"
+        android:textAppearance="@style/TextAppearance.Console.Label" />
+
+    <ImageView
+        android:id="@+id/iv_pick_tick"
+        android:layout_width="@dimen/brief_icon_size"
+        android:layout_height="@dimen/brief_icon_size"
+        android:layout_marginStart="@dimen/pick_end_gap"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_check"
+        app:tint="@color/console_muted" />
+</LinearLayout>

@@ -313,6 +313,34 @@
         <item name="enableEdgeToEdge">true</item>
     </style>
 
+    <!-- Confirm row (7.8, "Asking first, in place"; edge.mjs askRow): the boxed row that turns into its question, then a red verb and an
+         Outline Keep of equal width. Solid, like every boxed row (the sphere's dots never show through). ConfirmRowView drives it. -->
+    <style name="Widget.Console.ConfirmRow" parent="">
+        <item name="android:background">@drawable/rows_boxed</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:clipChildren">false</item>
+        <item name="android:clipToPadding">false</item>
+        <item name="android:paddingStart">@dimen/confirm_row_padding_horizontal</item>
+        <item name="android:paddingEnd">@dimen/confirm_row_padding_horizontal</item>
+        <item name="android:paddingTop">@dimen/confirm_row_padding_vertical</item>
+        <item name="android:paddingBottom">@dimen/confirm_row_padding_vertical</item>
+    </style>
+
+    <!-- Drop-down (7.2, Part 6; edge.mjs pick()): the closed box, 48 tall, that opens a bottom sheet of options (sheet_pick.xml). DropdownView drives it. -->
+    <style name="Widget.Console.Dropdown" parent="">
+        <item name="android:background">@drawable/dropdown_box</item>
+        <item name="android:foreground">@drawable/focus_ring_control</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">@dimen/piece_touch</item>
+        <item name="android:paddingStart">@dimen/dropdown_padding_horizontal</item>
+        <item name="android:paddingEnd">@dimen/dropdown_padding_horizontal</item>
+        <item name="android:clipChildren">false</item>
+        <item name="android:clipToPadding">false</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
     <!-- Progress bar (7.12): a known amount. -->
     <style name="Widget.Console.Progress" parent="Widget.Material3.LinearProgressIndicator">
         <item name="trackColor">@color/console_well</item>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The drop-down's closed box (.inp): the control edge at rest, 48 tall with the edge inside it; blue edge when focused or pressed
+     (the halo is the focus ring, drawn outside by the foreground); the well when switched off. Solid, never alpha (rule book 3.3 rule 2). -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <shape>
+            <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
+            <solid android:color="@color/solid_well" />
+            <stroke android:width="@dimen/input_stroke" android:color="@color/console_edge_control" />
+        </shape>
+    </item>
+    <item android:state_focused="true">
+        <shape>
+            <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
+            <solid android:color="@color/console_solid_glass_strong" />
+            <stroke android:width="@dimen/input_stroke" android:color="@color/console_accent" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape>
+            <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
+            <solid android:color="@color/console_solid_glass_strong" />
+            <stroke android:width="@dimen/input_stroke" android:color="@color/console_accent" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <corners android:topLeftRadius="@dimen/console_radius_control_top_left" android:topRightRadius="@dimen/console_radius_control_top_right" android:bottomRightRadius="@dimen/console_radius_control_bottom_right" android:bottomLeftRadius="@dimen/console_radius_control_bottom_left" />
+            <solid android:color="@color/console_solid_glass_strong" />
+            <stroke android:width="@dimen/input_stroke" android:color="@color/console_edge_control" />
+        </shape>
+    </item>
+</selector>
