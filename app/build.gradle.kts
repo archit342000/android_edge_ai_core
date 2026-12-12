@@ -29,6 +29,9 @@ android {
         versionName = "3.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // The launcher label (AndroidManifest.xml); the debug build type changes it.
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     signingConfigs {
@@ -43,6 +46,13 @@ android {
     }
 
     buildTypes {
+        // A debug build installs beside the release app (docs/testing-on-device.md): its own package, so its own data,
+        // and a label that tells the two icons apart. Code must name the package through packageName, never a literal.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["appLabel"] = "Edge AI Core (debug)"
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
