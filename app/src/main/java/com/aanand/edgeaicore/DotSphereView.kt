@@ -123,6 +123,7 @@ class DotSphereView @JvmOverloads constructor(context: Context, attrs: Attribute
         wanted = false
         removeCallbacks(motionCheck)
         cancelFrame()
+        rippleAsked = false
         stopEngine()
     }
 
