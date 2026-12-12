@@ -1,7 +1,8 @@
 package com.aanand.edgeaicore
 
 /** The three tabs, as the frame sees them. */
-enum class Page { SERVER, BACKEND, TOKENS }
+/** [SERVER_READING] is the Server tab with Tests and logs open: a reading screen like the other two. */
+enum class Page { SERVER, SERVER_READING, BACKEND, TOKENS }
 
 /**
  * What changes with the tab on the rail and navigation-panel frames (600 dp and wider), decided in one place and applied by
@@ -16,8 +17,10 @@ object FramePolicy {
     fun headerBare(page: Page): Boolean = page == Page.SERVER
 
     /**
-     * Whether the header shows the status light and word at its right and the tick rule under it: at 1024 dp and wider, on the
-     * reading tabs only (on Server the state is the headline, so it is said once). The rail frame's header never does.
+     * Whether the header shows the status light and word at its right and the tick rule under it: at 1024 dp and wider, on
+     * Backend and Tokens only (on Server the state is the headline, or the status line of the reading screen, so it is said once).
+     * The rail frame's header never does.
      */
-    fun headerShowsStatus(computerFrame: Boolean, page: Page): Boolean = computerFrame && page != Page.SERVER
+    fun headerShowsStatus(computerFrame: Boolean, page: Page): Boolean =
+        computerFrame && (page == Page.BACKEND || page == Page.TOKENS)
 }

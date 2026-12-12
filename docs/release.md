@@ -14,7 +14,7 @@ The app uses Semantic Versioning, `vX.Y.Z`:
 ## Steps
 
 1. **Release branch:** cut `release/X.Y.Z` from `develop` once the planned work is merged (`docs/standards/gitflow.md`). Only fixes, docs and the version bump go in.
-2. **Verify:** `./gradlew testDebugUnitTest lintDebug` and `scripts/check_docs.sh`. Install a debug build on a device and run the diagnostics buttons
+2. **Verify:** `./gradlew testDebugUnitTest lintDebug` and `scripts/check_docs.sh`. Install a debug build on a device and run the Tests and logs buttons
    (Server tab, Tests and logs: Test chat, Test two turns, Check health, Check load) with a real model on each backend you support.
 3. **Audit dependencies:** check `app/build.gradle.kts` coordinates for updates and known issues (`docs/standards/dependencies.md`).
 4. **Bump the version** in `app/build.gradle.kts`: `versionName = "X.Y.Z"` and `versionCode` + 1.

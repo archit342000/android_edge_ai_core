@@ -173,16 +173,23 @@ class ServerTab(
         ivStatusLight.setImageLevel(c.kind.ordinal)
         host.ui.setLightPulsing(ivStatusLight, c.working)
         tvHeadline.text = word
+        // The light's label is the app's name on the open screen; on the reading screen (Tests and logs open) it is the state, as the
+        // headline is gone (edge.mjs tests()).
+        tvStatusWord.text = if (reading) word else activity.getString(R.string.app_name)
         val hero = heroText(c.hero, status)
         tvStatus.text = hero
         tvStatus.visibility = if (hero.isEmpty() || reading) View.GONE else View.VISIBLE
-        // On the reading screen the line under the headline moves to the end of the status line, or says which size is being tried.
+        // On the reading screen the end of the status line says what the server runs on, or which size is being tried.
         val trying = ContextProbeStore.running
-        tvStatusAside.text = if (trying != null) activity.resources.getQuantityString(R.plurals.status_trying_size, trying, trying) else hero
+        tvStatusAside.text = when {
+            trying != null -> activity.resources.getQuantityString(R.plurals.status_trying_size, trying, trying)
+            c.hero == HeroLine.RUNNING_ON -> hero
+            else -> ""
+        }
         val network = networkAddress
         tvNetworkAddress.visibility = if (network != null && NetworkSetting.get(activity) && !reading) View.VISIBLE else View.GONE
         if (network != null) tvNetworkAddress.text = activity.getString(R.string.network_address, network, MainActivity.SERVER_PORT)
-        host.ui.setDotsWorking(workingDots, c.working && !reading)
+        host.ui.setDotsWorking(workingDots, c.working)
 
         switchEnableServer.isChecked = c.switchChecked
         switchEnableServer.isEnabled = c.switchEnabled

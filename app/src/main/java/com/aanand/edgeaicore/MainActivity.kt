@@ -343,7 +343,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun showTopBarFor(itemId: Int) {
         // The wide frames keep their own bars (the frame story): only the phone's top bar changes.
         if (findViewById<View?>(R.id.frame_row) != null) return
-        val bare = itemId == R.id.nav_server
+        val bare = itemId == R.id.nav_server && !testsAndLogs.isFoldOpen
         findViewById<View>(R.id.toolbar_rule).visibility = if (bare) View.GONE else View.VISIBLE
         for (i in 0 until toolbar.childCount) {
             val title = toolbar.getChildAt(i) as? TextView ?: continue
@@ -362,7 +362,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val page = when (itemId) {
             R.id.nav_backend -> Page.BACKEND
             R.id.nav_tokens -> Page.TOKENS
-            else -> Page.SERVER
+            else -> if (testsAndLogs.isFoldOpen) Page.SERVER_READING else Page.SERVER
         }
         val navPiece: View = navRail ?: navPanel ?: return
         navPiece.setBackgroundResource(if (FramePolicy.navSolid(page)) R.drawable.nav_solid_background else R.drawable.float_background)
@@ -401,6 +401,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun onFoldOpenChanged(open: Boolean) {
         serverTab.setReading(open)
         if (open) pageServer.scrollTo(0, 0)
+        showTopBarFor(currentPage)
+        applyFrame(currentPage)
         updateSphereStrength()
         render()
     }
