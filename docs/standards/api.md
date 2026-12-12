@@ -6,7 +6,7 @@ The README's developer guide is the public version of this contract; change both
 ## Server
 
 - Ktor with Netty on port `8080`, no TLS. JSON through Gson (`ContentNegotiation`, pretty printing).
-- Bind address: `127.0.0.1`, or all interfaces (`0.0.0.0`) when "Allow other devices on the network" is on (default off). Port 8080.
+- Bind address: `127.0.0.1`, or all interfaces (`0.0.0.0`) when "Allow other devices" is on (default off). Port 8080.
 
 ## Authentication
 
@@ -98,7 +98,7 @@ If the client disconnects (noticed through the closed connection, even before th
 Accepted but ignored (clients such as the OpenAI SDKs send them by default): `logit_bias`, `parallel_tool_calls` (the server returns every call the model emits).
 Not supported: `n` other than 1 (400), `tool_choice` naming a function (400: the engine cannot force a call), `regex` response formats, `reasoning_tokens` in `usage` (the engine gives no thinking count), user-configurable limits.
 `json_schema` output may contain properties the schema does not list unless the schema sets `additionalProperties: false`.
-The context size set in the app is clamped to the model's maximum when the model declares a fixed one (the status line says so) and kept when the model's context is dynamic (`ContextLimit`). The Server tab shows the running model's declared maximum and its context (a number when a size was set, "model default" otherwise); the Backend tab notes a typed value above that maximum. `GET /v1/models` reports the effective and declared context.
+The context size set in the app is clamped to the model's maximum when the model declares a fixed one (the Backend tab notes it) and kept when the model's context is dynamic (`ContextLimit`). The Server tab shows, while ready, the model's context size (a number, or "The model’s own" when no size was set on a fixed model) and what it allows (**Model allows**); the Backend tab notes a typed value above that maximum. `GET /v1/models` reports the effective and declared context.
 
 ## Models
 
@@ -130,7 +130,7 @@ A 503 `model_not_loaded` comes only from a running server while a model loads, c
 
 - **Running, model loading:** `/health`, `/v1/health` and `/v1/load` answer `503 model_not_loaded`, `/v1/models` answers `200` with `"data": []`, chat answers `400 Model not loaded`. Retry shortly. The Android chatbot says "The engine has no model loaded. Load one in the engine, then try again."
 - **Not running (no model, off, or a start that failed with no model left):** the connection is refused. The Android chatbot says "The engine could not be reached. Check that it is running, then try again."
-- **Port 8080 taken by another app (Couldn't start, "Couldn't open port 8080"):** nothing of Edge AI Core listens, even when its model stays loaded; a client reaches whatever holds the port, or is refused once that app lets it go.
+- **Port 8080 taken by another app (Couldn’t start, "Couldn’t open port 8080"):** nothing of Edge AI Core listens, even when its model stays loaded; a client reaches whatever holds the port, or is refused once that app lets it go.
 
 Every error body, and every SSE error event, is OpenAI's nested shape (`ErrorResponse`):
 

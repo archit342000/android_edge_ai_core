@@ -1,13 +1,13 @@
 # Context size, larger-context Gemma 4 files and the context probe
 
-What decides how many tokens a conversation can hold, how to get a larger-context Gemma 4 `.litertlm`, and how to read **Probe context** in Diagnostics.
+What decides how many tokens a conversation can hold, how to get a larger-context Gemma 4 `.litertlm`, and how to read **Probe context** in Tests and logs.
 The app makes no fixed promise: the context follows the model file and the **Context size (tokens)** setting on the Backend tab.
 
 ## What decides the context
 
 | Model file declares | Setting empty | Setting set to N |
 |---------------------|---------------|------------------|
-| a fixed maximum M (for example Qwen3-0.6B: 4096) | the engine's own default (the Server tab says "model default"; `/v1/models` reports M) | the engine gets min(N, M); the status line says when it was lowered |
+| a fixed maximum M (for example Qwen3-0.6B: 4096) | the engine's own default (the Server tab says "The model’s own"; `/v1/models` reports M) | the engine gets min(N, M); the Backend tab notes it |
 | a dynamic context, maximum M as its shipped size (Gemma 4 E2B declares 4096) | `ContextLimit.DYNAMIC_DEFAULT`, 131072 tokens | N, even above M |
 
 A dynamic model with no size set runs at 131072 because the declared 4096 is only the size the file ships with; on the emulator Gemma 4 E2B loaded at 32768, 65536 and 131072 with PSS between 0.90 and 0.96 GB at load and answered a chat at each (see the measurements below). `/v1/models` `context_length` and the Server tab show the effective size. If a load fails at the default, the error says to try a smaller context size and points to the probe. Memory is the real limit, and it differs per phone.
@@ -20,7 +20,7 @@ A dynamic model with no size set runs at 131072 because the declared 4096 is onl
 
 ## Reading the probe
 
-Start the server, open **Diagnostics**, type a size, press **Probe context**. The app closes the running engine, loads the same model, backend and settings at that size, measures, closes it and loads the original engine again. One line goes to the log:
+Start the server, open **Tests and logs**, type a size, press **Probe context**. The app closes the running engine, loads the same model, backend and settings at that size, measures, closes it and loads the original engine again. One line goes to the log:
 
 | Part | Meaning |
 |------|---------|
