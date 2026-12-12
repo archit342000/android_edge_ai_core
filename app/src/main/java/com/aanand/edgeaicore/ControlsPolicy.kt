@@ -47,6 +47,8 @@ data class ControlsState(
     val models: List<ModelLine> = emptyList(),
     /** The model the tests run against ([TestsPolicy.model]); null keeps every diagnostics test on while the server is ready. */
     val testModel: TestModel? = null,
+    /** Tests and logs is open: the tab is a reading screen, whose status line has the pulsing light but no working dots (hand-off `tests-trying`). */
+    val readingScreen: Boolean = false,
 )
 
 /** One pressable control: whether it can be pressed, and whether it is showing its busy state. */
@@ -76,6 +78,8 @@ data class Controls(
     val backup: ControlState,
     val restore: ControlState,
     val working: Boolean,
+    /** Whether the three working dots show beside the light: while [working], except on the reading screen. */
+    val workingDots: Boolean,
     val errorAction: ErrorAction?,
     /** The line under the headline (`ServerLines.hero`) and the second line of Run server (`ServerLines.run`). */
     val hero: HeroLine,
@@ -154,6 +158,7 @@ object ControlsPolicy {
             backup = ControlState(enabled = state.tokenExists && BusyTask.BACKUP !in state.busy, busy = BusyTask.BACKUP in state.busy),
             restore = ControlState(enabled = BusyTask.RESTORE !in state.busy, busy = BusyTask.RESTORE in state.busy),
             working = kind == ServerStatus.STARTING || testBusy || probeBusy,
+            workingDots = (kind == ServerStatus.STARTING || testBusy || probeBusy) && !state.readingScreen,
             errorAction = when {
                 kind != ServerStatus.ERROR -> null
                 !state.modelSelected -> ErrorAction.ADD_MODEL

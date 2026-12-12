@@ -83,7 +83,11 @@ class TestsWordsTest {
         assertEquals("Use the microphone for the audio test?", tests("explain_microphone_title"))
         assertEquals(
             "The test records 5 s of sound and sends it to the server on this phone. Nothing leaves the device.",
-            tests("explain_microphone_body"),
+            tests("explain_microphone_body", TestsPolicy.audioSeconds(embedding = false)),
+        )
+        assertEquals(
+            "The test records 3 s of sound and sends it to the server on this phone. Nothing leaves the device.",
+            tests("explain_microphone_body", TestsPolicy.audioSeconds(embedding = true)),
         )
         assertEquals("Allow microphone", tests("explain_microphone_allow"))
         assertEquals(
@@ -123,7 +127,8 @@ class TestsWordsTest {
         assertEquals("Recording for 3 s…", tests("log_recording_seconds", 3))
         assertEquals("List models: none", tests("log_list_none"))
         assertEquals("Embed text: the answer held no vector.", tests("log_embed_unreadable", "Embed text"))
-        assertEquals("List models: the answer could not be read (12 bytes).", tests("log_list_unreadable", 12))
+        assertEquals("List models: the answer could not be read (12 bytes).", format(StringResources.plural("strings_tests.xml", "log_list_unreadable", "other"), arrayOf<Any>(12)))
+        assertEquals("List models: the answer could not be read (1 byte).", format(StringResources.plural("strings_tests.xml", "log_list_unreadable", "one"), arrayOf<Any>(1)))
         assertEquals("List models failed: HTTP 500", tests("log_list_failed", "HTTP 500"))
     }
 

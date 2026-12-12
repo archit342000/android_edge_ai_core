@@ -20,6 +20,8 @@
         android:id="@+id/tv_test_model_label"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/line_height_body"
         android:text="@string/label_test_model"
         android:textAppearance="@style/TextAppearance.Console.Strong" />
 
@@ -239,6 +241,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/console_space_16"
+                android:gravity="center_vertical"
+            android:minHeight="@dimen/line_height_body"
             android:text="@string/probe_label"
             android:textAppearance="@style/TextAppearance.Console.Strong" />
 

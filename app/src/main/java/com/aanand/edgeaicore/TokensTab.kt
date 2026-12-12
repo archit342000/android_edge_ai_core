@@ -75,7 +75,8 @@ class TokensTab(
         val existingTokens = tokenManager.getAllTokens()
         if (existingTokens.isNotEmpty()) {
             setToken(existingTokens.first())
-            host.appendLog(activity.getString(R.string.log_token_restored))
+            // Not in the Tests and logs log (it opens empty); logcat only.
+            Log.i(TAG, "Restored the saved API token")
         }
 
         setupTokenListeners()

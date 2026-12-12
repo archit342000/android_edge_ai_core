@@ -11,6 +11,13 @@ data class TestModel(val id: String, val kind: EntryKind, val state: EntryState,
  * (hand-off screens `tests`, `tests-embedding`, `tests-pick`). Plain Kotlin; [ControlsPolicy] turns it into control states.
  */
 object TestsPolicy {
+    /** How long Test audio records, and Embed audio: the recorder and the microphone card both read these. */
+    const val CHAT_AUDIO_SECONDS = 5
+    const val EMBED_AUDIO_SECONDS = 3
+
+    /** The seconds the recording for [embedding] (Embed audio) or for the chat test lasts. */
+    fun audioSeconds(embedding: Boolean): Int = if (embedding) EMBED_AUDIO_SECONDS else CHAT_AUDIO_SECONDS
+
     /** The chat model's six tests, in the order of the grid. */
     val CHAT_TESTS = listOf(
         BusyTask.TEST_INFERENCE, BusyTask.TEST_MULTI_TURN, BusyTask.TEST_VISION, BusyTask.TEST_AUDIO, BusyTask.TEST_HEALTH, BusyTask.TEST_LOAD,

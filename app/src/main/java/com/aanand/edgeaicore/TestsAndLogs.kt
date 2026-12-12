@@ -125,7 +125,7 @@ class TestsAndLogs(
     /** A recording asked for: which model and which test it is for. Set at the tap, kept across the permission card and a turn of the screen. */
     private data class AudioRequest(val embedding: Boolean, val model: String) {
         val task: BusyTask get() = if (embedding) BusyTask.TEST_EMBED_AUDIO else BusyTask.TEST_AUDIO
-        val seconds: Int get() = if (embedding) EMBED_AUDIO_SECONDS else CHAT_AUDIO_SECONDS
+        val seconds: Int get() = TestsPolicy.audioSeconds(embedding)
     }
     private var audioRequest: AudioRequest? = null
 
@@ -366,8 +366,15 @@ class TestsAndLogs(
     }
 
     private fun bindMicCard() {
+        // The card names the length of the test that asked; with no request there is nothing to say, so no card.
+        val request = audioRequest ?: run {
+            micCardShown = false
+            cardExplainMic.visibility = View.GONE
+            return
+        }
         host.ui.bindExplainCard(
-            cardExplainMic, activity.getString(R.string.explain_microphone_title), activity.getString(R.string.explain_microphone_body),
+            cardExplainMic, activity.getString(R.string.explain_microphone_title),
+            activity.getString(R.string.explain_microphone_body, request.seconds),
             activity.getString(R.string.explain_microphone_allow), !micAwaiting,
             onAllow = {
                 micAwaiting = true
@@ -835,7 +842,7 @@ class TestsAndLogs(
                 withContext(Dispatchers.Main) {
                     appendLog(ModelListReading.logLine(
                         result, activity.getString(R.string.log_list_models), activity.getString(R.string.log_list_none),
-                        activity.getString(R.string.log_list_unreadable),
+                        activity.resources.getQuantityText(R.plurals.log_list_unreadable, result.toByteArray().size).toString(),
                     ))
                 }
             } catch (e: CancellationException) {
@@ -1058,8 +1065,6 @@ class TestsAndLogs(
         private const val STATE_VISION_MODEL = "vision_model"
         /** How long a test waits for the server to answer: Android's default would end a slow first token (an audio prompt on a CPU) early; the server's own limit for a generation is 10 minutes. */
         private const val READ_TIMEOUT_MS = 600_000
-        private const val CHAT_AUDIO_SECONDS = 5
-        private const val EMBED_AUDIO_SECONDS = 3
         private const val SAMPLE_RATE = 16000
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
