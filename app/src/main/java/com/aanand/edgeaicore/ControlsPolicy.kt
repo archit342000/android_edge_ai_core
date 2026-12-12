@@ -4,10 +4,24 @@ package com.aanand.edgeaicore
 enum class PendingAction { NONE, START, STOP }
 
 /** Work started from the UI that keeps its control busy until it ends. */
-enum class BusyTask { TEST_INFERENCE, TEST_VISION, TEST_AUDIO, TEST_MULTI_TURN, TEST_HEALTH, TEST_LOAD, PROBE_CONTEXT, BACKUP, RESTORE }
+enum class BusyTask {
+    TEST_INFERENCE, TEST_VISION, TEST_AUDIO, TEST_MULTI_TURN, TEST_HEALTH, TEST_LOAD, PROBE_CONTEXT, BACKUP, RESTORE,
+    /** The embedding model's own tests (AEAC-65). */
+    TEST_EMBED_TEXT, TEST_EMBED_IMAGE, TEST_EMBED_AUDIO, TEST_LIST_MODELS,
+}
 
 /** Why a control is switched off, when the person can change it (rule book 7.1). */
-enum class OffReason { ADD_MODEL_FIRST, START_SERVER_FIRST, GENERATE_TOKEN_FIRST, WAIT_FOR_PROBE, WAIT_FOR_TEST }
+enum class OffReason {
+    ADD_MODEL_FIRST, START_SERVER_FIRST, GENERATE_TOKEN_FIRST, WAIT_FOR_PROBE, WAIT_FOR_TEST,
+    /** The model to test is added but not loaded. */
+    LOAD_MODEL_FIRST,
+    /** The model to test is loading now. */
+    LOADING_MODEL,
+    /** What the model to test cannot take (hand-off screen tests-embedding). */
+    TEXT_ONLY, TEXT_AND_IMAGES, TEXT_AND_SOUND,
+    /** Try this size works on the first chat model only (the service probes that one). */
+    PROBE_FIRST_CHAT_ONLY,
+}
 
 /**
  * What pressing a generate button does: [GENERATE] makes the first token; [REPLACE] ends the one there for a new one, so it asks
@@ -31,6 +45,8 @@ data class ControlsState(
     val replacedSinceFailure: Boolean = false,
     /** The models kept loaded with their states ([ServerLines.kept]). */
     val models: List<ModelLine> = emptyList(),
+    /** The model the tests run against ([TestsPolicy.model]); null keeps every diagnostics test on while the server is ready. */
+    val testModel: TestModel? = null,
 )
 
 /** One pressable control: whether it can be pressed, and whether it is showing its busy state. */
@@ -43,6 +59,10 @@ data class Controls(
     val switchEnabled: Boolean,
     val switchReason: OffReason?,
     val tests: Map<BusyTask, ControlState>,
+    /** Which grid shows: the embedding model's tests, or the chat tests. */
+    val embeddingTests: Boolean,
+    /** Whether Try this size shows (a chat model, or none known). */
+    val probeShown: Boolean,
     /** The one line above the tests; with the server off or a size being tried it speaks for the probe too. */
     val testsReason: OffReason?,
     /** The line above trying a size, only while a test keeps it waiting (the other tests stay usable then). */
@@ -79,10 +99,8 @@ object ControlsPolicy {
     /** What the generate button does: with a token there, a new one ends the old (it asks first); with none, it just makes one. */
     fun tokenAction(tokenExists: Boolean): TokenAction = if (tokenExists) TokenAction.REPLACE else TokenAction.GENERATE
 
-    /** The six diagnostics tests. */
-    val TESTS = listOf(
-        BusyTask.TEST_INFERENCE, BusyTask.TEST_MULTI_TURN, BusyTask.TEST_VISION, BusyTask.TEST_AUDIO, BusyTask.TEST_HEALTH, BusyTask.TEST_LOAD,
-    )
+    /** Every diagnostics test: the six chat tests and the embedding model's own four (Check health and Check load are shared). */
+    val TESTS = (TestsPolicy.CHAT_TESTS + TestsPolicy.EMBEDDING_TESTS).distinct()
 
     fun compute(state: ControlsState): Controls {
         val kind = when (state.pending) {
@@ -99,20 +117,36 @@ object ControlsPolicy {
         val ready = kind == ServerStatus.READY
         val testBusy = TESTS.any { it in state.busy }
         val probeBusy = BusyTask.PROBE_CONTEXT in state.busy
+        val model = state.testModel
+        val audioBusy = BusyTask.TEST_AUDIO in state.busy || BusyTask.TEST_EMBED_AUDIO in state.busy
+        val modelLoaded = model == null || model.state == EntryState.READY
+        val probeOnModel = model == null || (model.kind == EntryKind.CHAT && model.probeTarget)
         return Controls(
             kind = kind,
             switchChecked = kind == ServerStatus.STARTING || ready,
             switchEnabled = switchEnabled,
             switchReason = switchReason,
             // The probe is refused while a request runs, so it waits for every test; and it empties the engine, so they wait for it.
-            tests = TESTS.associateWith { ControlState(enabled = ready && !probeBusy && it !in state.busy, busy = it in state.busy) } +
-                (BusyTask.PROBE_CONTEXT to ControlState(enabled = ready && !probeBusy && !testBusy, busy = probeBusy)),
+            tests = TESTS.associateWith {
+                val audio = it == BusyTask.TEST_AUDIO || it == BusyTask.TEST_EMBED_AUDIO
+                ControlState(
+                    enabled = ready && modelLoaded && TestsPolicy.canTake(model, it) && !probeBusy && it !in state.busy && !(audio && audioBusy),
+                    busy = it in state.busy,
+                )
+            } + (BusyTask.PROBE_CONTEXT to ControlState(enabled = ready && modelLoaded && probeOnModel && !probeBusy && !testBusy, busy = probeBusy)),
+            embeddingTests = model?.kind == EntryKind.EMBEDDING,
+            probeShown = model == null || model.kind == EntryKind.CHAT,
             testsReason = when {
                 !ready -> OffReason.START_SERVER_FIRST
+                !modelLoaded -> if (model?.state == EntryState.LOADING) OffReason.LOADING_MODEL else OffReason.LOAD_MODEL_FIRST
                 probeBusy -> OffReason.WAIT_FOR_PROBE
+                else -> TestsPolicy.limitReason(model)
+            },
+            probeReason = when {
+                ready && modelLoaded && !probeOnModel && !probeBusy -> OffReason.PROBE_FIRST_CHAT_ONLY
+                ready && testBusy && !probeBusy -> OffReason.WAIT_FOR_TEST
                 else -> null
             },
-            probeReason = if (ready && testBusy && !probeBusy) OffReason.WAIT_FOR_TEST else null,
             copyToken = ControlState(enabled = state.tokenExists),
             deleteToken = ControlState(enabled = state.tokenExists),
             tokenControlsShown = state.tokenExists,

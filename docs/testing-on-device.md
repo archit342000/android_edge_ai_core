@@ -187,9 +187,7 @@ Context display (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug buil
 | Qwen3-0.6B | 2048 | "Context in tokens: 2048" | 2048 | | |
 | Qwen3-0.6B | 50000 | clamped to 4096, log "above the model's maximum 4096, using 4096"; the model page note names the model and 4096 | 4096 | | |
 | Gemma 4 E2B (4096, dynamic) | empty | "The model’s own" (measured before AEAC-34; now it runs at 131072 and the model page shows it) | 4096 (now 131072) | 1.53 GB | 1.2 s |
-| Gemma 4 E2B | 32768 | loads, short chat "pong"; no clamp | 32768 | 2.33 GB | 1.9 s |
-| Gemma 4 E2B | 65536 | loads, chat works; no clamp | 65536 | 2.33 GB | 2.0 s |
-| Gemma 4 E2B | 131072 | loads, chat works; no clamp | 131072 | 2.33 GB | 2.0 s |
+| Gemma 4 E2B | 32768, 65536, 131072 | loads, chat works ("pong" at 32768); no clamp | the size set | 2.33 GB | 1.9 to 2.0 s |
 | Gemma 4 E2B | 50000 | kept; the model page note says its context can go above 4096 | 50000 | | |
 
 A 13,909-token prompt (about 3,000 numbers) to Gemma 4 E2B: with the size empty the request failed (`500 inference_failed`, 1 s; measured when an empty size meant the engine's 4096 default), with 32768 it was answered (416 s of prefill on the emulator CPU). Since AEAC-34 an empty size on a dynamic model runs at 131072 (`ContextLimit.DYNAMIC_DEFAULT`), a fixed model keeps its own default, and an explicit size wins.
@@ -197,3 +195,5 @@ A 13,909-token prompt (about 3,000 numbers) to Gemma 4 E2B: with the size empty 
 Owner check, still open: on a phone, the memory and speed of a dynamic model at a large size.
 
 The Server tab with several models (AEAC-64; emulator, CPU, 2026-12-12, Qwen3-0.6B and EmbeddingGemma 2 740M kept loaded) was checked in these states: no models (Off, **Add model**); both added and off ("Loads when the server starts"); starting; Ready with "1 model ready, 1 loading" then "2 models ready"; restarting for the network setting; memory short (root `mount -t tmpfs` on `/mnt/hog`, filled with `dd` to leave about 4.0 GB `MemAvailable`: Ready, "1 of 2 models ready", amber notice; about 2.7 GB: Couldn’t start, "No model could load"); port 8080 taken by a busy loop of `toybox nc -l -s 0.0.0.0 -p 8080` while Allow other devices is turned on (Couldn’t start, rows still Ready).
+
+Tests and logs with a model to test (AEAC-65; emulator, CPU, 2026-12-12, debug build; Qwen3-0.6B, EmbeddingGemma 2 740M and Gemma 4 E2B added with the service's intents): the drop-down lists the models, chat first, each with its state and the chosen one ticked, and the choice survives a process kill. Qwen (text only): Test vision and Test audio are off with "This model takes text only."; Test chat names `Qwen3-0.6B`. EmbeddingGemma: Embed text (768 numbers, length 1.000, 0.7 to 1.0 s), Embed image (7 to 14 s on the loaded CPU), "Text and image alike: 0.67", Embed audio after the microphone card (3 s of silence, 16 s), List models and the health and load lines; no Try this size. A model that is not loaded: "Load this model on the Models tab to test it."; server off: "Start the server to run these." Test audio on Gemma 4 E2B sends `input_audio` and is answered, once the server stopped closing a stream that had written nothing for 10 s (Netty's response write timeout, now 660 s) and the app waits up to 10 minutes for the first token.
