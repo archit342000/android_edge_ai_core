@@ -11,7 +11,7 @@ class ServerStatusTest {
     @Test
     fun eachKindLightsTheStatusLightLevelOfItsOwnColour() {
         val expected = mapOf(
-            ServerStatus.OFF to "@color/console_muted",
+            ServerStatus.OFF to "@color/console_edge_strong", // .led.off: the strong edge colour, no halo
             ServerStatus.STARTING to "@color/console_led",
             ServerStatus.READY to "@color/console_ok",
             ServerStatus.ERROR to "@color/console_bad",
