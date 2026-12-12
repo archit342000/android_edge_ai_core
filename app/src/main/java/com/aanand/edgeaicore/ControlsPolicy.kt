@@ -4,10 +4,10 @@ package com.aanand.edgeaicore
 enum class PendingAction { NONE, START, STOP }
 
 /** Work started from the UI that keeps its control busy until it ends. */
-enum class BusyTask { MODEL_COPY, TEST_INFERENCE, TEST_VISION, TEST_AUDIO, TEST_MULTI_TURN, TEST_HEALTH, TEST_LOAD, PROBE_CONTEXT, BACKUP, RESTORE }
+enum class BusyTask { TEST_INFERENCE, TEST_VISION, TEST_AUDIO, TEST_MULTI_TURN, TEST_HEALTH, TEST_LOAD, PROBE_CONTEXT, BACKUP, RESTORE }
 
 /** Why a control is switched off, when the person can change it (rule book 7.1). */
-enum class OffReason { SELECT_MODEL_FIRST, WAIT_FOR_COPY, START_SERVER_FIRST, GENERATE_TOKEN_FIRST, WAIT_FOR_PROBE, WAIT_FOR_TEST }
+enum class OffReason { ADD_MODEL_FIRST, START_SERVER_FIRST, GENERATE_TOKEN_FIRST, WAIT_FOR_PROBE, WAIT_FOR_TEST }
 
 /**
  * What pressing a generate button does: [GENERATE] makes the first token; [REPLACE] ends the one there for a new one, so it asks
@@ -16,7 +16,7 @@ enum class OffReason { SELECT_MODEL_FIRST, WAIT_FOR_COPY, START_SERVER_FIRST, GE
 enum class TokenAction { GENERATE, REPLACE }
 
 /** The one action of the error strip. */
-enum class ErrorAction { TRY_AGAIN, SELECT_MODEL }
+enum class ErrorAction { TRY_AGAIN, ADD_MODEL }
 
 /** Everything the activity's controls depend on. */
 data class ControlsState(
@@ -27,7 +27,7 @@ data class ControlsState(
     val busy: Set<BusyTask>,
     /** The stored Allow other devices setting. */
     val allowNetwork: Boolean = false,
-    /** A file was picked since the status that failed: its action is Try again, not Select model. */
+    /** A model was added since the status that failed: its action is Try again, not Add model. */
     val replacedSinceFailure: Boolean = false,
 )
 
@@ -45,7 +45,6 @@ data class Controls(
     val testsReason: OffReason?,
     /** The line above trying a size, only while a test keeps it waiting (the other tests stay usable then). */
     val probeReason: OffReason?,
-    val selectModel: ControlState,
     val copyToken: ControlState,
     val deleteToken: ControlState,
     /** With a token: the secret box, Copy, Generate and Delete show; without one, the none-yet block shows instead. */
@@ -56,13 +55,11 @@ data class Controls(
     val restore: ControlState,
     val working: Boolean,
     val errorAction: ErrorAction?,
-    /** False while a model copy runs: neither action may start until the file is complete. */
-    val errorActionEnabled: Boolean,
     /** The line under the headline (`ServerLines.hero`) and the second line of Run server (`ServerLines.run`). */
     val hero: HeroLine,
     val run: RunLine,
-    /** No model and none being copied: Select model is the one Main button in the top block, and the model box is not shown. */
-    val selectModelAsMain: Boolean,
+    /** No model: Add model (which opens the Models tab) is the one Main button in the top block, and the model box is not shown. */
+    val addModelAsMain: Boolean,
     val showModelBox: Boolean,
     /** The Backend row opens the Backend tab; shown with a failure to start (not port in use: the backend is not at fault). */
     val showBackendRow: Boolean,
@@ -91,13 +88,11 @@ object ControlsPolicy {
             PendingAction.STOP -> ServerStatus.OFF
             PendingAction.NONE -> state.status.kind
         }
-        val copying = BusyTask.MODEL_COPY in state.busy
         val offOrError = kind == ServerStatus.OFF || kind == ServerStatus.ERROR
-        val switchEnabled = kind == ServerStatus.READY || (offOrError && state.modelSelected && !copying)
+        val switchEnabled = kind == ServerStatus.READY || (offOrError && state.modelSelected)
         val switchReason = when {
             !offOrError || switchEnabled -> null
-            copying -> OffReason.WAIT_FOR_COPY
-            else -> OffReason.SELECT_MODEL_FIRST
+            else -> OffReason.ADD_MODEL_FIRST
         }
         val ready = kind == ServerStatus.READY
         val testBusy = TESTS.any { it in state.busy }
@@ -116,26 +111,24 @@ object ControlsPolicy {
                 else -> null
             },
             probeReason = if (ready && testBusy && !probeBusy) OffReason.WAIT_FOR_TEST else null,
-            selectModel = ControlState(enabled = !copying, busy = copying),
             copyToken = ControlState(enabled = state.tokenExists),
             deleteToken = ControlState(enabled = state.tokenExists),
             tokenControlsShown = state.tokenExists,
             tokenReason = if (state.tokenExists) null else OffReason.GENERATE_TOKEN_FIRST,
             backup = ControlState(enabled = state.tokenExists && BusyTask.BACKUP !in state.busy, busy = BusyTask.BACKUP in state.busy),
             restore = ControlState(enabled = BusyTask.RESTORE !in state.busy, busy = BusyTask.RESTORE in state.busy),
-            working = kind == ServerStatus.STARTING || testBusy || probeBusy || copying,
+            working = kind == ServerStatus.STARTING || testBusy || probeBusy,
             errorAction = when {
                 kind != ServerStatus.ERROR -> null
-                !state.modelSelected -> ErrorAction.SELECT_MODEL
-                // A missing or unusable file is fixed by another file, until one has been picked.
-                state.status.reason in FILE_FAULTS && !state.replacedSinceFailure -> ErrorAction.SELECT_MODEL
+                !state.modelSelected -> ErrorAction.ADD_MODEL
+                // A missing or unusable file is fixed by another model, until one has been added.
+                state.status.reason in FILE_FAULTS && !state.replacedSinceFailure -> ErrorAction.ADD_MODEL
                 else -> ErrorAction.TRY_AGAIN
             },
-            errorActionEnabled = !copying,
-            hero = ServerLines.hero(kind, state.status, state.modelSelected, copying),
-            run = ServerLines.run(kind, state.status, state.modelSelected, copying, state.allowNetwork),
-            selectModelAsMain = !state.modelSelected && !copying,
-            showModelBox = state.modelSelected || copying,
+            hero = ServerLines.hero(kind, state.status, state.modelSelected),
+            run = ServerLines.run(kind, state.status, state.modelSelected, state.allowNetwork),
+            addModelAsMain = !state.modelSelected,
+            showModelBox = state.modelSelected,
             showBackendRow = kind == ServerStatus.ERROR && state.status.reason != StatusReason.PORT_IN_USE,
             networkEnabled = state.status.reason != StatusReason.RESTARTING_FOR_NETWORK,
             keptNotice = kind == ServerStatus.READY && state.status.reason == StatusReason.UNSUPPORTED_MODEL_KEPT,

@@ -2,7 +2,8 @@
     <!-- Strings of the Server tab (ServerTab). -->
 
     <!-- Server page -->
-    <string name="select_model">Select model</string>
+    <string name="add_model">Add model</string>
+    <string name="backend_row">Backend</string>
     <string name="enable_server">Run server</string>
     <string name="allow_network">Allow other devices</string>
     <string name="allow_network_note">Devices on the same network can use the server with your token. Only on a network you trust.</string>
@@ -20,15 +21,11 @@
     <string name="run_restarting">Restarting. The model stays loaded.</string>
 
     <!-- The model row -->
-    <string name="model_copying">Copying… %1$s</string>
     <string name="server_port_model_kept">The model is loaded, but nothing can reach it.</string>
     <string name="try_again">Try again</string>
 
-    <!-- Busy button -->
-    <string name="busy_copying">Copying…</string>
-
     <!-- The context size check when the server is switched on -->
-    <string name="context_size_check_backend">Check the context size on the Backend tab.</string>
+    <string name="context_size_check_backend">Check the context size in the model’s settings.</string>
 
     <!-- Explain cards and brief messages -->
     <string name="explain_notifications_title">Show a notification while the server runs?</string>
@@ -48,9 +45,6 @@
     <string name="log_model_restored">Model: %1$s</string>
     <string name="log_starting">Starting the server…</string>
     <string name="log_stopping">Stopping the server…</string>
-    <string name="log_copying_model">Copying the model…</string>
-    <string name="log_model_copied">Model copied to %1$s</string>
-    <string name="log_copy_failed">Couldn’t copy the model: %1$s</string>
 
     <!-- The facts under the model row, while ready (numbers take a comma) -->
     <string name="fact_context_size">Context size</string>

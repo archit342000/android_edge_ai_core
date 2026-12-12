@@ -5,7 +5,7 @@
 
     <!-- Navigation -->
     <string name="nav_server">Server</string>
-    <string name="nav_backend">Backend</string>
+    <string name="nav_models">Models</string>
     <string name="nav_tokens">Tokens</string>
 
     <!-- Status words (typewriter labels) -->
@@ -15,8 +15,7 @@
     <string name="status_word_error">Couldn’t start</string>
 
     <!-- Why a control is switched off -->
-    <string name="reason_select_model_first">Select a model first.</string>
-    <string name="reason_wait_for_copy">Wait for the model to finish copying.</string>
+    <string name="reason_add_model_first">Add a model first.</string>
     <string name="reason_start_server_first">Start the server to run these.</string>
     <string name="reason_generate_token_first">Generate a token first.</string>
     <string name="reason_wait_for_probe">Wait for the size to be tried.</string>
