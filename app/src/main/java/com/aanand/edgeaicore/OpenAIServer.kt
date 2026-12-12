@@ -1,7 +1,9 @@
 package com.aanand.edgeaicore
 
 import android.util.Log
+import com.google.gson.Gson
 import com.google.gson.GsonBuilder
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.ContentType
 import io.ktor.serialization.gson.gson
@@ -13,6 +15,7 @@ import io.ktor.server.netty.Netty
 import io.ktor.server.netty.NettyApplicationEngine
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.header
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondTextWriter
@@ -20,32 +23,61 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.SendChannel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class OpenAIServer(
     private val aiEngineManager: AiEngineManager,
-    private val tokenManager: TokenManager
+    /** Calls the callback when the call's client goes away; null = not watched. A seam so tests can simulate a disconnect. */
+    private val onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = NettyDisconnect::watch,
+    private val isValidToken: (String?) -> Boolean
 ) {
+    /** Chat requests held at once (one running, the rest waiting); more are refused at once. Tests shorten these. */
+    @Volatile internal var maxActiveRequests: Int = MAX_ACTIVE_CHAT_REQUESTS
+    @Volatile internal var queueWaitMs: Long = QUEUE_WAIT_MS
+    @Volatile internal var generationTimeoutMs: Long = GENERATION_TIMEOUT_MS
+
     private var server: NettyApplicationEngine? = null
     private val activeRequests = AtomicInteger(0)
 
-    fun start() {
+    /**
+     * Starts the listener: on 127.0.0.1 unless [allowNetwork] is set, then on every interface. A caller that forgets the
+     * argument gets loopback. A start while a listener is running keeps that listener: [stop] first to change the mode. [port] is for tests that bind an ephemeral port. A failed start leaves no half-created engine,
+     * so a retry creates a fresh one.
+     */
+    fun start(allowNetwork: Boolean = false, port: Int = PORT) {
         if (server != null) return
-        Log.i(TAG, "Starting OpenAI Server on port 8080...")
+        val host = hostFor(allowNetwork)
+        Log.i(TAG, "Starting OpenAI Server on $host:$port (${if (allowNetwork) "network allowed" else "loopback only"})")
 
-        server = embeddedServer(Netty, port = 8080) {
-            install(ContentNegotiation) {
-                gson {
-                    setPrettyPrinting()
-                }
-            }
-            configureRouting()
-        }.start(wait = false)
+        val engine = embeddedServer(Netty, port = port, host = host) {
+            module()
+        }
+        try {
+            engine.start(wait = false)
+        } catch (e: Throwable) {
+            runCatching { engine.stop(0, 0) }
+                .onFailure { Log.w(TAG, "Could not stop the half-started server", it) }
+            throw e
+        }
+        server = engine
+    }
+
+    /** The host and port the listener is really bound to, or null when stopped. For tests. */
+    internal fun boundAddress(): Pair<String, Int>? {
+        val connector = runBlocking { server?.resolvedConnectors()?.firstOrNull() } ?: return null
+        return connector.host to connector.port
     }
 
     fun stop() {
@@ -54,183 +86,315 @@ class OpenAIServer(
         server = null
     }
 
+    /** Installs JSON serialisation and the routes. Used by [start] and by route tests. */
+    internal fun Application.module() {
+        install(ContentNegotiation) {
+            gson {
+                registerTypeAdapter(ErrorDetail::class.java, ErrorDetailAdapter())
+                setPrettyPrinting()
+            }
+        }
+        configureRouting()
+    }
+
     private fun Application.configureRouting() {
         routing {
             route("/v1") {
                 // Chat Completions
                 post("/chat/completions") {
                     val token = extractToken(call.request.header("Authorization"))
-                    if (!tokenManager.isValidToken(token)) {
-                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid or missing API key"))
+                    if (!isValidToken(token)) {
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@post
                     }
 
-                    activeRequests.incrementAndGet()
+                    val held = activeRequests.incrementAndGet()
                     try {
-                        val request = call.receive<ChatCompletionRequest>()
+                        if (held > maxActiveRequests) {
+                            Log.w(TAG, "Refusing a chat request: $held requests held")
+                            call.response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
+                            call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.SERVER_BUSY))
+                            return@post
+                        }
+                        val request = receiveChatRequest(call)
+                        // Media input needs an encoder; a model without one gets a fixed 400 instead of a native failure
+                        val encoders = aiEngineManager.activeEncoders
+                        val unsupportedInput = when {
+                            aiEngineManager.isModelLoaded && MessageParts.hasImage(request.messages) && !encoders.supportsImages -> ErrorDetail.IMAGE_UNSUPPORTED
+                            aiEngineManager.isModelLoaded && MessageParts.hasAudio(request.messages) && !encoders.supportsAudio -> ErrorDetail.AUDIO_UNSUPPORTED
+                            else -> null
+                        }
+                        if (unsupportedInput != null) {
+                            call.respond(HttpStatusCode.BadRequest, ErrorResponse(unsupportedInput))
+                            return@post
+                        }
+                        val validationError = ChatRequestValidator.validate(request)
+                        if (validationError != null) {
+                            call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorDetail.invalidRequest(validationError)))
+                            return@post
+                        }
+                        // Tools, response format, reasoning effort and tool messages: invalid input is a fixed 400
+                        val chatOptions = try {
+                            OpenAIToolMapper.prepare(request)
+                        } catch (e: IllegalArgumentException) {
+                            call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorDetail.invalidRequest(e.message ?: "Invalid request")))
+                            return@post
+                        }
+                        val options = GenerationOptions(
+                            maxOutputTokens = request.maxOutputTokens,
+                            presencePenalty = request.presence_penalty?.toFloat(),
+                            frequencyPenalty = request.frequency_penalty?.toFloat()
+                        )
                         val conversationId = UUID.randomUUID().toString()
+
+                        // System messages become the system instruction; the rest are the conversation turns.
+                        val (systemInstruction, turns) = SystemPromptSplitter.split(request.messages)
+                        if (turns.isEmpty()) {
+                            call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorDetail.NO_USER_MESSAGE))
+                            return@post
+                        }
 
                         // Create transient state for this request
                         val state = ConversationState(
                             conversationId = conversationId,
                             apiToken = token!!,
                             ttlMs = 0, // Transient
+                            systemInstruction = systemInstruction,
                             temperature = request.temperature ?: 0.8,
                             topP = request.top_p ?: 0.95,
-                            topK = request.top_k ?: 40
+                            topK = request.top_k ?: 40,
+                            seed = request.seed ?: 0
                         )
 
                         if (request.stream == true) {
-                            call.respondTextWriter(contentType = ContentType.Text.EventStream) {
-                                val channel = Channel<String>(Channel.UNLIMITED)
+                            try {
+                                call.respondTextWriter(contentType = ContentType.Text.EventStream) {
+                                    val channel = Channel<String>(Channel.UNLIMITED)
+                                    // Updated from the engine's callback thread, read when the reply completes
+                                    val streamedToolCalls = java.util.concurrent.atomic.AtomicInteger()
+                                    val gson = GsonBuilder().create()
+                                    fun sendDelta(delta: ChunkDelta, finishReason: String? = null) {
+                                        val chunk = ChatCompletionChunk(
+                                            id = "chatcmpl-${UUID.randomUUID()}",
+                                            created = System.currentTimeMillis() / 1000,
+                                            model = request.model ?: DEFAULT_MODEL_ID,
+                                            choices = listOf(ChunkChoice(index = 0, delta = delta, finish_reason = finishReason))
+                                        )
+                                        channel.trySend("data: ${gson.toJson(chunk)}\n\n")
+                                    }
 
-                                // Launch inference in a separate coroutine
-                                CoroutineScope(Dispatchers.IO).launch {
-                                    try {
-                                        aiEngineManager.generateConversationResponseAsync(
-                                            state = state,
-                                            messages = request.messages,
-                                            onToken = { token ->
-                                                val chunk = ChatCompletionChunk(
-                                                    id = "chatcmpl-${UUID.randomUUID()}",
-                                                    created = System.currentTimeMillis() / 1000,
-                                                    model = request.model ?: "litertlm-model",
-                                                    choices = listOf(
-                                                        ChunkChoice(
-                                                            index = 0,
-                                                            delta = ChunkDelta(content = token),
-                                                            finish_reason = null
-                                                        )
-                                                    )
+                                    // The generation job is a child of this call: a failed write cancels it, which
+                                    // cancels native decoding (AiEngineManager) and frees the inference lock.
+                                    coroutineScope {
+                                        val job = launch(Dispatchers.IO) {
+                                            try {
+                                                aiEngineManager.generateConversationResponseAsync(
+                                                    state = state,
+                                                    messages = turns,
+                                                    chatOptions = chatOptions,
+                                                    queueWaitMs = queueWaitMs,
+                                                    generationTimeoutMs = generationTimeoutMs,
+                                                    onReasoning = { sendDelta(ChunkDelta(reasoning_content = it)) },
+                                                    onToolCalls = { calls ->
+                                                        val mapped = OpenAIToolMapper.toOpenAiToolCalls(calls)
+                                                            .map { it.copy(index = streamedToolCalls.getAndIncrement()) }
+                                                        sendDelta(ChunkDelta(tool_calls = mapped))
+                                                    },
+                                                    onToken = { token -> sendDelta(ChunkDelta(content = token)) },
+                                                    onComplete = { _, usage, stopped ->
+                                                        sendDelta(ChunkDelta(), FinishReason.of(streamedToolCalls.get() > 0, usage.completionTokens, request.maxOutputTokens, stopped))
+                                                        if (request.stream_options?.include_usage == true) {
+                                                            val usageChunk = ChatCompletionChunk(
+                                                                id = "chatcmpl-${UUID.randomUUID()}",
+                                                                created = System.currentTimeMillis() / 1000,
+                                                                model = request.model ?: DEFAULT_MODEL_ID,
+                                                                choices = emptyList(),
+                                                                usage = usage.toUsage()
+                                                            )
+                                                            channel.trySend("data: ${GsonBuilder().create().toJson(usageChunk)}\n\n")
+                                                        }
+                                                        channel.trySend("data: [DONE]\n\n")
+                                                        channel.close()
+                                                    },
+                                                    onErrorCallback = { error ->
+                                                        // A cancel is a client disconnect, not an error to send.
+                                                        if (error !is CancellationException) {
+                                                            Log.e(TAG, "Streaming error", error)
+                                                            val errorJson = errorGson.toJson(ErrorResponse(clientError(error, ErrorDetail.INFERENCE_FAILED)))
+                                                            channel.trySend("data: $errorJson\n\n")
+                                                        }
+                                                        channel.close()
+                                                    },
+                                                    options = options
                                                 )
-                                                val json = GsonBuilder().create().toJson(chunk)
-                                                channel.trySend("data: $json\n\n")
-                                            },
-                                            onComplete = {
-                                                channel.trySend("data: [DONE]\n\n")
-                                                channel.close()
-                                                activeRequests.decrementAndGet()
-                                            },
-                                            onErrorCallback = { error ->
-                                                Log.e(TAG, "Streaming error", error)
-                                                val errorJson = GsonBuilder().create().toJson(ErrorResponse(error.message ?: "Unknown error"))
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                Log.e(TAG, "Streaming launch error", e)
+                                                val errorJson = errorGson.toJson(ErrorResponse(clientError(e, ErrorDetail.INFERENCE_FAILED)))
                                                 channel.trySend("data: $errorJson\n\n")
                                                 channel.close()
-                                                activeRequests.decrementAndGet()
                                             }
-                                        )
-                                    } catch (e: Exception) {
-                                        Log.e(TAG, "Streaming launch error", e)
-                                        channel.close()
-                                        activeRequests.decrementAndGet()
+                                        }
+
+                                        // A client that leaves before the first token (queued or in prefill) is noticed
+                                        // through the closed connection, not only through a failed write.
+                                        val watcher = onClientGone(call) { stopForGoneClient(channel, job) }
+                                        try {
+                                            // Write to the response stream
+                                            OpenAIServer.forwardChunks(channel, job) { msg ->
+                                                write(msg)
+                                                flush()
+                                            }
+                                        } finally {
+                                            watcher?.dispose()
+                                        }
                                     }
                                 }
-
-                                // Write to the response stream
-                                for (msg in channel) {
-                                    write(msg)
-                                    flush()
-                                }
+                            } catch (e: IOException) {
+                                // The connection failed; a failed write is already handled (and logged) by forwardChunks.
+                                Log.d(TAG, "Streaming response closed after an I/O error")
                             }
                         } else {
                             var finalResponse: String? = null
+                            var finalUsage: TokenUsage? = null
+                            var finalStopped = false
                             var errorOccurred: Throwable? = null
+                            val reasoning = StringBuilder()
+                            val toolCalls = mutableListOf<com.google.ai.edge.litertlm.ToolCall>()
 
-                            try {
-                                // Call the engine
-                                aiEngineManager.generateConversationResponseAsync(
-                                    state = state,
-                                    messages = request.messages,
-                                    onToken = { /* No-op for non-streaming */ },
-                                    onComplete = { finalResponse = it },
-                                    onErrorCallback = { errorOccurred = it }
-                                )
-
-                                if (errorOccurred != null) {
-                                    Log.e(TAG, "Inference failed", errorOccurred)
-                                    call.respond(HttpStatusCode.InternalServerError, ErrorResponse(errorOccurred?.message ?: "Unknown error"))
-                                    return@post
+                            // The generation is a child job so a client disconnect can cancel it (and with it native decoding).
+                            val clientGone = java.util.concurrent.atomic.AtomicBoolean(false)
+                            coroutineScope {
+                                val generation = launch(Dispatchers.IO) {
+                                    aiEngineManager.generateConversationResponseAsync(
+                                        state = state,
+                                        messages = turns,
+                                        onToken = { /* No-op for non-streaming */ },
+                                        onComplete = { text, usage, stopped -> finalResponse = text; finalUsage = usage; finalStopped = stopped },
+                                        onErrorCallback = { errorOccurred = it },
+                                        options = options,
+                                        chatOptions = chatOptions,
+                                        queueWaitMs = queueWaitMs,
+                                        generationTimeoutMs = generationTimeoutMs,
+                                        onReasoning = { reasoning.append(it) },
+                                        onToolCalls = { toolCalls.addAll(it) }
+                                    )
                                 }
-
-                                if (finalResponse == null) {
-                                    call.respond(HttpStatusCode.InternalServerError, ErrorResponse("Empty response from model"))
-                                    return@post
+                                val watcher = onClientGone(call) {
+                                    clientGone.set(true)
+                                    generation.cancel()
                                 }
-
-                                val response = ChatCompletionResponse(
-                                    id = "chatcmpl-${UUID.randomUUID()}",
-                                    created = System.currentTimeMillis() / 1000,
-                                    model = request.model ?: "litertlm-model",
-                                    choices = listOf(
-                                        Choice(
-                                            index = 0,
-                                            message = ChatMessageResponse(
-                                                role = "assistant",
-                                                content = finalResponse!!
-                                            ),
-                                            finish_reason = "stop"
-                                        )
-                                    ),
-                                    usage = Usage(0, 0, 0)
-                                )
-
-                                call.respond(response)
-                            } finally {
-                                activeRequests.decrementAndGet()
+                                try {
+                                    generation.join()
+                                } finally {
+                                    watcher?.dispose()
+                                }
                             }
+                            if (clientGone.get()) {
+                                Log.i(TAG, CLIENT_GONE_LOG)
+                                return@post
+                            }
+
+                            if (errorOccurred is EngineBusyException) {
+                                call.response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
+                                call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.SERVER_BUSY))
+                                return@post
+                            }
+                            if (errorOccurred is GenerationTimeoutException) {
+                                call.respond(HttpStatusCode.GatewayTimeout, ErrorResponse(ErrorDetail.GENERATION_TIMEOUT))
+                                return@post
+                            }
+                            val error = errorOccurred
+                            if (error != null) {
+                                Log.e(TAG, ErrorDetail.INFERENCE_FAILED.message, error)
+                                call.respond(HttpStatusCode.InternalServerError, ErrorResponse(clientError(error, ErrorDetail.INFERENCE_FAILED)))
+                                return@post
+                            }
+
+                            val text = finalResponse
+                            val usage = finalUsage
+                            if (text == null || usage == null) {
+                                call.respond(HttpStatusCode.InternalServerError, ErrorResponse(ErrorDetail.EMPTY_RESPONSE))
+                                return@post
+                            }
+
+                            val response = ChatCompletionResponse(
+                                id = "chatcmpl-${UUID.randomUUID()}",
+                                created = System.currentTimeMillis() / 1000,
+                                model = request.model ?: DEFAULT_MODEL_ID,
+                                choices = listOf(
+                                    Choice(
+                                        index = 0,
+                                        message = ChatMessageResponse(
+                                            role = "assistant",
+                                            content = text.takeIf { toolCalls.isEmpty() || it.isNotBlank() },
+                                            tool_calls = toolCalls.takeIf { it.isNotEmpty() }?.let { calls -> OpenAIToolMapper.toOpenAiToolCalls(calls).map { it.copy(index = null) } }, // index is for streaming only
+                                            reasoning_content = reasoning.toString().takeIf { it.isNotEmpty() }
+                                        ),
+                                        finish_reason = FinishReason.of(toolCalls.isNotEmpty(), usage.completionTokens, request.maxOutputTokens, finalStopped)
+                                    )
+                                ),
+                                usage = usage.toUsage()
+                            )
+
+                            call.respond(response)
                         }
 
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: InvalidRequestBodyException) {
+                        // Never the exception message: it can name internal classes or echo the input.
+                        Log.w(TAG, "Rejected request body: ${e.causeClass}")
+                        call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorDetail.INVALID_REQUEST_BODY))
                     } catch (e: Exception) {
                         Log.e(TAG, "Error processing request", e)
-                        call.respond(HttpStatusCode.BadRequest, ErrorResponse("Bad Request: ${e.message}"))
-                        if (activeRequests.get() > 0) activeRequests.decrementAndGet() // Safety decrement if not streaming
+                        call.respond(HttpStatusCode.BadRequest, ErrorResponse(clientError(e, ErrorDetail.BAD_REQUEST)))
+                    } finally {
+                        activeRequests.decrementAndGet()
                     }
                 }
 
                 // List Models
                 get("/models") {
                     val token = extractToken(call.request.header("Authorization"))
-                    if (!tokenManager.isValidToken(token)) {
-                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid or missing API key"))
+                    if (!isValidToken(token)) {
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@get
                     }
 
-                    val modelList = ModelListResponse(
-                        data = listOf(
-                            ModelInfo(
-                                id = "litertlm-model",
-                                created = System.currentTimeMillis() / 1000
-                            )
-                        )
-                    )
+                    // One read of the snapshot: the id, context and capabilities of the answer come from one load.
+                    // No model (also while one reloads) is an empty list, so a client can tell it from a server error.
+                    val loaded = aiEngineManager.loadedModel
+                    val modelList = ModelListResponse(data = listOfNotNull(loaded?.let(ModelInfo::from)))
                     call.respond(modelList)
                 }
 
                 // Health Check
                 get("/health") {
                      val token = extractToken(call.request.header("Authorization"))
-                    if (!tokenManager.isValidToken(token)) {
-                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid or missing API key"))
+                    if (!isValidToken(token)) {
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@get
                     }
 
                     if (aiEngineManager.isModelLoaded) {
-                        call.respond(mapOf("status" to "ok"))
+                        call.respond(HealthResponse("ok", aiEngineManager.activeBackend))
                     } else {
-                        call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse("Model not loaded"))
+                        call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED))
                     }
                 }
 
                 // Get Load
                 get("/load") {
                     val token = extractToken(call.request.header("Authorization"))
-                    if (!tokenManager.isValidToken(token)) {
-                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid or missing API key"))
+                    if (!isValidToken(token)) {
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@get
                     }
 
                     if (!aiEngineManager.isModelLoaded) {
-                        call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse("Model not loaded"))
+                        call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED))
                         return@get
                     }
 
@@ -241,14 +405,14 @@ class OpenAIServer(
             // Health check at root
              get("/health") {
                  val token = extractToken(call.request.header("Authorization"))
-                 if (!tokenManager.isValidToken(token)) {
-                     call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid or missing API key"))
+                 if (!isValidToken(token)) {
+                     call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                      return@get
                  }
                  if (aiEngineManager.isModelLoaded) {
-                     call.respond(mapOf("status" to "ok"))
+                     call.respond(HealthResponse("ok", aiEngineManager.activeBackend))
                  } else {
-                     call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse("Model not loaded"))
+                     call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED))
                  }
              }
         }
@@ -263,31 +427,112 @@ class OpenAIServer(
         }
     }
 
+    /** The request body could not be read as a chat request; carries only the class name of the cause. */
+    private class InvalidRequestBodyException(val causeClass: String) : Exception(ErrorDetail.INVALID_REQUEST_BODY.message)
+
+    /**
+     * Reads the chat request. Anything that goes wrong (malformed JSON, wrong types, an empty body, a wrong content
+     * type) or a missing required field (Gson leaves a non-null Kotlin property null) becomes [InvalidRequestBodyException].
+     */
+    private suspend fun receiveChatRequest(call: ApplicationCall): ChatCompletionRequest {
+        try {
+            val request = call.receive<ChatCompletionRequest>()
+            // Gson can leave these null although the types say otherwise
+            val messages: List<ChatMessage?>? = request.messages
+            if (messages == null || messages.any { it == null || (it.role as String?) == null }) {
+                throw InvalidRequestBodyException("MissingField")
+            }
+            return request
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: InvalidRequestBodyException) {
+            throw e
+        } catch (e: Exception) {
+            throw InvalidRequestBodyException(e.javaClass.simpleName)
+        }
+    }
+
     companion object {
         private const val TAG = "OpenAIServer"
+
+        /** The port the server listens on. */
+        const val PORT = 8080
+
+        /** The default bind: only apps on this phone can connect. */
+        const val LOOPBACK_HOST = "127.0.0.1"
+
+        /** The bind when "Allow other devices on the network" is on. */
+        const val ALL_INTERFACES_HOST = "0.0.0.0"
+
+        /** The address to bind for the network setting. */
+        fun hostFor(allowNetwork: Boolean): String = if (allowNetwork) ALL_INTERFACES_HOST else LOOPBACK_HOST
+
+        /** Logged when a client disconnect cancels a generation. */
+        private const val CLIENT_GONE_LOG = "Generation cancelled (client disconnected)"
+
+        /** Serialises [ErrorResponse] for SSE events: one line, `param` kept as null. */
+        internal val errorGson: Gson = GsonBuilder().registerTypeAdapter(ErrorDetail::class.java, ErrorDetailAdapter()).create()
+
+        /** The catalogue entry a client may see for [error], otherwise [fallback]; see [ErrorDetail.of]. */
+        internal fun clientError(error: Throwable, fallback: ErrorDetail): ErrorDetail = ErrorDetail.of(error, fallback)
+
+        /** Model id echoed back when the request names none. */
+        private const val DEFAULT_MODEL_ID = "litertlm-model"
+
+        /** One running chat request plus three waiting; the next is refused with 503. */
+        const val MAX_ACTIVE_CHAT_REQUESTS = 4
+
+        /** How long a request may wait for the engine before a 503. */
+        const val QUEUE_WAIT_MS = 120_000L
+
+        /** How long one generation may run before it is stopped with a 504. */
+        const val GENERATION_TIMEOUT_MS = 600_000L
+
+        private const val RETRY_AFTER_SECONDS = "5"
+
+        /**
+         * Ends a stream whose client has gone: closes [channel] so the writer stops and, only if this call closed it,
+         * cancels the generation [job]. A channel already closed by the reply's end or an error means the stream had
+         * finished, so the job is left alone (a finished reply can still go into the conversation cache). A client that
+         * leaves after the engine finished but before the reply's end reached the channel still cancels the job, so that
+         * conversation is closed instead of cached. Returns true when it cancelled the job.
+         */
+        internal fun stopForGoneClient(channel: SendChannel<String>, job: Job): Boolean {
+            if (!channel.close()) return false
+            Log.i(TAG, CLIENT_GONE_LOG)
+            job.cancel()
+            return true
+        }
+
+        /**
+         * Copies [channel] to the client with [write]. If a write fails because the client disconnected, cancels the
+         * generation [job] (which cancels native decoding) and, for a cancellation-style failure, rethrows it.
+         */
+        internal suspend fun forwardChunks(channel: ReceiveChannel<String>, job: Job, write: (String) -> Unit) {
+            try {
+                for (msg in channel) write(msg)
+            } catch (e: IOException) {
+                Log.i(TAG, CLIENT_GONE_LOG)
+                job.cancel()
+            } catch (e: CancellationException) {
+                // Ktor reports a write to an already closed channel this way too.
+                Log.i(TAG, CLIENT_GONE_LOG)
+                job.cancel()
+                throw e
+            }
+        }
     }
 }
 
 // Additional Data Classes needed for the Server
-
-data class ModelListResponse(
-    val `object`: String = "list",
-    val data: List<ModelInfo>
-)
-
-data class ModelInfo(
-    val id: String,
-    val `object`: String = "model",
-    val created: Long,
-    val owned_by: String = "user"
-)
 
 data class ChatCompletionChunk(
     val id: String,
     val `object`: String = "chat.completion.chunk",
     val created: Long,
     val model: String,
-    val choices: List<ChunkChoice>
+    val choices: List<ChunkChoice>,
+    val usage: Usage? = null
 )
 
 data class ChunkChoice(
@@ -298,5 +543,7 @@ data class ChunkChoice(
 
 data class ChunkDelta(
     val content: String? = null,
-    val role: String? = null
+    val role: String? = null,
+    val reasoning_content: String? = null,
+    val tool_calls: List<ToolCallDto>? = null
 )

@@ -1,111 +1,109 @@
 package com.aanand.edgeaicore
 
 import androidx.core.content.ContextCompat
+import android.animation.AnimatorInflater
+import android.animation.ValueAnimator
 import android.app.Activity
+import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
+import android.os.Build
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.widget.TooltipCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.navigation.NavigationView
+import com.google.android.material.navigationrail.NavigationRailView
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.util.Log
 import android.view.View
-import android.os.PowerManager
-import android.provider.Settings
-import android.widget.RadioGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.gson.Gson
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.Job
-import java.io.File
-import java.io.FileOutputStream
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URL
-import android.content.ClipboardManager
-import android.content.ClipData
-import android.widget.Toast
-import android.media.AudioRecord
-import android.media.AudioFormat
-import android.media.MediaRecorder
-import android.content.pm.PackageManager
-import com.aanand.edgeaicore.ChatCompletionRequest
-import com.aanand.edgeaicore.ChatCompletionResponse
-import com.aanand.edgeaicore.ChatMessage
-import com.google.gson.JsonPrimitive
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
-import org.json.JSONObject
+import dev.architanand.console.tokens.ConsoleTokens
+import dev.architanand.console.views.R as ConsoleR
 
-class MainActivity : AppCompatActivity() {
+/**
+ * The app's one activity: the frame around the tabs (navigation by width, the sphere, the status receiver, the
+ * activity-result launchers) and [render], the one place every control's state is computed. Each tab's views and code
+ * live in its own class ([ServerTab], [TestsAndLogs], [BackendTab], [TokensTab]), which applies the part it is handed.
+ */
+class MainActivity : AppCompatActivity(), TabHost {
 
-    private lateinit var btnSelectModel: MaterialButton
-    private lateinit var tvModelPath: TextView
-    private lateinit var switchEnableServer: MaterialSwitch
-    private lateinit var tvStatus: TextView
-    private lateinit var rgBackend: RadioGroup
-    private lateinit var btnTestInference: MaterialButton
-    private lateinit var btnTestVision: MaterialButton
-    private lateinit var btnTestAudio: MaterialButton
-    private lateinit var btnTestMultiTurn: MaterialButton
-    private lateinit var btnTestHealth: MaterialButton
-    private lateinit var btnTestLoad: MaterialButton
-    private lateinit var tvLogs: TextView
-    
-    // API Token UI
-    private lateinit var tvApiToken: TextView
-    private lateinit var btnGenerateToken: MaterialButton
-    private lateinit var btnCopyToken: MaterialButton
-    private lateinit var btnDeleteToken: MaterialButton
-    private lateinit var btnBackupTokens: MaterialButton
-    private lateinit var btnRestoreTokens: MaterialButton
-    private lateinit var llAuthorizedApps: android.widget.LinearLayout
-    private lateinit var tvAuthorizedLabel: TextView
-    private lateinit var bottomNav: com.google.android.material.bottomnavigation.BottomNavigationView
+    // One of the three navigation pieces exists, depending on the width frame.
+    private var bottomNav: BottomNavigationView? = null
+    private var navRail: NavigationRailView? = null
+    private var navPanel: NavigationView? = null
+    private lateinit var toolbar: MaterialToolbar
+    private var currentPage = R.id.nav_server
+    private var serverScrolledPastOpen = false
+    private var solid = false
     private lateinit var pageServer: android.view.View
     private lateinit var pageBackend: android.view.View
     private lateinit var pageTokens: android.view.View
-    private lateinit var tokenManager: TokenManager
-    private var currentToken: String? = null
 
-    private var selectedModelPath: String? = null
-    private val gson = Gson()
+    // Console at Rest UI. Control state is decided by ControlsPolicy and applied only from render().
+    private lateinit var sphere: DotSphereView
+    final override lateinit var ui: ConsoleUi
+        private set
+    private var ivHeaderStatusLight: ImageView? = null
+    private var tvHeaderStatusWord: TextView? = null
+    private val busy = mutableSetOf<BusyTask>()
+
+    private lateinit var serverTab: ServerTab
+    private lateinit var testsAndLogs: TestsAndLogs
+    private lateinit var backendTab: BackendTab
+    private lateinit var tokensTab: TokensTab
+
+    override val activity: AppCompatActivity get() = this
+
+    /** Back returns to Server from the other pages; on Server it is off, so Back leaves the app. */
+    private val backToServer = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            showPage(R.id.nav_server)
+        }
+    }
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             Log.d(TAG, "Broadcast received: ${intent.action}")
             if (intent.action == InferenceService.ACTION_STATUS_UPDATE) {
-                val status = intent.getStringExtra(InferenceService.EXTRA_STATUS)
-                Log.d(TAG, "Received STATUS_UPDATE: $status")
-                appendLog("Status Update: $status")
-                updateUIForStatus(status ?: "")
+                val status = ServerStatusStore.current
+                Log.d(TAG, "Received STATUS_UPDATE: ${status.kind}")
+                if (status.detail.isNotEmpty()) appendLog(getString(R.string.log_status, status.detail))
+                serverTab.clearPendingAction()
+                render()
+            }
+            if (intent.action == InferenceService.ACTION_PROBE_UPDATE) {
+                testsAndLogs.logProbeResult()
+                render()
             }
         }
     }
 
+    // The launchers stay registered here, in this order, so their request keys stay the same; the tabs launch them.
     private val backupTokensLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri?.let { performBackup(it) }
+        uri?.let { tokensTab.onBackupUri(it) }
     }
 
     private val restoreTokensLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { performRestore(it) }
+        uri?.let { tokensTab.onRestoreUri(it) }
     }
 
     private val selectModelLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             result.data?.data?.let { uri ->
-                copyModelFile(uri)
+                serverTab.onModelPicked(uri)
             }
         }
     }
@@ -113,977 +111,409 @@ class MainActivity : AppCompatActivity() {
     private val selectImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             result.data?.data?.let { uri ->
-                runTestVision(uri)
+                testsAndLogs.onImagePicked(uri)
             }
         }
     }
 
     private val requestPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
-        if (isGranted) {
-            startAudioRecording()
-        } else {
-            appendLog("Audio permission denied")
-        }
+        testsAndLogs.onMicrophoneAnswer(isGranted)
+        render()
     }
 
-    private val requestMultiplePermissionsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-        permissions.entries.forEach {
-            appendLog("Permission ${it.key}: ${if (it.value) "Granted" else "Denied"}")
-        }
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        serverTab.answerCard(ExplainCard.NOTIFICATIONS)
+    }
+
+    private val batteryExemptionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        serverTab.answerCard(ExplainCard.BATTERY)
     }
 
     override fun onResume() {
         super.onResume()
         val filter = IntentFilter().apply {
             addAction(InferenceService.ACTION_STATUS_UPDATE)
+            addAction(InferenceService.ACTION_PROBE_UPDATE)
         }
         ContextCompat.registerReceiver(this, statusReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // A status reached while the activity was in the background did not arrive as a broadcast; read it now.
+        serverTab.clearPendingAction()
+        testsAndLogs.logProbeResult()
+        // The network may have changed while the app was away.
+        serverTab.refreshNetworkAddress()
+        render()
+        sphere.start()
+        ui.resume()
     }
 
     override fun onPause() {
         super.onPause()
         unregisterReceiver(statusReceiver)
+        serverTab.stopReadingAddress()
+        sphere.stop()
+        ui.pause()
+    }
+
+    override fun onDestroy() {
+        if (::ui.isInitialized) ui.dismissSheet()
+        super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_PAGE, currentPage)
+        outState.putBoolean(STATE_FOLD_OPEN, testsAndLogs.isFoldOpen)
+        testsAndLogs.saveState(outState)
+        outState.putString(STATE_TOKEN_FAILURE, tokensTab.failureName)
+    }
+
+    /**
+     * The notification's press reaches the running activity here (it is sent with `CLEAR_TOP | SINGLE_TOP`), also after
+     * the system recreated it from saved state. `onCreate` never reads the action: the intent outlives a rotation.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (ServingNotification.opensServer(intent.action)) showPage(R.id.nav_server)
+    }
+
+    /** The sphere leans toward a touch and stays there when it ends; the touch goes on to the views as usual. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> sphere.leanToward(ev.x, ev.y)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> sphere.touchEnded()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    /** Escape closes the top layer (rule book 7.14): on Backend or Tokens that is the page, so it returns to Server. */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && backToServer.isEnabled) {
+            showPage(R.id.nav_server)
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Frosted glass needs API 31; below it, or when a debug build is asked to, every surface uses its solid colour.
+        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        solid = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || (debuggable && intent.getBooleanExtra(EXTRA_FORCE_SOLID, false))
+        if (solid) theme.applyStyle(R.style.ThemeOverlay_Console_Solid, true)
         setContentView(R.layout.activity_main)
 
-        btnSelectModel = findViewById(R.id.btn_select_model)
-        tvModelPath = findViewById(R.id.tv_model_path)
-        switchEnableServer = findViewById(R.id.switch_enable_server)
-        tvStatus = findViewById(R.id.tv_status)
-        rgBackend = findViewById(R.id.rg_backend)
-        btnTestInference = findViewById(R.id.btn_test_inference)
-        btnTestVision = findViewById(R.id.btn_test_vision)
-        btnTestAudio = findViewById(R.id.btn_test_audio)
-        btnTestMultiTurn = findViewById(R.id.btn_test_multiturn)
-        btnTestHealth = findViewById(R.id.btn_test_health)
-        btnTestLoad = findViewById(R.id.btn_test_load)
-        tvLogs = findViewById(R.id.tv_logs)
-        
+        sphere = findViewById(R.id.sphere)
+        ui = ConsoleUi(this, findViewById(R.id.brief_host))
+        ivHeaderStatusLight = findViewById(R.id.iv_header_status_light)
+        tvHeaderStatusWord = findViewById(R.id.tv_header_status_word)
+        // Every tab binds its views before any of them restores, logs or asks for render().
+        backendTab = BackendTab(this)
+        tokensTab = TokensTab(this, backupTokensLauncher, restoreTokensLauncher)
+        serverTab = ServerTab(this, backendTab, selectModelLauncher, notificationPermissionLauncher, batteryExemptionLauncher)
+        testsAndLogs = TestsAndLogs(this, tokensTab, selectImageLauncher, requestPermissionLauncher, ::onFoldOpenChanged)
+
         // Navigation UI
-        val toolbar: com.google.android.material.appbar.MaterialToolbar = findViewById(R.id.toolbar)
+        toolbar = findViewById(R.id.toolbar)
         bottomNav = findViewById(R.id.bottom_navigation)
+        navRail = findViewById(R.id.nav_rail)
+        navPanel = findViewById(R.id.nav_panel)
         pageServer = findViewById(R.id.page_server)
         pageBackend = findViewById(R.id.page_backend)
         pageTokens = findViewById(R.id.page_tokens)
-        
-        bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_server -> {
-                    pageServer.visibility = android.view.View.VISIBLE
-                    pageBackend.visibility = android.view.View.GONE
-                    pageTokens.visibility = android.view.View.GONE
-                    toolbar.title = "Edge AI Server"
-                    true
-                }
-                R.id.nav_backend -> {
-                    pageServer.visibility = android.view.View.GONE
-                    pageBackend.visibility = android.view.View.VISIBLE
-                    pageTokens.visibility = android.view.View.GONE
-                    toolbar.title = "Backend Settings"
-                    true
-                }
-                R.id.nav_tokens -> {
-                    pageServer.visibility = android.view.View.GONE
-                    pageBackend.visibility = android.view.View.GONE
-                    pageTokens.visibility = android.view.View.VISIBLE
-                    toolbar.title = "API Token Management"
-                    updateAuthorizedAppsUI()
-                    true
-                }
-                else -> false
+        bottomNav?.setOnItemSelectedListener { showPage(it.itemId) }
+        navRail?.setOnItemSelectedListener { showPage(it.itemId) }
+        navPanel?.setNavigationItemSelectedListener { showPage(it.itemId) }
+        navRail?.let { rail ->
+            // Icons only: each keeps its title as its spoken name and gets it as a tip.
+            for (i in 0 until rail.menu.size()) {
+                val item = rail.menu.getItem(i)
+                rail.findViewById<View>(item.itemId)?.let { TooltipCompat.setTooltipText(it, item.title) }
             }
         }
-        
-        // Default title
-        toolbar.title = "Edge AI Server"
-        
-        // API Token UI
-        tvApiToken = findViewById(R.id.tv_api_token)
-        btnGenerateToken = findViewById(R.id.btn_generate_token)
-        btnCopyToken = findViewById(R.id.btn_copy_token)
-        btnDeleteToken = findViewById(R.id.btn_delete_token)
-        btnBackupTokens = findViewById(R.id.btn_backup_tokens)
-        btnRestoreTokens = findViewById(R.id.btn_restore_tokens)
-        // llPendingRequests & tvPendingLabel removed
-        findViewById<android.view.View>(R.id.ll_pending_requests)?.visibility = View.GONE
-        findViewById<android.view.View>(R.id.tv_pending_label)?.visibility = View.GONE
+        // Pressing the mark sends a ripple through the sphere (rule book 2.8 rule 9). The whole head is the target: 52 tall.
+        (navRail?.getHeaderView() ?: navPanel?.getHeaderView(0))?.setOnClickListener { sphere.ripple() }
+        onBackPressedDispatcher.addCallback(this, backToServer)
+        // Open only at the top of Server (rule book 3.2): the threshold is `sphere.openUntilScroll` (dp), the scroll in pixels.
+        val openUntilScroll = ConsoleTokens.Sphere.openUntilScroll * resources.displayMetrics.density
+        (pageServer as androidx.core.widget.NestedScrollView).setOnScrollChangeListener { _: androidx.core.widget.NestedScrollView, _: Int, y: Int, _: Int, _: Int ->
+            serverScrolledPastOpen = y > openUntilScroll
+            updateSphereStrength()
+        }
+        fillToBottom(pageServer, R.id.server_column)
+        fillToBottom(pageBackend, R.id.backend_panel)
+        fillToBottom(pageTokens, R.id.tokens_panel)
+        setUpEdgeToEdge()
+        attachFrosts()
 
-        llAuthorizedApps = findViewById(R.id.ll_authorized_apps)
-        tvAuthorizedLabel = findViewById(R.id.tv_authorized_label)
-        
-        // Initialize TokenManager
-        tokenManager = TokenManager.getInstance(this)
-        
-        // Refresh UI
-        updateAuthorizedAppsUI()
-        
-        // Restore existing token (use the first one if any exist)
-        val existingTokens = tokenManager.getAllTokens()
-        if (existingTokens.isNotEmpty()) {
-            currentToken = existingTokens.first()
-            updateTokenUI()
-            appendLog("Restored existing API token")
-        }
-        
-        // Token button listeners
-        setupTokenListeners()
+        // Saved state, in the order it has always been restored (the log lines follow it).
+        tokensTab.restore(savedInstanceState?.getString(STATE_TOKEN_FAILURE))
+        backendTab.restore()
+        serverTab.restore()
+        testsAndLogs.restore()
+        testsAndLogs.restoreState(savedInstanceState)
 
-        // Restore saved model path
-        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val savedPath = prefs.getString(KEY_MODEL_PATH, null)
-        if (savedPath != null) {
-            val file = File(savedPath)
-            if (file.exists()) {
-                selectedModelPath = savedPath
-                tvModelPath.text = savedPath
-                switchEnableServer.isEnabled = true
-                appendLog("Restored model path: $savedPath")
-            }
-        }
-
-        btnSelectModel.setOnClickListener {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-            }
-            selectModelLauncher.launch(intent)
-        }
-
-        switchEnableServer.setOnClickListener {
-             // We handle logic here instead of OnCheckedChangeListener to have better control over user interaction vs programmatic changes
-             if (switchEnableServer.isChecked) {
-                 if (selectedModelPath == null) {
-                     switchEnableServer.isChecked = false
-                     appendLog("Error: No model selected")
-                 } else {
-                     // Start server
-                     switchEnableServer.isEnabled = false // Disable until loaded
-                     startInferenceService()
-                     // Status will be updated by Broadcast
-                     appendLog("Starting server...")
-                 }
-             } else {
-                 // Stop server
-                 stopInferenceService()
-                 updateUIForStatus("Idle")
-                 appendLog("Stopping server...")
-             }
-        }
-
-        btnTestInference.setOnClickListener {
-            runTestInference()
-        }
-
-        btnTestVision.setOnClickListener {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "image/*"
-            }
-            selectImageLauncher.launch(intent)
-        }
-
-        btnTestAudio.setOnClickListener {
-            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startAudioRecording()
-            } else {
-                requestPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-            }
-        }
-        
-        btnTestMultiTurn.setOnClickListener { runTestMultiTurn() }
-        
-        btnTestHealth.setOnClickListener {
-            val token = getOrGenerateToken()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val result = performGetRequest("http://localhost:8080/v1/health", token)
-                    withContext(Dispatchers.Main) {
-                        appendLog("Health Check: $result")
-                    }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) {
-                        appendLog("Health Check Failed: ${e.message}")
-                    }
-                }
-            }
-        }
-        
-        btnTestLoad.setOnClickListener {
-            val token = getOrGenerateToken()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val result = performGetRequest("http://localhost:8080/v1/load", token)
-                    val json = JSONObject(result)
-                    val load = json.optInt("load", -1)
-                    withContext(Dispatchers.Main) {
-                        appendLog("Current Server Load: $load")
-                    }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) {
-                        appendLog("Get Load Failed: ${e.message}")
-                    }
-                }
-            }
-        }
-        
-        checkAndRequestPermissions()
-        requestIgnoreBatteryOptimizations()
+        testsAndLogs.setFoldOpen(savedInstanceState?.getBoolean(STATE_FOLD_OPEN) == true, animate = false)
+        showPage(savedInstanceState?.getInt(STATE_PAGE, R.id.nav_server) ?: R.id.nav_server, animate = false)
+        render()
     }
 
-    private fun getOrGenerateToken(): String {
-        if (currentToken != null) return currentToken!!
-        generateNewToken()
-        return currentToken!!
+    /**
+     * The only code that computes the controls' state: the status light, word and detail, enabled and checked states,
+     * reason lines, busy labels, the working movements and the error strip. Every event ends here; each tab applies its part.
+     */
+    override fun render() {
+        val status = ServerStatusStore.current
+        val probing = if (ContextProbeStore.running != null) setOf(BusyTask.PROBE_CONTEXT) else emptySet()
+        val c = ControlsPolicy.compute(
+            ControlsState(
+                status, serverTab.pendingAction, serverTab.hasModel, tokensTab.hasToken, busy + probing,
+                NetworkSetting.get(this), serverTab.replacedSinceFailure,
+            )
+        )
+        val word = getString(statusWordRes(c.kind))
+        ivHeaderStatusLight?.setImageLevel(c.kind.ordinal)
+        ivHeaderStatusLight?.let { ui.setLightPulsing(it, c.working) }
+        tvHeaderStatusWord?.text = word
+        sphere.setWorking(c.working)
+
+        serverTab.render(c, status, word)
+        testsAndLogs.render(c)
+        backendTab.render(status)
+        tokensTab.render(c)
     }
 
-    private fun setupTokenListeners() {
-        btnGenerateToken.setOnClickListener {
-            // Generate new token (or regenerate if one exists)
-            if (currentToken != null) {
-                // Ask user for confirmation before regenerating
-                androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("Generate New Token?")
-                    .setMessage("This will create a new token. The old token will still be valid. Continue?")
-                    .setPositiveButton("Generate") { _, _ ->
-                        generateNewToken()
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            } else {
-                generateNewToken()
-            }
-        }
-        
-        btnCopyToken.setOnClickListener {
-            currentToken?.let { token ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData.newPlainText("API Token", token)
-                clipboard.setPrimaryClip(clip)
-                Toast.makeText(this, getString(R.string.token_copied), Toast.LENGTH_SHORT).show()
-                appendLog("Token copied to clipboard")
-            }
-        }
-        
-        btnDeleteToken.setOnClickListener {
-            currentToken?.let { token ->
-                androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("Delete Token?")
-                    .setMessage("This will revoke the token. Any client using this token will lose access. Continue?")
-                    .setPositiveButton("Delete") { _, _ ->
-                        tokenManager.revokeToken(token)
-                        currentToken = null
-                        updateTokenUI()
-                        Toast.makeText(this, getString(R.string.token_deleted), Toast.LENGTH_SHORT).show()
-                        appendLog("Token deleted")
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            }
-        }
+    /** Marks [task] busy and redraws. Main thread. */
+    override fun startBusy(task: BusyTask) {
+        busy.add(task)
+        render()
+    }
 
-        btnBackupTokens.setOnClickListener {
-            val fileName = "edge_ai_tokens_${System.currentTimeMillis()}.json"
-            backupTokensLauncher.launch(fileName)
-        }
-
-        btnRestoreTokens.setOnClickListener {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/json"
-            }
-            restoreTokensLauncher.launch(arrayOf("application/json"))
+    /** Ends [task] from any thread (called from `finally` blocks). */
+    override fun endBusy(task: BusyTask) {
+        runOnUiThread {
+            busy.remove(task)
+            render()
         }
     }
 
-    private fun performBackup(uri: Uri) {
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val tokens = tokenManager.getAllTokens()
-                val json = gson.toJson(tokens)
-                contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    outputStream.write(json.toByteArray())
-                }
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@MainActivity, getString(R.string.tokens_backed_up), Toast.LENGTH_SHORT).show()
-                    appendLog("Tokens backed up to: $uri")
-                }
-            } catch (e: Exception) {
-                Log.e("MainActivity", "Backup failed", e)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@MainActivity, getString(R.string.backup_error), Toast.LENGTH_SHORT).show()
-                    appendLog("Backup failed: ${e.message}")
-                }
+    override fun appendLog(msg: String, newLine: Boolean) = testsAndLogs.appendLog(msg, newLine)
+
+    override fun ripple() = sphere.ripple()
+
+    override fun openBackend() {
+        showPage(R.id.nav_backend)
+    }
+
+    override fun showReason(view: TextView, reason: OffReason?) {
+        view.visibility = if (reason == null) View.GONE else View.VISIBLE
+        if (reason != null) view.text = getString(reasonRes(reason))
+    }
+
+    /** Shows one page: its visibility, the top bar title, the selected navigation item, Back and the sphere's strength. */
+    private fun showPage(itemId: Int, animate: Boolean = true): Boolean {
+        val (page, title) = when (itemId) {
+            R.id.nav_server -> pageServer to R.string.nav_server
+            R.id.nav_backend -> pageBackend to R.string.nav_backend
+            R.id.nav_tokens -> pageTokens to R.string.nav_tokens
+            else -> return false
+        }
+        val changed = currentPage != itemId || page.visibility != View.VISIBLE
+        currentPage = itemId
+        for (p in listOf(pageServer, pageBackend, pageTokens)) p.visibility = if (p === page) View.VISIBLE else View.GONE
+        toolbar.title = getString(title)
+        showTopBarFor(itemId)
+        applyFrame(itemId)
+        bottomNav?.menu?.findItem(itemId)?.isChecked = true
+        navRail?.menu?.findItem(itemId)?.isChecked = true
+        navPanel?.setCheckedItem(itemId)
+        backToServer.isEnabled = itemId != R.id.nav_server
+        updateSphereStrength()
+        // A change of tab wakes a resting sphere (rule book 3.1).
+        if (changed) sphere.wake()
+        if (animate && changed && ValueAnimator.areAnimatorsEnabled()) {
+            AnimatorInflater.loadAnimator(this, R.animator.fade_scale).apply { setTarget(page) }.start()
+        }
+        return true
+    }
+
+    /**
+     * The phone's top bar has no panel behind it, so the sphere shows through (one background from top to bottom); on the open
+     * Server screen its title is bare (the dots give way to its words), on the reading pages one rule runs under it, as drawn.
+     */
+    private fun showTopBarFor(itemId: Int) {
+        // The wide frames keep their own bars (the frame story): only the phone's top bar changes.
+        if (findViewById<View?>(R.id.frame_row) != null) return
+        val bare = itemId == R.id.nav_server && !testsAndLogs.isFoldOpen
+        findViewById<View>(R.id.toolbar_rule).visibility = if (bare) View.GONE else View.VISIBLE
+        for (i in 0 until toolbar.childCount) {
+            val title = toolbar.getChildAt(i) as? TextView ?: continue
+            if (bare) DotSphereView.markBare(DotSphereView.Bare.WORDS, title) else title.setTag(R.id.sphere_bare, null)
+        }
+    }
+
+    /**
+     * The rail and navigation-panel frames follow the tab ([FramePolicy]): on Server the piece is solid and its frost hidden, the
+     * header is bare (no panel, the dots give way to its name, no light, word or tick rule); on Backend and Tokens the piece is
+     * the frosted glass again and the header is the panel, at 1024 and over with its light, word and tick rule. The phone has
+     * none of these views and keeps [showTopBarFor].
+     */
+    private fun applyFrame(itemId: Int) {
+        if (findViewById<View?>(R.id.frame_row) == null) return
+        val page = when (itemId) {
+            R.id.nav_backend -> Page.BACKEND
+            R.id.nav_tokens -> Page.TOKENS
+            else -> if (testsAndLogs.isFoldOpen) Page.SERVER_READING else Page.SERVER
+        }
+        val navPiece: View = navRail ?: navPanel ?: return
+        navPiece.setBackgroundResource(if (FramePolicy.navSolid(page)) R.drawable.nav_solid_background else R.drawable.float_background)
+        findViewById<View?>(R.id.frost_nav)?.visibility = if (FramePolicy.navSolid(page)) View.GONE else View.VISIBLE
+
+        val computerFrame = findViewById<View?>(R.id.content_header) != null
+        // The panel sits on the header piece itself: the content header at 1024 and over, the top bar on the rail.
+        val header: View = findViewById<View?>(R.id.content_header) ?: toolbar
+        val bare = FramePolicy.headerBare(page)
+        header.setBackgroundResource(if (bare) 0 else R.drawable.page_panel)
+        header.elevation = resources.getDimension(if (bare) R.dimen.elevation_none else R.dimen.page_panel_elevation)
+        for (i in 0 until toolbar.childCount) {
+            val title = toolbar.getChildAt(i) as? TextView ?: continue
+            if (bare) DotSphereView.markBare(DotSphereView.Bare.WORDS, title) else title.setTag(R.id.sphere_bare, null)
+        }
+        val status = if (FramePolicy.headerShowsStatus(computerFrame, page)) View.VISIBLE else View.GONE
+        ivHeaderStatusLight?.visibility = status
+        tvHeaderStatusWord?.visibility = status
+        findViewById<View?>(R.id.header_tick_rule)?.visibility = status
+    }
+
+    /** Keeps a page's reading panel reaching the bottom of the screen when its content is shorter than the page. */
+    private fun fillToBottom(page: View, panelId: Int) {
+        val panel = page.findViewById<View>(panelId)
+        page.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val offset = panel.top
+            val min = maxOf(0, bottom - top - offset)
+            if (panel.minimumHeight != min) panel.post { panel.minimumHeight = min }
+        }
+    }
+
+    /**
+     * Tests and logs opened or shut. Open, the Server tab is a reading screen (the sphere dims, the top block is the status line),
+     * shown from its top; shut, it is the open screen again.
+     */
+    private fun onFoldOpenChanged(open: Boolean) {
+        serverTab.setReading(open)
+        if (open) pageServer.scrollTo(0, 0)
+        showTopBarFor(currentPage)
+        applyFrame(currentPage)
+        updateSphereStrength()
+        render()
+    }
+
+    /** Open at the top of Server with Tests and logs shut; reading strength once its headline has scrolled away, and on every other page. */
+    private fun updateSphereStrength() {
+        sphere.setOpen(currentPage == R.id.nav_server && !serverScrolledPastOpen && !testsAndLogs.isFoldOpen)
+    }
+
+    /**
+     * Draws behind the system bars and keeps content clear of them and of the keyboard (rule book Part 6). Bar icons follow
+     * day and night here, for every API level.
+     */
+    private fun setUpEdgeToEdge() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !night
+            isAppearanceLightNavigationBars = !night
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        // The background also fills a camera cutout on a short edge (landscape); the insets below keep content clear of it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        val gap = resources.getDimensionPixelSize(R.dimen.floating_gap)
+        val topBarHeight = resources.getDimensionPixelSize(R.dimen.top_bar_height)
+        val briefHost = findViewById<View>(R.id.brief_host)
+        val frameRow = findViewById<View?>(R.id.frame_row)
+        val column = findViewById<View>(R.id.content_column)
+        val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        val phoneNav = bottomNav
+        if (frameRow == null && phoneNav != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(column) { _, insets ->
+                val b = insets.getInsets(bars)
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                val typing = insets.isVisible(WindowInsetsCompat.Type.ime())
+                // The bar reaches under the status bar; its own height stays clear of it.
+                toolbar.updatePadding(top = b.top)
+                toolbar.minimumHeight = topBarHeight + b.top
+                column.updatePadding(left = b.left, right = b.right, bottom = if (typing) ime.bottom else 0)
+                // While typing, the field rides above the keyboard and the bottom bar steps aside.
+                phoneNav.visibility = if (typing) View.GONE else View.VISIBLE
+                briefHost.updatePadding(bottom = if (typing) ime.bottom else b.bottom + phoneNav.height)
+                insets
+            }
+            phoneNav.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                if (bottom - top != oldBottom - oldTop) ViewCompat.requestApplyInsets(column)
+            }
+        } else if (frameRow != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(frameRow) { _, insets ->
+                val b = insets.getInsets(bars)
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                val bottom = maxOf(b.bottom, ime.bottom)
+                frameRow.updatePadding(left = gap + b.left, top = gap + b.top, right = gap + b.right, bottom = gap + bottom)
+                briefHost.updatePadding(bottom = gap + bottom)
+                // The frame has made room; the rail and the navigation panel must not pad again.
+                WindowInsetsCompat.CONSUMED
             }
         }
     }
 
-    private fun performRestore(uri: Uri) {
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                contentResolver.openInputStream(uri)?.use { inputStream ->
-                    val json = inputStream.bufferedReader().readText()
-                    val type = object : com.google.gson.reflect.TypeToken<Set<String>>() {}.type
-                    val tokens: Set<String> = gson.fromJson(json, type)
-                    
-                    tokenManager.addTokens(tokens)
-                    
-                    withContext(Dispatchers.Main) {
-                        if (currentToken == null && tokens.isNotEmpty()) {
-                            currentToken = tokens.first()
-                            updateTokenUI()
-                        }
-                        Toast.makeText(this@MainActivity, getString(R.string.tokens_restored), Toast.LENGTH_SHORT).show()
-                        appendLog("Tokens restored from: $uri")
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("MainActivity", "Restore failed", e)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@MainActivity, getString(R.string.restore_error), Toast.LENGTH_SHORT).show()
-                    appendLog("Restore failed: ${e.message}")
-                }
-            }
-        }
-    }
-    
-    private fun generateNewToken() {
-        currentToken = tokenManager.generateToken()
-        updateTokenUI()
-        Toast.makeText(this, getString(R.string.token_generated), Toast.LENGTH_SHORT).show()
-        appendLog("New API token generated: ${currentToken?.take(8)}...")
-    }
-    
-    private fun updateTokenUI() {
-        if (currentToken != null) {
-            tvApiToken.text = currentToken
-            btnCopyToken.isEnabled = true
-            btnDeleteToken.isEnabled = true
-        } else {
-            tvApiToken.text = getString(R.string.no_token_generated)
-            btnCopyToken.isEnabled = false
-            btnDeleteToken.isEnabled = false
-        }
+    /**
+     * On API 31 and later in glass mode, frosts the floating navigation piece (rail or navigation panel) with a blurred
+     * copy of the sphere. Content panels use the light glass tint alone: rule book 2.1 keeps their blur "almost none", and a
+     * blurred copy behind every panel cost about two thirds of CPU decode speed on the test emulator.
+     */
+    private fun attachFrosts() {
+        if (solid || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val r = resources
+        val panel = floatArrayOf(
+            r.getDimension(ConsoleR.dimen.console_radius_panel_top_left),
+            r.getDimension(ConsoleR.dimen.console_radius_panel_top_right),
+            r.getDimension(ConsoleR.dimen.console_radius_panel_bottom_right),
+            r.getDimension(ConsoleR.dimen.console_radius_panel_bottom_left),
+        )
+        findViewById<SphereFrostView?>(R.id.frost_nav)?.attach(sphere, r.getDimension(ConsoleR.dimen.console_glass_float_blur), panel)
     }
 
-    private fun updateAuthorizedAppsUI() {
-        val mappings = tokenManager.getTokenMappings()
-        llAuthorizedApps.removeAllViews()
-        
-        if (mappings.isEmpty()) {
-            tvAuthorizedLabel.visibility = View.GONE
-            return
-        }
-        
-        tvAuthorizedLabel.visibility = View.VISIBLE
-        mappings.forEach { (pkgName, token) ->
-            val itemView = layoutInflater.inflate(android.R.layout.simple_list_item_2, llAuthorizedApps, false)
-            itemView.setPadding(32, 16, 32, 16)
-            val text1 = itemView.findViewById<TextView>(android.R.id.text1)
-            val text2 = itemView.findViewById<TextView>(android.R.id.text2)
-            
-            text1.text = pkgName
-            text2.text = "Token: ${token.take(8)}... (Tap to Revoke)"
-            
-            itemView.setOnClickListener {
-                androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("Revoke Access")
-                    .setMessage("Revoke API access for '$pkgName'? All active conversations for this token will be closed.")
-                    .setPositiveButton("Revoke") { _, _ ->
-                        val tokenToRevoke = mappings[pkgName]
-                        if (tokenToRevoke != null) {
-                            tokenManager.revokeToken(tokenToRevoke)
-                            if (currentToken == tokenToRevoke) {
-                                currentToken = null
-                                updateTokenUI()
-                            }
-                            updateAuthorizedAppsUI()
-                            appendLog("Revoked access for $pkgName")
-                        }
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            }
-            llAuthorizedApps.addView(itemView)
-        }
+    private fun reasonRes(reason: OffReason) = when (reason) {
+        OffReason.SELECT_MODEL_FIRST -> R.string.reason_select_model_first
+        OffReason.WAIT_FOR_COPY -> R.string.reason_wait_for_copy
+        OffReason.START_SERVER_FIRST -> R.string.reason_start_server_first
+        OffReason.GENERATE_TOKEN_FIRST -> R.string.reason_generate_token_first
+        OffReason.WAIT_FOR_PROBE -> R.string.reason_wait_for_probe
+        OffReason.WAIT_FOR_TEST -> R.string.reason_wait_for_test
     }
 
-    private fun checkAndRequestPermissions() {
-        val permissions = mutableListOf<String>()
-        
-        permissions.add(android.Manifest.permission.RECORD_AUDIO)
-        
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            permissions.add(android.Manifest.permission.READ_MEDIA_IMAGES)
-            permissions.add(android.Manifest.permission.READ_MEDIA_AUDIO)
-            permissions.add(android.Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            permissions.add(android.Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
-        
-        val permissionsToRequest = permissions.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-        
-        if (permissionsToRequest.isNotEmpty()) {
-            requestMultiplePermissionsLauncher.launch(permissionsToRequest.toTypedArray())
-        }
-    }
-
-    private fun requestIgnoreBatteryOptimizations() {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-                appendLog("Requesting battery optimization exclusion...")
-                try {
-                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = Uri.parse("package:$packageName")
-                    }
-                    startActivity(intent)
-                } catch (e: Exception) {
-                    appendLog("Error requesting battery optimization: ${e.message}")
-                }
-            }
-        }
-    }
-
-    private var audioFile: File? = null
-    private var isRecording = false
-    private var recordingJob: Job? = null
-
-    private val SAMPLE_RATE = 16000
-    private val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
-    private val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-
-    private fun startAudioRecording() {
-        if (isRecording) return
-        isRecording = true
-
-        tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_recording)
-        appendLog("Recording for 5 seconds...")
-
-        try {
-            audioFile = File(cacheDir, "test_audio.wav")
-            val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-            
-            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                appendLog("Permission missing")
-                return
-            }
-            
-            val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT, bufferSize)
-            
-            recordingJob = CoroutineScope(Dispatchers.IO).launch {
-                val data = ByteArray(bufferSize)
-                FileOutputStream(audioFile).use { output ->
-                    // Leave space for 44-byte WAV header
-                    output.write(ByteArray(44)) 
-                    
-                    recorder.startRecording()
-                    val startTime = System.currentTimeMillis()
-                    
-                    while (isRecording && System.currentTimeMillis() - startTime < 5000) {
-                        val read = recorder.read(data, 0, data.size)
-                        if (read > 0) {
-                            output.write(data, 0, read)
-                        }
-                    }
-                    
-                    recorder.stop()
-                    recorder.release()
-                }
-
-                // Add WAV header
-                addWavHeader(audioFile!!)
-
-                withContext(Dispatchers.Main) {
-                    stopAudioRecording()
-                }
-            }
-
-        } catch (e: Exception) {
-            isRecording = false
-            appendLog("Recording Failed: ${e.message}")
-            tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_ready)
-        }
-    }
-
-    private fun addWavHeader(file: File) {
-         // (WAV Header generation code omitted for brevity as it was already correct, just keeping it same)
-         val totalAudioLen = file.length() - 44
-        val totalDataLen = totalAudioLen + 36
-        val sampleRate = SAMPLE_RATE.toLong()
-        val channels = 1
-        val byteRate = 16 * sampleRate * channels / 8
-
-        val header = ByteArray(44)
-        header[0] = 'R'.code.toByte() // RIFF/WAV header
-        header[1] = 'I'.code.toByte()
-        header[2] = 'F'.code.toByte()
-        header[3] = 'F'.code.toByte()
-        header[4] = (totalDataLen and 0xff).toByte()
-        header[5] = (totalDataLen shr 8 and 0xff).toByte()
-        header[6] = (totalDataLen shr 16 and 0xff).toByte()
-        header[7] = (totalDataLen shr 24 and 0xff).toByte()
-        header[8] = 'W'.code.toByte()
-        header[9] = 'A'.code.toByte()
-        header[10] = 'V'.code.toByte()
-        header[11] = 'E'.code.toByte()
-        header[12] = 'f'.code.toByte() // 'fmt ' chunk
-        header[13] = 'm'.code.toByte()
-        header[14] = 't'.code.toByte()
-        header[15] = ' '.code.toByte()
-        header[16] = 16 // 4 bytes: size of 'fmt ' chunk
-        header[17] = 0
-        header[18] = 0
-        header[19] = 0
-        header[20] = 1 // format = 1 (PCM)
-        header[21] = 0
-        header[22] = channels.toByte()
-        header[23] = 0
-        header[24] = (sampleRate and 0xff).toByte()
-        header[25] = (sampleRate shr 8 and 0xff).toByte()
-        header[26] = (sampleRate shr 16 and 0xff).toByte()
-        header[27] = (sampleRate shr 24 and 0xff).toByte()
-        header[28] = (byteRate and 0xff).toByte()
-        header[29] = (byteRate shr 8 and 0xff).toByte()
-        header[30] = (byteRate shr 16 and 0xff).toByte()
-        header[31] = (byteRate shr 24 and 0xff).toByte()
-        header[32] = (1 * 16 / 8).toByte() // block align
-        header[33] = 0
-        header[34] = 16 // bits per sample
-        header[35] = 0
-        header[36] = 'd'.code.toByte()
-        header[37] = 'a'.code.toByte()
-        header[38] = 't'.code.toByte()
-        header[39] = 'a'.code.toByte()
-        header[40] = (totalAudioLen and 0xff).toByte()
-        header[41] = (totalAudioLen shr 8 and 0xff).toByte()
-        header[42] = (totalAudioLen shr 16 and 0xff).toByte()
-        header[43] = (totalAudioLen shr 24 and 0xff).toByte()
-
-        val raf = java.io.RandomAccessFile(file, "rw")
-        raf.seek(0)
-        raf.write(header)
-        raf.close()
-    }
-
-    private fun stopAudioRecording() {
-        isRecording = false
-        appendLog("Recording finished.")
-        runTestAudio()
-    }
-
-    private fun runTestAudio() {
-        val file = audioFile ?: return
-        val token = getOrGenerateToken()
-        
-        appendLog("=== Starting Audio Test (Streaming) ===")
-        CoroutineScope(Dispatchers.IO).launch {
-             try {
-                // Step 3: Encode audio
-                val bytes = file.readBytes()
-                val base64Audio = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                
-                val messages = listOf(
-                    ChatMessage("user", gson.toJsonTree(listOf(
-                        mapOf("type" to "text", "text" to "What is in this audio?"),
-                        mapOf("type" to "audio_url", "audio_url" to mapOf("url" to "data:audio/wav;base64,$base64Audio"))
-                    )))
-                )
-
-                val req = ChatCompletionRequest(model = "gemma-audio", messages = messages, stream = true)
-
-                withContext(Dispatchers.Main) {
-                    appendLog("Assistant: ", newLine = false)
-                }
-
-                performStreamingChatRequest(req, token) { chunk ->
-                    runOnUiThread { appendLog(chunk, newLine = false) }
-                }
-
-                withContext(Dispatchers.Main) {
-                    appendLog("\n=== Audio Test Complete ===")
-                    tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_ready)
-                }
-             } catch (e: Exception) {
-                 withContext(Dispatchers.Main) {
-                     appendLog("\n❌ Audio Test Failed: ${e.message}")
-                     tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_error)
-                 }
-             } finally {
-                 file.delete()
-             }
-        }
-    }
-
-    private fun runTestVision(imageUri: Uri) {
-        val token = getOrGenerateToken()
-        tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_selecting_image)
-        appendLog("=== Starting Vision Test (Streaming) ===")
-
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                // Encode image
-                val base64Image = getBase64EncodedImage(imageUri)
-                if (base64Image == null) {
-                    withContext(Dispatchers.Main) {
-                         appendLog("❌ Could not encode image")
-                    }
-                    return@launch
-                }
-
-                val messages = listOf(
-                    ChatMessage("user", gson.toJsonTree(listOf(
-                        mapOf("type" to "text", "text" to "What is in this image?"),
-                        mapOf("type" to "image_url", "image_url" to mapOf("url" to "data:image/jpeg;base64,$base64Image"))
-                    )))
-                )
-
-                val req = ChatCompletionRequest(model = "gemma-vision", messages = messages, stream = true)
-
-                withContext(Dispatchers.Main) {
-                    appendLog("Assistant: ", newLine = false)
-                }
-
-                performStreamingChatRequest(req, token) { chunk ->
-                    runOnUiThread { appendLog(chunk, newLine = false) }
-                }
-
-                withContext(Dispatchers.Main) {
-                    appendLog("\n=== Vision Test Complete ===")
-                    tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_ready)
-                }
-            } catch (e: Exception) {
-                 withContext(Dispatchers.Main) {
-                     appendLog("\n❌ Vision Test Failed: ${e.message}")
-                     tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_error)
-                 }
-            }
-        }
-    }
-
-    private fun getBase64EncodedImage(uri: Uri): String? {
-        return try {
-            contentResolver.openInputStream(uri)?.use { input ->
-                val bytes = input.readBytes()
-                android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error encoding image", e)
-            null
-        }
-    }
-
-    private fun copyModelFile(uri: Uri) {
-        tvStatus.text = getString(R.string.status_label) + " Copying..."
-        appendLog("Copying model file...")
-
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val fileName = getFileName(uri) ?: "model.litertlm"
-                // Ensure it ends with a valid extension, or append .litertlm as default
-                val validFileName = if (fileName.endsWith(".litertlm") || fileName.endsWith(".bin") || fileName.endsWith(".tflite")) {
-                    fileName
-                } else {
-                    "$fileName.litertlm"
-                }
-
-                val destinationFile = File(filesDir, validFileName)
-
-                contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(destinationFile).use { output ->
-                        input.copyTo(output)
-                    }
-                }
-
-                selectedModelPath = destinationFile.absolutePath
-
-                // Save path
-                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                    .putString(KEY_MODEL_PATH, selectedModelPath)
-                    .apply()
-
-                withContext(Dispatchers.Main) {
-                    tvModelPath.text = selectedModelPath
-                    switchEnableServer.isEnabled = true
-                    tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_idle)
-                    appendLog("Model copied to: $selectedModelPath")
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error copying file", e)
-                withContext(Dispatchers.Main) {
-                    tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_error)
-                    appendLog("Error copying file: ${e.message}")
-                }
-            }
-        }
-    }
-
-    private fun getFileName(uri: Uri): String? {
-        var result: String? = null
-        if (uri.scheme == "content") {
-            val cursor = contentResolver.query(uri, null, null, null, null)
-            cursor?.use {
-                if (it.moveToFirst()) {
-                    val index = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index != -1) {
-                        result = it.getString(index)
-                    }
-                }
-            }
-        }
-        if (result == null) {
-            result = uri.path
-            val cut = result?.lastIndexOf('/')
-            if (cut != null && cut != -1) {
-                result = result?.substring(cut + 1)
-            }
-        }
-        return result
-    }
-
-    private fun startInferenceService() {
-        val selectedBackend = when(rgBackend.checkedRadioButtonId) {
-            R.id.rb_cpu -> "CPU"
-            R.id.rb_gpu -> "GPU"
-            R.id.rb_npu -> "NPU"
-            else -> "GPU"
-        }
-
-        val intent = Intent(this, InferenceService::class.java).apply {
-            putExtra(InferenceService.EXTRA_MODEL_PATH, selectedModelPath)
-            putExtra(InferenceService.EXTRA_BACKEND, selectedBackend)
-        }
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
-        }
-    }
-
-    private fun stopInferenceService() {
-        val intent = Intent(this, InferenceService::class.java).apply {
-            action = InferenceService.ACTION_STOP
-        }
-        startService(intent)
-    }
-
-    private fun updateUIForStatus(status: String) {
-        val baseStatus = getString(R.string.status_label) + " " + status
-        
-        if (status.contains("loaded", ignoreCase = true)) {
-            switchEnableServer.isEnabled = true
-            switchEnableServer.isChecked = true
-            btnTestInference.isEnabled = true
-            btnTestVision.isEnabled = true
-            btnTestAudio.isEnabled = true
-            btnTestMultiTurn.isEnabled = true
-            btnTestHealth.isEnabled = true
-            btnTestLoad.isEnabled = true
-            tvStatus.text = "$baseStatus (http://localhost:8080)"
-        } else if (status.contains("Error", ignoreCase = true)) {
-            switchEnableServer.isEnabled = true
-            switchEnableServer.isChecked = false
-            btnTestInference.isEnabled = false
-            btnTestVision.isEnabled = false
-            btnTestAudio.isEnabled = false
-            btnTestMultiTurn.isEnabled = false
-            btnTestHealth.isEnabled = false
-            btnTestLoad.isEnabled = false
-            tvStatus.text = baseStatus
-        } else if (status.contains("Initializing", ignoreCase = true) || 
-                   status.contains("Loading", ignoreCase = true) ||
-                   status.contains("Verifying", ignoreCase = true) ||
-                   status.contains("Restoring", ignoreCase = true) ||
-                   status.contains("Service starting", ignoreCase = true)) {
-            switchEnableServer.isEnabled = false
-            switchEnableServer.isChecked = true
-            tvStatus.text = baseStatus
-        } else if (status.contains("Idle", ignoreCase = true)) {
-            switchEnableServer.isEnabled = (selectedModelPath != null)
-            switchEnableServer.isChecked = false
-            btnTestInference.isEnabled = false
-            tvStatus.text = baseStatus
-        } else {
-            tvStatus.text = baseStatus
-        }
-    }
-
-    private fun runTestInference() {
-        val token = getOrGenerateToken()
-        appendLog("=== Starting Inference Test (Streaming) ===")
-
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val messages = listOf(ChatMessage("user", JsonPrimitive("Hello!")))
-                // Enable streaming
-                val req = ChatCompletionRequest(model = "gemma", messages = messages, stream = true)
-
-                withContext(Dispatchers.Main) {
-                    appendLog("User: Hello!")
-                    appendLog("Assistant: ", newLine = false)
-                }
-
-                performStreamingChatRequest(req, token) { chunk ->
-                    runOnUiThread {
-                        appendLog(chunk, newLine = false)
-                    }
-                }
-                
-                withContext(Dispatchers.Main) {
-                    appendLog("\n=== Test Complete ===")
-                    tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_ready)
-                }
-            } catch (e: Exception) {
-                 withContext(Dispatchers.Main) {
-                     appendLog("\n❌ Test Failed: ${e.message}")
-                     tvStatus.text = getString(R.string.status_label) + " " + getString(R.string.status_error)
-                 }
-            }
-        }
-    }
-
-    private fun runTestMultiTurn() {
-        val token = getOrGenerateToken()
-        appendLog("=== Starting Multi-Turn Test (Streaming) ===")
-
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                // Turn 1
-                val messages = mutableListOf(ChatMessage("user", JsonPrimitive("Hello! Who are you?")))
-                var req = ChatCompletionRequest(model = "gemma", messages = messages, stream = true)
-
-                withContext(Dispatchers.Main) {
-                    appendLog("User: Hello! Who are you?")
-                    appendLog("Assistant: ", newLine = false)
-                }
-                
-                var reply1 = ""
-                performStreamingChatRequest(req, token) { chunk ->
-                    reply1 += chunk
-                    runOnUiThread { appendLog(chunk, newLine = false) }
-                }
-                messages.add(ChatMessage("assistant", JsonPrimitive(reply1)))
-                withContext(Dispatchers.Main) { appendLog("\n") }
-                
-                // Turn 2
-                delay(1000)
-                messages.add(ChatMessage("user", JsonPrimitive("What did I just ask?")))
-                withContext(Dispatchers.Main) {
-                    appendLog("User: What did I just ask?")
-                    appendLog("Assistant: ", newLine = false)
-                }
-
-                req = ChatCompletionRequest(model = "gemma", messages = messages, stream = true)
-                var reply2 = ""
-                performStreamingChatRequest(req, token) { chunk ->
-                    reply2 += chunk
-                    runOnUiThread { appendLog(chunk, newLine = false) }
-                }
-                
-                withContext(Dispatchers.Main) {
-                    appendLog("\n=== Multi-Turn Test Complete ===")
-                }
-
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { appendLog("\n❌ Error: ${e.message}") }
-            }
-        }
-    }
-
-    private fun performChatRequest(req: ChatCompletionRequest, token: String): ChatCompletionResponse {
-        val url = URL("http://localhost:8080/v1/chat/completions")
-        val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Authorization", "Bearer $token")
-        conn.doOutput = true
-
-        val jsonInput = gson.toJson(req)
-        OutputStreamWriter(conn.outputStream).use { it.write(jsonInput) }
-
-        val responseCode = conn.responseCode
-        if (responseCode == HttpURLConnection.HTTP_OK) {
-            val responseString = BufferedReader(InputStreamReader(conn.inputStream)).readText()
-            return gson.fromJson(responseString, ChatCompletionResponse::class.java)
-        } else {
-            val errorString = try {
-                 BufferedReader(InputStreamReader(conn.errorStream)).readText()
-            } catch (e: Exception) { "Unknown error" }
-            throw Exception("HTTP $responseCode: $errorString")
-        }
-    }
-
-    private fun performStreamingChatRequest(req: ChatCompletionRequest, token: String, onChunk: (String) -> Unit) {
-        val url = URL("http://localhost:8080/v1/chat/completions")
-        val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Authorization", "Bearer $token")
-        conn.doOutput = true
-
-        val jsonInput = gson.toJson(req)
-        OutputStreamWriter(conn.outputStream).use { it.write(jsonInput) }
-
-        val responseCode = conn.responseCode
-        if (responseCode == HttpURLConnection.HTTP_OK) {
-            BufferedReader(InputStreamReader(conn.inputStream)).use { reader ->
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    val currentLine = line ?: continue
-                    if (currentLine.startsWith("data: ")) {
-                        val data = currentLine.substring(6)
-                        if (data == "[DONE]") break
-
-                        try {
-                            val chunk = gson.fromJson(data, ChatCompletionChunk::class.java)
-                            val content = chunk.choices.firstOrNull()?.delta?.content
-                            if (!content.isNullOrEmpty()) {
-                                onChunk(content)
-                            }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error parsing chunk", e)
-                        }
-                    }
-                }
-            }
-        } else {
-            val errorString = try {
-                 BufferedReader(InputStreamReader(conn.errorStream)).readText()
-            } catch (e: Exception) { "Unknown error" }
-            throw Exception("HTTP $responseCode: $errorString")
-        }
-    }
-
-    private fun performGetRequest(urlString: String, token: String): String {
-        val url = URL(urlString)
-        val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "GET"
-        conn.setRequestProperty("Authorization", "Bearer $token")
-
-        val responseCode = conn.responseCode
-        if (responseCode == HttpURLConnection.HTTP_OK) {
-            return BufferedReader(InputStreamReader(conn.inputStream)).readText()
-        } else {
-             throw Exception("HTTP $responseCode")
-        }
-    }
-
-    private fun appendLog(msg: String, newLine: Boolean = true) {
-        val current = tvLogs.text.toString()
-        if (newLine) {
-            tvLogs.text = "$current\n$msg"
-        } else {
-            tvLogs.text = "$current$msg"
-        }
+    private fun statusWordRes(kind: ServerStatus) = when (kind) {
+        ServerStatus.OFF -> R.string.status_word_off
+        ServerStatus.STARTING -> R.string.status_word_starting
+        ServerStatus.READY -> R.string.status_word_ready
+        ServerStatus.ERROR -> R.string.status_word_error
     }
 
     companion object {
         private const val TAG = "MainActivity"
-        private const val PREFS_NAME = "litertlm_prefs"
-        private const val KEY_MODEL_PATH = "model_path"
+        /** Where the app's own server listens; the diagnostics tests call it and the Server page shows it. */
+        internal const val SERVER_PORT = 8080
+        internal const val SERVER_ADDRESS = "http://localhost:$SERVER_PORT"
+        /** The UI's settings file: the model path (ServerTab), the backend settings (BackendTab), the explain-card answers. */
+        internal const val PREFS_NAME = "litertlm_prefs"
+        private const val STATE_PAGE = "page"
+        private const val STATE_FOLD_OPEN = "fold_open"
+        /** The Tokens tab's failed backup or restore, so its notice outlives a re-creation. */
+        private const val STATE_TOKEN_FAILURE = "token_failure"
+        /** Debug builds only: start with solid surfaces, to check the solid look on an API level that can blur. */
+        const val EXTRA_FORCE_SOLID = "console_solid"
+        /** Sent by the notification's press ([ServingNotification]): show the Server tab. */
+        const val ACTION_SHOW_SERVER = "com.aanand.edgeaicore.SHOW_SERVER"
     }
 }

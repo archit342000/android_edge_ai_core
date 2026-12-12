@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Night: see values/solid.xml. -->
+<resources>
+    <color name="solid_well">#FF141415</color>
+    <color name="solid_accent_soft">#FF172431</color>
+</resources>

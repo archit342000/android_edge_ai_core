@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "3.0.0",
+      "changes": [
+        "New look on the Console at Rest design system: Server, Backend, Tokens and Tests and logs redrawn, with the sphere, new icons and a notification that follows the server's state",
+        "Breaking: with no model to load the server does not run, so clients are refused a connection where /health used to answer 503",
+        "Breaking: errors use the nested OpenAI shape, {\"error\": {\"message\", \"type\", \"code\"}}",
+        "The server listens on this phone only unless Allow other devices is on",
+        "/v1/models reports each model's context size; a context size can be tried from the Backend tab",
+        "Tokens: the token is hidden until shown, Replace token asks first, and the Authorised apps list is gone",
+        "Engine upgrade: tools, response format, thinking, stop sequences, real token usage, request limits, cancel on disconnect, and a fall back from GPU to CPU",
+        "Release builds are signed with the app's own key"
+      ]
+    },
+    {
       "version": "2.0.0",
       "changes": [
         "Migrated from AIDL to OpenAI-style REST API server",
@@ -145,7 +158,6 @@
       "changes": [
         "Major architecture overhaul: Transitioned to a stateful conversation-based model",
         "Implemented unique Conversation IDs with persistent engine state",
-        "Support for 32k context window (32,768 tokens)",
         "Raw message appending: All messages in a request are added to the engine state",
         "Sync/Async hybrid flow for reliable multi-message processing",
         "Added TTL (Time-To-Live) management with automatic resource cleanup",

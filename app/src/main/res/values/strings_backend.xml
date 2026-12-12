@@ -1,0 +1,36 @@
+<resources>
+    <!-- Strings of the Backend tab (BackendTab). -->
+
+    <!-- Section labels -->
+    <string name="section_engine">Engine</string>
+    <string name="section_encoders">Encoders</string>
+
+    <!-- Backend tab -->
+    <string name="backend_title">Backend</string>
+    <string name="backend_help">The chip that runs the model. Some models only work on one of them.</string>
+    <string name="backend_cpu">CPU</string>
+    <string name="backend_gpu">GPU</string>
+    <string name="backend_npu">NPU</string>
+    <string name="context_size_title">Context size (tokens)</string>
+    <string name="optional">optional</string>
+    <string name="context_size_hint">4096</string>
+    <string name="context_size_help">How much the model can hold at once, your words and its replies together. Leave it empty for the model’s own size; a model that can grow, such as Gemma 4, then runs at 131,072. Smaller uses less memory.</string>
+    <string name="context_size_invalid">Enter a whole number above 0, or leave it empty.</string>
+    <string name="speculative_title">Speculative decoding</string>
+    <string name="speculative_help">Faster replies for models that include a drafter, such as Gemma 4. Adaptive uses it only while it is faster.</string>
+    <string name="speculative_off">Off</string>
+    <string name="speculative_on">On</string>
+    <string name="speculative_adaptive">Adaptive</string>
+    <string name="encoder_vision_title">Vision encoder</string>
+    <string name="encoder_audio_title">Audio encoder</string>
+    <string name="encoder_help">Where the image and sound parts of a model run. Auto follows the backend above; models without them ignore this.</string>
+    <string name="encoder_auto">Auto</string>
+    <string name="settings_saving">Saving</string>
+    <string name="settings_saved">Saved</string>
+    <string name="settings_not_saved">Not saved</string>
+    <string name="settings_note">Applies the next time the server starts.</string>
+
+    <!-- The note about the running model's maximum: %1$s the model, %2$s its stated maximum, %3$s the typed size (numbers grouped) -->
+    <string name="context_note_clamped">%1$s allows up to %2$s tokens, so it will run at %2$s.</string>
+    <string name="context_note_dynamic">%1$s states %2$s tokens and can go above it, so %3$s is kept.</string>
+</resources>

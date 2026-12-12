@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- .switch::after: a 20 knob, 4 in from the track edge -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="@dimen/switch_track_height" android:height="@dimen/switch_track_height">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+    <item android:left="@dimen/switch_thumb_inset" android:top="@dimen/switch_thumb_inset" android:right="@dimen/switch_thumb_inset" android:bottom="@dimen/switch_thumb_inset">
+        <shape android:shape="oval">
+            <!-- White, coloured by the style's thumbTint (console_switch_thumb): a translucent fill under the tint would square its alpha. -->
+            <solid android:color="@android:color/white" />
+        </shape>
+    </item>
+</layer-list>

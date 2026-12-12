@@ -1,25 +1,25 @@
 # REST API contract
 
-Implemented in `OpenAIServer.kt` (routes, chunk and model-list classes) and `OpenAIModels.kt` (request, response, `ErrorResponse`).
+Implemented in `OpenAIServer.kt` (routes, chunk classes) and `OpenAIModels.kt` (request, response, model list, `ErrorResponse`).
 The README's developer guide is the public version of this contract; change both together.
 
 ## Server
 
 - Ktor with Netty on port `8080`, no TLS. JSON through Gson (`ContentNegotiation`, pretty printing).
-- Bind address: currently all interfaces (no `host` set, see `docs/pitfalls.md`). Documented intent is localhost only.
+- Bind address: `127.0.0.1`, or all interfaces (`0.0.0.0`) when "Allow other devices" is on (default off). Port 8080.
 
 ## Authentication
 
 Every route needs the `Authorization` header. `extractToken` accepts `Bearer <token>` (case-insensitive prefix) and, for
-compatibility, a bare token. Missing or unknown tokens get `401 {"error": "Invalid or missing API key"}`.
+compatibility, a bare token. Missing or unknown tokens get `401` with code `invalid_api_key` (see Errors).
 
 ## Routes
 
 | Method and path | Success | Errors |
 |-----------------|---------|--------|
-| `POST /v1/chat/completions` | `200` JSON `ChatCompletionResponse`, or an SSE stream when `stream: true` | `400`, `401`, `500` |
-| `GET /v1/models` | `200 {"object": "list", "data": [{"id": "litertlm-model", "object": "model", "created": <s>, "owned_by": "user"}]}` | `401` |
-| `GET /v1/health` | `200 {"status": "ok"}` | `401`, `503 {"error": "Model not loaded"}` |
+| `POST /v1/chat/completions` | `200` JSON `ChatCompletionResponse`, or an SSE stream when `stream: true` | `400`, `401`, `500`, `503`, `504` |
+| `GET /v1/models` | `200 {"object": "list", "data": [<model>]}`, `data` empty while a model loads (see Models) | `401` |
+| `GET /v1/health` | `200 {"status": "ok", "backend": "<CPU|GPU|NPU>"}` | `401`, `503` `model_not_loaded` |
 | `GET /v1/load` | `200 {"load": N}` (active chat requests) | `401`, `503` |
 | `GET /health` | same as `/v1/health` | same |
 
@@ -33,18 +33,48 @@ compatibility, a bare token. Missing or unknown tokens get `401 {"error": "Inval
 | `top_p` | number | `0.95` |
 | `top_k` | integer | `40` |
 | `stream` | boolean | `false` |
+| `max_tokens` | integer >= 1, caps the reply length in tokens | model default |
+| `max_completion_tokens` | integer >= 1; the newer name, wins over `max_tokens` | model default |
+| `presence_penalty` | number, -2 to 2 | none |
+| `frequency_penalty` | number, -2 to 2 | none |
+| `seed` | integer; the same seed with the same request gives the same reply (best effort, per backend) | `0` |
+| `tools` | list of `{type: "function", function: {name, description, parameters}}`, at most 32; `parameters` is a JSON schema | none |
+| `tool_choice` | `"auto"` (offer the tools) or `"none"` (answer in text); anything else is a 400 | `"auto"` |
+| `response_format` | `{type: "text"}`, `{type: "json_object"}` or `{type: "json_schema", json_schema: {name, schema}}` (schema object up to 16 KB); constrained decoding | none |
+| `reasoning_effort` | `none` turns thinking off; `minimal`, `low`, `medium`, `high`, `xhigh` turn it on with a thinking-token budget of 256, 1024, 4096, 16384 or unlimited (advisory: Gemma 4 E2B on CPU produced the same amount of thinking for `low` and `xhigh`) | the model's default |
+| `stop` | a string, or a list of 1 to 4 strings, each 1 to 64 characters (UTF-16 units); an empty list means none; the answer ends before the first match and never contains it (`finish_reason: "stop"`). Applies to the answer text only, not to reasoning or tool calls. `usage` may count a few tokens past the match. Anything else is a 400 | none |
+| `n` | must be `1` (or absent); anything else is a 400 | `1` |
+| `stream_options` | `{"include_usage": boolean}`; with `stream: true`, `include_usage: true` adds a final usage chunk | none |
+
+Ranges are checked before generation: `messages` has 1 to 256 items, `temperature` is 0 to 2, `top_p` is above 0 and at most 1, `top_k` is at least 1, the
+penalties are -2 to 2 and the token limits at least 1. Anything outside gives `400` with code `invalid_request` (`<field> must be ...`, a fixed message naming the field, never the value).
+The context size (KV cache, input plus output tokens) is not a request field: it is set in the app (Backend tab, "Context size (tokens)", empty = model default)
+and applied when the server starts.
 
 `content` is a string or an array of parts: `{"type": "text", "text": ...}`, `{"type": "image_url", "image_url": {"url": "data:image/...;base64,..."}}`,
 `{"type": "audio_url", "audio_url": {"url": "data:audio/...;base64,..."}}`. Only base64 data URLs are read.
-Role `assistant` maps to a model turn; every other role, including `system`, maps to a user turn. The system prompt is fixed to
-"You are a helpful assistant." because REST requests carry no `systemInstruction`.
+Role `assistant` maps to a model turn (its `content` may be `null` when it only carries `tool_calls`); role `tool` is a tool result and needs the `tool_call_id` of an
+earlier assistant `tool_calls` entry (an unknown id is a 400). `system` (and OpenAI's `developer`) messages are not turns: all of them, wherever they appear, are merged in order
+(blank line between) into the conversation's system instruction. Every other role maps to a user turn. With no system message the model's default is used (no built-in
+prompt). A request with no message left after the system messages (only system messages, or an empty `messages` array) is rejected with `400` (`messages must include a non-system message`).
 
-Each request is independent: the server builds a transient conversation from `messages`, so send the full history every time.
+**Tools** are run by the client, never on the device: when the model decides to call one, the response has `finish_reason: "tool_calls"` and
+`message.tool_calls[]` (`id` `call_<uuid>`, `type` `function`, `function.name`, `function.arguments` as a JSON string). Send the result back as an assistant message
+with those `tool_calls` plus a `tool` message with the same `tool_call_id`. Tool, response-format and reasoning settings are part of the conversation-reuse key.
+`tools` and `response_format` cannot be combined (the engine would constrain the tool-call turn to the schema): that is a 400. Tool-call arguments and tool results are limited to 16 KB each.
+Invalid tools, tool calls, schemas or `reasoning_effort` values give a 400 with a fixed message. Support depends on the model (tested with Gemma 4 E2B); the app does not refuse `tools` or `reasoning_effort` up front because a model's metadata can say it supports neither while it handles both (Gemma 4 E2B does), so a model that cannot do them fails like any engine error.
+
+Each request is independent: send the full history every time. The server reuses its cached engine conversation when your `messages` extend the previous
+request exactly (same settings, the earlier messages and the assistant reply unchanged, as text), so only the new message is prefilled; otherwise it rebuilds
+the context from `messages`. The response never depends on whether the cache was used.
 
 ## Responses
 
 Non-streaming: `ChatCompletionResponse` with `id` `chatcmpl-<uuid>`, `object` `chat.completion`, `created` (seconds), one `choices[0]`
-with `message.role = "assistant"` and `finish_reason = "stop"`, and `usage` all zeros.
+with `message.role = "assistant"` and `finish_reason = "stop"` (`"length"` when the number of generated tokens reached `max_tokens`/`max_completion_tokens`, which also marks a reply that ended naturally on exactly the cap; `"tool_calls"` when the model called a tool, then `content` is omitted when empty and
+`message.tool_calls` is set), `message.reasoning_content` when thinking produced text (separate from `content`), and `usage`: `prompt_tokens`, `completion_tokens`, `total_tokens`
+and `prompt_tokens_details.cached_tokens` (prompt tokens already in the conversation's KV cache; they are included in `prompt_tokens`).
+The counts come from the engine (LiteRT-LM benchmark info), not from re-tokenising text. If the engine cannot report them the response is `500` with code `usage_unavailable`.
 
 Streaming (`Content-Type: text/event-stream`): one event per token,
 
@@ -54,18 +84,79 @@ data: {"id":"chatcmpl-...","object":"chat.completion.chunk","created":...,"model
 data: [DONE]
 ```
 
-On a generation error the stream sends `data: {"error": "..."}` and closes without `[DONE]`.
+Streams end with a chunk with an empty `delta` and `finish_reason` `"stop"` (`"length"` or `"tool_calls"` as for non-streaming replies) before the optional usage chunk and `[DONE]`. Thinking text arrives as `delta.reasoning_content`
+chunks, and tool calls as one `delta.tool_calls` chunk (each with `index`, `id`, `function`).
+
+With `stream_options.include_usage: true` the last event before `[DONE]` is a chunk with `"choices": []` and the `usage` object; without it no
+chunk carries `usage`.
+
+On a generation error the stream sends one `data:` line with the same error body as the HTTP errors (see Errors) and closes without `[DONE]`. The error is always a catalogue entry (`server_busy`, `generation_timeout`, `usage_unavailable`, `model_not_loaded`, otherwise `inference_failed`), never the exception text, which goes to the log.
+If the client disconnects (noticed through the closed connection, even before the first token, or through a failed stream write), the server cancels the generation (`cancelProcess()`), frees the inference slot and the `/v1/load` count drops. A request still queued for the engine is dropped at once. LiteRT-LM finishes prompt processing (prefill) before it honours a cancel, so a request dropped during prefill frees the slot only when prefill ends, without generating any text.
+
+## Unsupported or ignored
+
+Accepted but ignored (clients such as the OpenAI SDKs send them by default): `logit_bias`, `parallel_tool_calls` (the server returns every call the model emits).
+Not supported: `n` other than 1 (400), `tool_choice` naming a function (400: the engine cannot force a call), `regex` response formats, `reasoning_tokens` in `usage` (the engine gives no thinking count), user-configurable limits.
+`json_schema` output may contain properties the schema does not list unless the schema sets `additionalProperties: false`.
+The context size set in the app is clamped to the model's maximum when the model declares a fixed one (the Backend tab notes it) and kept when the model's context is dynamic (`ContextLimit`). The Server tab shows, while ready, the model's context size (a number, or "The model’s own" when no size was set on a fixed model) and what it allows (**Model allows**); the Backend tab notes a typed value above that maximum. `GET /v1/models` reports the effective and declared context.
+
+## Models
+
+`GET /v1/models` lists the loaded model, one entry, read from one `LoadedModel` snapshot that `AiEngineManager` records at load:
+
+| Field | Meaning |
+|-------|---------|
+| `id` | the model file's name without `.litertlm`, `.bin` or `.tflite` (never the directory). Informational: a chat request may name any `model` |
+| `object`, `owned_by` | `"model"`, `"user"` |
+| `created` | when the model was loaded (epoch seconds), the same on every call |
+| `context_length` | the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. Recorded once at load as `LoadedModel.contextLength`, the value later features read |
+| `max_context_length` | the maximum the model file declares; absent when it declares none |
+| `dynamic_context` | true when the maximum is not a hard limit (`context_length` may exceed it) |
+| `capabilities` | `vision` and `audio`: a usable encoder exists, so image or audio input is accepted (not the file's metadata); `tools` and `thinking`: the model's metadata, informational (Gemma 4 reports tools false yet supports them) |
+
+While a model loads or reloads, the answer is `200` with `"data": []`, so a client can tell it from a server error; with no model to load the server is not running (see Errors). Not yet observed on a device: that a model loaded with no context size runs at its declared maximum.
 
 ## Errors
 
 | Status | When |
 |--------|------|
-| `400` | body does not parse, or any other exception before or during a non-streaming generation (including "Model not loaded") |
+| `400` | body cannot be read (malformed JSON, wrong types, missing `messages` or `role`, empty body, wrong content type): fixed message `Invalid request body`, never the input or an exception text; a field is out of range (see Chat request), an `image_url` part for a model without a vision encoder or an `audio_url` part for a model without an audio encoder (`Model does not support image input` / `... audio input`), the request has no non-system message (only `system`/`developer` messages, or an empty `messages` array), or any other exception before or during a non-streaming generation: `Model not loaded` when no model is loaded, otherwise the fixed `Bad request` (never the exception text) |
 | `401` | missing or invalid token |
-| `500` | the engine reported an error, or returned no text (non-streaming) |
-| `503` | model not loaded (`/health`, `/v1/health`, `/v1/load`) |
+| `500` | the engine reported an error (fixed message `Inference failed`, never the exception text), returned no text (`Empty response from model`, non-streaming), or its token usage could not be read (`Token usage unavailable`) |
+| `503` | model not loaded (`/health`, `/v1/health`, `/v1/load`) while a model loads, copies or reloads (see below); or `Server busy` on chat (more than 4 requests held at once, refused at once, or a request waited more than 120 s for the engine), with `Retry-After: 5`; on a stream only the refused-at-once case is a real 503, a queue-wait timeout arrives as a `server_busy` error event without `[DONE]` (the 200 had already started) |
+| `504` | `Generation timed out`: one generation ran for 10 minutes and was stopped (on a stream: an error event without `[DONE]`) |
 
-All error bodies are `ErrorResponse` (`{"error": "<message>"}`).
+A 503 `model_not_loaded` comes only from a running server while a model loads, copies or reloads (trying a context size reloads it): the app is starting the server, or putting a model back. A server with no model to load is not running: the app publishes Off ("No model yet") and nothing listens on port 8080, on any interface, whatever the network setting; the same after a start that failed with no model left (Couldn't start). What a client sees:
+
+- **Running, model loading:** `/health`, `/v1/health` and `/v1/load` answer `503 model_not_loaded`, `/v1/models` answers `200` with `"data": []`, chat answers `400 Model not loaded`. Retry shortly. The Android chatbot says "The engine has no model loaded. Load one in the engine, then try again."
+- **Not running (no model, off, or a start that failed with no model left):** the connection is refused. The Android chatbot says "The engine could not be reached. Check that it is running, then try again."
+- **Port 8080 taken by another app (Couldn’t start, "Couldn’t open port 8080"):** nothing of Edge AI Core listens, even when its model stays loaded; a client reaches whatever holds the port, or is refused once that app lets it go.
+
+Every error body, and every SSE error event, is OpenAI's nested shape (`ErrorResponse`):
+
+```json
+{"error": {"message": "Server busy", "type": "server_error", "code": "server_busy", "param": null}}
+```
+
+`message` is the fixed text from the table, never exception text. `type` is `invalid_request_error`, `authentication_error` or `server_error`. `code` is a stable snake_case string clients may branch on. `param` is always present and always `null` for now (reserved for the offending field). The statuses, `Retry-After` and messages are unchanged. The catalogue is `ErrorDetail`'s companion object in `OpenAIModels.kt`.
+
+| Case | Status | `type` | `code` | `message` |
+|------|--------|--------|--------|-----------|
+| bad or missing token | 401 | `authentication_error` | `invalid_api_key` | Invalid or missing API key |
+| unreadable body | 400 | `invalid_request_error` | `invalid_request_body` | Invalid request body |
+| field out of range, tool or format input | 400 | `invalid_request_error` | `invalid_request` | the fixed validator text |
+| no non-system message | 400 | `invalid_request_error` | `invalid_request` | messages must include a non-system message |
+| image or audio part, no encoder | 400 | `invalid_request_error` | `unsupported_input` | Model does not support image input / audio input |
+| chat while a model loads | 400 | `server_error` | `model_not_loaded` | Model not loaded |
+| any other failure before generation | 400 | `invalid_request_error` | `bad_request` | Bad request |
+| busy | 503 | `server_error` | `server_busy` | Server busy |
+| health or load while a model loads | 503 | `server_error` | `model_not_loaded` | Model not loaded |
+| generation timed out | 504 | `server_error` | `generation_timeout` | Generation timed out |
+| engine failure | 500 | `server_error` | `inference_failed` | Inference failed |
+| usage unavailable | 500 | `server_error` | `usage_unavailable` | Token usage unavailable |
+| empty reply | 500 | `server_error` | `empty_response` | Empty response from model |
+
+The flat `{"error": "<message>"}` body of earlier versions is gone: a client reading `error` as a string breaks. This is a breaking change, released with the next major version (`docs/release.md`).
 
 ## Changing the contract
 

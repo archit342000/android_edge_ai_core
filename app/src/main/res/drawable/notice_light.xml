@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- .ui-notice__light: a 7px light with no halo, tinted with the notice's kind (ConsoleUi.showNotice) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@android:color/white" />
+    <size android:width="@dimen/console_status_light" android:height="@dimen/console_status_light" />
+</shape>

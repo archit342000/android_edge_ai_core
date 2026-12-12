@@ -7,13 +7,13 @@
 - Do not catch `CancellationException` in coroutines without rethrowing it.
 - Inference callbacks: `AiEngineManager.generateConversationResponseAsync` reports failures through `onErrorCallback` and success through `onComplete`.
   Call exactly one of them, once. Callers must handle both.
-- HTTP failures map to status codes and an `ErrorResponse` body as listed in `docs/standards/api.md`. Streams send `data: {"error": ...}` and end.
-- User-facing messages (toasts, status text, broadcasts) are short and actionable. Internal detail goes to `Log`.
+- HTTP failures map to status codes and an `ErrorResponse` body (`{"error": {"message", "type", "code", "param"}}`) as listed in `docs/standards/api.md`. Streams send the same body as a `data:` line and end.
+- User-facing messages (brief messages, status text, broadcasts) are short and actionable and follow the rule book's Part 9. Internal detail goes to `Log`.
 
 ## Logging
 
 Use `android.util.Log` with the class `TAG` constant (`private const val TAG = "<ClassName>"` in the `companion object`).
-Do not pass a string literal as the tag (`MainActivity.kt:414,443` do; fix when touched).
+Do not pass a string literal as the tag.
 
 | Level | Use for |
 |-------|---------|
@@ -27,4 +27,4 @@ Conventions:
 - Never log tokens or token prefixes, prompts, message content, model output or base64 payloads. Log sizes and counts instead (`length=`, `size=`).
 - Conversation ids may be logged truncated (`take(8)`).
 - Log at boundaries (request start and end, model load, each failure), not per streamed token.
-- The in-app log view (`appendLog` in `MainActivity`) is user-visible; the same rules apply to it.
+- The in-app log view (`appendLog` in `TestsAndLogs`) is user-visible; the same rules apply to it.

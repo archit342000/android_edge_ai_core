@@ -6,7 +6,10 @@
 
 ## 📥 Download
 
-> **[Download Latest APK (v2.0.0)](app/release/app-release.apk)**
+> **[Download Latest APK (v3.0.0)](app/release/app-release.apk)**
+
+## 🔨 Building from source
+The app's look comes from the [Console at Rest](https://github.com/archit342000/console-at-rest) design libraries, built from a checkout of that repository next to this one (`../console-at-rest`, at or after the commit named by `consoleAtRest.commit` in `gradle.properties`). Clone both side by side, then run `./gradlew assembleDebug` with JDK 21 and the Android SDK. Elsewhere, pass `-PconsoleAtRest.dir=<absolute path>`; see `docs/standards/dependencies.md`, "The design checkout".
 
 
 ## ✨ Features
@@ -15,31 +18,42 @@
 - ⚡ **Hardware Acceleration**: Seamlessly switch between **CPU**, **GPU**, and **NPU** backends.
 - 🌐 **OpenAI Compatible REST API**: Standard `/v1/chat/completions` server running locally on port 8080.
 - 🌊 **Streaming Support**: Real-time token generation via Server-Sent Events (SSE).
-- 🔄 **Smart Session Reuse**: Persistent KV Cache for ultra-fast multi-turn conversations.
+- 🔄 **Smart Session Reuse**: the KV cache of the previous turn is reused when a request extends it, so multi-turn chats only process the new message.
 - 🛡️ **Hardened Security**: Robust API Token management with single-active-token policy.
-- 🌌 **32k Context**: Massive context window for processing large documents and long chats.
-- ⏳ **Customizable TTL**: Clients can specify custom Time-To-Live for conversations.
+- 🌌 **Context follows the model**: the context size is set on the Backend tab (a model with a fixed context is capped at its own maximum). A model with a dynamic context (Gemma 4) runs at 131,072 tokens when no size is set. See [docs/larger-context.md](docs/larger-context.md) for getting a larger-context Gemma 4 file and measuring what a phone can hold.
+- ⏳ **Customizable TTL**: Clients can specify custom Time-To-Live for conversations (the stateless REST chat endpoint does not use it).
 - 💾 **Crash Recovery**: Conversations are persisted to local storage and reloaded automatically after restarts.
 
 ---
 
 ## 📱 App Usage Guide
 
+The app has three tabs: **Server**, **Backend** and **Tokens** (a bottom bar on phones, a rail of icons under the app's mark on tablets and a navigation panel with the mark and the app's name on wider screens; both are solid on Server and frosted on the other two tabs).
+It follows the Console at Rest design system, in light and dark.
+
 ### 1. Initial Setup
-1. **Grant Permissions**: Upon first launch, the app will request permissions for **Microphone** (audio inference), **Storage** (loading models), and **Battery Optimization** (to ensure the service stays alive in the background).
-2. **Select a Model**: Go to the **Backend Settings** tab. Tap **Select Model** and choose your `.litertlm`, `.bin`, or `.tflite` model file.
-3. **Choose Backend**: Select your preferred hardware accelerator (**CPU**, **GPU**, or **NPU**) depending on your device's capabilities.
+1. **Select a model**: In the **Server** tab, tap **Select model** and choose your `.litertlm`, `.bin`, or `.tflite` model file. The model row shows the file's name and size (never its path), and while it copies, how far it is ("Copying… 2.1 of 3.6 GB") with a bar.
+2. **Choose the backend**: In the **Backend** tab, pick **CPU**, **GPU** or **NPU** depending on your device's capabilities.
+   Optionally set the **Context size (tokens)** (empty = the model's own size; a model with a dynamic context, such as Gemma 4, runs at 131,072 tokens then); smaller values use less memory, and a value above a model's fixed maximum is clamped to it. The Server tab shows the running model's maximum and context; while the server is ready, typing a size above that maximum on the Backend tab shows what it will run at (for example "Qwen3-0.6B allows up to 4,096 tokens, so it will run at 4,096.").
+   **Speculative decoding** speeds up generation for models that ship a drafter (for example Gemma 4): **Adaptive** (default) uses it only while it is faster, **On** always, **Off** never. Models without a drafter ignore the setting.
+   For multimodal models you can also choose where the **Vision encoder** and the **Audio encoder** run (Auto follows the backend above). Text-only models such as Qwen3-0.6B need no encoder and load normally; they answer text only (image or audio input gets a 400).
+   Settings are saved as you change them ("Saved"); a context size that is not a whole number above 0 is not saved ("Not saved", and the box says why). A running server picks them up the next time it starts.
+3. **Permissions are asked when they matter**: once the server is ready, a card on the Server tab explains why the app wants to show a notification and to run in the background, with **Not now** and the allow button side by side (one above the other when a screen is too narrow for their words). The microphone is asked for only when you run **Test audio**.
 
 ### 2. Managing the Service
-- **Switch On**: In the **Server** tab, toggle the **Enable AI Server** switch. The status will change to `Loading...` and then `Ready (http://localhost:8080)` once the model is initialized.
-- **Diagnostics**: Use the **Test Inference**, **Multi-Turn Test**, **Health Check**, or **Get Load** buttons to verify the model and server status.
+- **Run server**: In the **Server** tab, turn on **Run server**. The headline is the state: Off, Starting, Ready or Couldn’t start; under it are what the model runs on (for example "Running on GPU"), the address `http://localhost:8080` and, while **Allow other devices** is on and the phone has a network address, that address too (for example `http://192.168.1.20:8080`). By default the server listens on this phone only (`127.0.0.1`); **Allow other devices** lets other devices on the same network reach port 8080 with the token (turn it on only on a network you trust). If the server is running, changing it restarts the server, not the model: the headline reads Starting, "Restarting to apply the network setting…", then Ready; with the server stopped, the switch only saves the setting. While the server is ready the model box also shows **Context size**, **Model allows** and **Also running**. With no model the state is Off, **Select model** is the one main button under it and the line says "No model yet. Select one to start the server." If it cannot start, a notice says why and offers **Try again**, or **Select model** when the file is missing or cannot be run, and a **Backend** row opens the Backend tab; when port 8080 is taken it says "Couldn’t open port 8080. Another app may be using it. Close that app, then try again."
+- **Notification**: while the service runs it keeps one notification that says what the Server headline says: "Edge AI Core is serving" (and who can use the model) when it is Ready, "Edge AI Core is starting" while the model loads, and "Edge AI Core couldn’t start" when nothing can listen (for example port 8080 is taken). Pressing it opens the Server tab.
+- **Tests and logs**: Open **Tests and logs** (the tab becomes a reading screen with the status line at the top) to run **Test chat**, **Test two turns**, **Test vision**, **Test audio**, **Check health** ("Health check: ok, on CPU") and **Check load**, to read the logs, and to try a context size: type it under **Context size to try** and press **Try this size**; the app loads the running model at it, then reports whether it loaded, the load time and the memory used ("Tried 8,192 tokens: loaded in 4.2 s on GPU. Memory 2,140 MB, 1,310 MB of it the model. The model is back as it was."), and puts the model back as it was (it needs a ready server, waits while a test runs and is refused while a request or a model load runs). If the microphone is refused, a notice offers **Open settings**.
 
 ### 3. API Token Management
 The service requires an API token for all requests.
-- **Generate Token**: In the **Tokens** tab, tap **Generate New Token**.
-- **Single Active Token**: Generating a new token automatically revokes any previous tokens.
-- **Revoke Access**: You can revoke the current token at any time.
-- **Backup/Restore**: Securely export your token to a JSON file.
+- **Generate token**: In the **Tokens** tab, tap **Generate token**. With a token there, the button reads **Replace token**.
+- The token is hidden but for its last four characters; press the eye to show it whole, and **Copy token** to copy it.
+- **Single Active Token**: Replacing the token ends the old one; every app must be given the new one. **Replace token** asks first.
+- The app keeps one token and does not record which apps use it, so there is no list of apps.
+- **Delete token** also asks for confirmation, because it cannot be undone.
+- **Back up tokens** / **Restore tokens**: export your token to a JSON file. The file holds the token as plain text; keep it secret. Back up needs a token first. If a backup or a restore fails, a notice at the top of the tab says so and offers to try again (**Back up again**, **Pick another file**) until it works.
+- The app also keeps an automatic backup of the token inside its private storage, encrypted with an Android Keystore key. It is used only to recover the token if the app's settings are lost, and it cannot be read on another phone.
 
 ---
 
@@ -49,7 +63,7 @@ This section is for developers who want to integrate Edge AI Core into their own
 
 ## 1. Connection
 
-The service runs a local HTTP server at `http://localhost:8080`.
+The service runs a local HTTP server at `http://localhost:8080`. It listens on `127.0.0.1` only, unless **Allow other devices** is on in the Server tab; then another device on the same network uses the phone's Wi-Fi address with port 8080 (for example `http://192.168.1.20:8080`). From a computer, `adb forward tcp:8080 tcp:8080` works with the default.
 All endpoints require the `Authorization` header: `Authorization: Bearer <YOUR_API_TOKEN>`.
 
 ## 2. API Endpoints
@@ -67,9 +81,26 @@ Mimics the OpenAI API.
     {"role": "user", "content": "Hello!"}
   ],
   "stream": true,
-  "temperature": 0.8
+  "temperature": 0.8,
+  "max_tokens": 256
 }
 ```
+
+Also supported: `max_tokens` / `max_completion_tokens`, `top_p`, `top_k`, `presence_penalty`, `frequency_penalty` and `seed`. Values out of range are rejected with `400` (see `docs/standards/api.md`).
+
+Limits: at most 4 chat requests are held at once (the next gets `503 Server busy` with `Retry-After`), a request waits at most 2 minutes for the engine (`503`), and one generation may run 10 minutes (`504`). `finish_reason` is `length` when the reply reached the token cap and `tool_calls` after a tool call. `stop` (a string or up to 4 strings) ends the answer before the first match. Ignored: `logit_bias`, `parallel_tool_calls`. Not supported: `n` above 1 (400), a named `tool_choice` (400), `reasoning_tokens` in `usage`. With `json_schema`, set `additionalProperties: false` to forbid extra properties.
+
+**Tool calling, JSON output and thinking** (supported by models such as Gemma 4; the app does not check support up front, see `docs/standards/api.md`):
+```json
+{
+  "messages": [{"role": "user", "content": "Weather in Paris?"}],
+  "tools": [{"type": "function", "function": {"name": "get_weather", "description": "Current weather",
+             "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}}}],
+  "reasoning_effort": "high"
+}
+```
+The reply has `finish_reason: "tool_calls"` and `message.tool_calls`; run the tool yourself and send the call and a `{"role": "tool", "tool_call_id": ..., "content": ...}` message back.
+`response_format` (`json_object` or `json_schema`) makes the reply valid JSON; thinking text comes back as `reasoning_content`.
 
 **Response (Streaming):**
 Returns a stream of Server-Sent Events (SSE).
@@ -81,9 +112,20 @@ data: {"id":"...","object":"chat.completion.chunk","choices":[{"delta":{"content
 data: [DONE]
 ```
 
+### List Models
+**GET** `/v1/models`
+
+Names the loaded model and what a client can rely on:
+```json
+{"object": "list", "data": [{"id": "gemma-4-e2b", "object": "model", "created": 1765000000, "owned_by": "user",
+  "context_length": 8192, "max_context_length": 32768, "dynamic_context": false,
+  "capabilities": {"vision": true, "audio": false, "tools": true, "thinking": true}}]}
+```
+`id` is the model file's name without its extension (a chat request may name any `model`). `context_length` is the effective context in tokens (the size set in the app after the clamp to the model's maximum, else the model's declared maximum), `max_context_length` the maximum the model file declares; each is left out when unknown. `dynamic_context` is true when that maximum is not a hard limit (`context_length` may exceed it). `created` is when the model was loaded, in epoch seconds. `vision` and `audio` say whether image or audio input is accepted; `tools` and `thinking` come from the model's metadata and can be false for a model that works. While a model loads, `data` is an empty list; with no model to load the server is not running.
+
 ### Health Check
 **GET** `/v1/health`
-Returns `{"status": "ok"}` if the model is loaded and ready.
+Returns `{"status": "ok", "backend": "CPU"}` if the model is loaded and ready; `backend` is the backend the engine actually runs on (`CPU`, `GPU` or `NPU`). If GPU was selected but unusable, the service falls back to CPU and reports `CPU`.
 
 ### Server Load
 **GET** `/v1/load`
@@ -130,9 +172,12 @@ for line in response.iter_lines():
 
 ## 4. Best Practices
 
-1.  **State Management**: The server uses a transient conversation ID for each request to maintain context within the engine, but the REST API itself is stateless. Send the full relevant conversation history (or just the new turn if relying on internal caching optimizations) in the `messages` array.
-2.  **Streaming**: Use `stream: true` for the best user experience, as Large Language Models can take time to generate full responses.
-3.  **Error Handling**: Check for HTTP status codes (401 for Unauthorized, 503 for Model Not Loaded).
+1.  **State Management**: The server uses a transient conversation ID for each request to maintain context within the engine, but the REST API itself is stateless. Send the full conversation history in the `messages` array every time; the server reuses its cache automatically when the history extends the previous request.
+2.  **System prompt**: put instructions in a `system` message; with none, the model's own default applies (no built-in prompt). A request with only system messages is rejected with 400.
+3.  **Reuse**: send the assistant's reply back exactly as received (unchanged text); an edited or trimmed reply, a changed earlier message or different settings make the server rebuild the context (correct, just slower).
+4.  **Streaming**: Use `stream: true` for the best user experience, as Large Language Models can take time to generate full responses. Closing a connection, streaming or not, cancels the request at once: a request still waiting for the engine gives up its place, and a running one stops before generating any more text. The engine does not interrupt the initial prompt processing, so a request dropped during it keeps the engine busy until that part ends.
+5.  **Token usage**: responses carry real `usage` (prompt, completion, total and cached prompt tokens). For streams, send `"stream_options": {"include_usage": true}` to get a final usage chunk before `data: [DONE]`.
+6.  **Error Handling**: Check for HTTP status codes: 401 for an invalid token; while a model loads or reloads, chat answers 400 `Model not loaded` and `/health`, `/v1/health` and `/v1/load` answer 503; with no model to load the server is not running and the connection is refused; when another app holds port 8080 nothing of Edge AI Core listens (`docs/standards/api.md`). Every error body (and every streamed error event) is OpenAI's `{"error": {"message", "type", "code", "param"}}`; branch on `error.code` (the list is in `docs/standards/api.md`), and expect `param` to be `null`.
 
 ---
 

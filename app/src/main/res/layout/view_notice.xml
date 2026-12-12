@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notice strip (rule book 7.11): a problem with this screen that stays until fixed. The light and the words, then its one action
+     under the words and in line with them (edge.mjs fail()). Shown only through ConsoleUi.showNotice, which sets its kind. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.Console.Notice"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <!-- The light before the words, centred on them, then the gap (.ui-notice__light, gap 12). -->
+    <TextView
+        android:id="@+id/tv_notice_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:drawablePadding="@dimen/console_space_12"
+        android:gravity="center_vertical"
+        android:textAppearance="@style/TextAppearance.Console.Body"
+        app:drawableStartCompat="@drawable/notice_light" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_notice_action"
+        style="@style/Widget.Console.Button.Outline"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/notice_action_indent"
+        android:layout_marginTop="@dimen/notice_action_padding_top"
+        android:layout_marginBottom="@dimen/notice_action_padding_bottom" />
+</LinearLayout>

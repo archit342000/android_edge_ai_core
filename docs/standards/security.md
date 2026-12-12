@@ -3,20 +3,22 @@
 ## Threat model
 
 The app serves an LLM over HTTP to other apps. The API token is the only access control, and the server is reachable
-beyond the device while it binds all interfaces (`docs/pitfalls.md`). Treat every request as untrusted.
+beyond the device only when the person turns on "Allow other devices" (default off; the server then binds all interfaces). Treat every request as untrusted.
 
 ## Tokens
 
 - `TokenManager` holds a single active token. `generateToken` clears all others; keep that rule.
 - Tokens are UUIDs stored in SharedPreferences `edge_ai_core_tokens_v2` (private mode) and `filesDir/auth_tokens_backup.json`.
-  The user's backup export is plain JSON; the UI must keep saying it is a secret.
+  The automatic backup file is AES-256-GCM encrypted with an Android Keystore key (`TokenBackupStore`, `KeystoreBackupCipher`); when the Keystore cannot encrypt, the backup is skipped, never written in plaintext. A plaintext file from an older version is sealed on the first start (`TokenBackupStore.migrate`); when sealing fails, the old file is removed rather than left readable. On another phone (for example after an Android backup restore) the file cannot be decrypted; the token then comes back only from the restored prefs, otherwise the person generates a new one.
+  The user's Back up / Restore export is plain JSON that holds the token; the UI must keep saying it is a secret.
 - Never log a token or any part of it (existing `take(8)` logs are a known trap). Never show a token in a notification or broadcast.
-- Every route checks `tokenManager.isValidToken(extractToken(...))` before doing work. New routes do the same; there are no unauthenticated routes.
+- Every route checks `isValidToken(extractToken(...))` (wired to `TokenManager.isValidToken`) before doing work. New routes do the same; there are no unauthenticated routes.
   Compare tokens only through `TokenManager`.
 
 ## Network
 
 - New server code must not widen exposure. A change to the bind address or port updates `docs/standards/api.md` and the README.
+- The server binds `127.0.0.1` unless `NetworkSetting` ("Allow other devices", default off) is on. The setting is read from the app's own prefs file, never from an intent: `InferenceService` is exported, so an extra would let any app widen the bind.
 - `usesCleartextTraffic="true"` exists for the local HTTP server; do not add other cleartext endpoints.
 - The app makes no outbound calls. Adding one needs the owner's agreement (`AGENTS.md` rule 6).
 
@@ -25,7 +27,7 @@ beyond the device while it binds all interfaces (`docs/pitfalls.md`). Treat ever
 - Validate request bodies before use: required fields, sensible numeric ranges for `temperature`, `top_p`, `top_k`, and a bounded `messages` list.
   Return `400` with a fixed short message for bad input.
 - Image and audio content in messages is base64 from the client; decode defensively and cap sizes.
-- Error bodies use `ErrorResponse` with a short message. Do not return exception messages or stack traces (existing ones are a known trap).
+- Error bodies use `ErrorResponse` with a short message. Do not return exception messages or stack traces.
 - Do not log prompts, message content or model output, even at debug level.
 
 ## Files and storage
@@ -38,8 +40,8 @@ beyond the device while it binds all interfaces (`docs/pitfalls.md`). Treat ever
 
 - Export a component only when another app must reach it, and protect it with a permission when possible.
   `InferenceService` is currently exported with no permission (known trap); do not add more such components.
-- Request only the runtime permissions a feature needs (`checkAndRequestPermissions` in `MainActivity`). New permissions need a stated reason in the PR.
-- Broadcasts stay inside the app: `sendStatusBroadcast` sets `setPackage(packageName)`; keep that for any new broadcast.
+- Request only the runtime permissions a feature needs, at its point of use (`docs/standards/android.md`). New permissions need a stated reason in the PR.
+- Broadcasts stay inside the app: `broadcastStatus` sets `setPackage(packageName)`; keep that for any new broadcast.
 
 ## Secrets and build
 

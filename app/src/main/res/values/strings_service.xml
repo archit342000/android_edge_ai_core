@@ -1,0 +1,38 @@
+<resources>
+    <!-- Strings of the server service (InferenceService): its status detail lines and its notification. -->
+
+    <!-- Status detail lines for the network listener -->
+    <string name="status_bind_failed">Couldn’t open port 8080. Another app may be using it. Close that app, then try again.</string>
+    <string name="status_restarting_network">Restarting to apply the network setting…</string>
+
+    <!-- Status detail lines sent by the service -->
+    <string name="status_crash_loop">The last start crashed, so the server stopped. Try another backend or model, then start again.</string>
+    <string name="status_loading_model">Loading %1$s…</string>
+    <string name="status_model_missing">The model file is missing. Select the model again.</string>
+    <string name="status_no_model">No model yet. Select one to start the server.</string>
+    <string name="status_initializing">Starting the engine…</string>
+    <string name="status_verifying">Checking that the model answers…</string>
+    <string name="status_gpu_fallback">The GPU is unavailable. Loading on the CPU…</string>
+    <string name="status_loaded">Running on %1$s</string>
+    <string name="status_loaded_gpu_unavailable_part">, GPU unavailable</string>
+    <string name="status_loaded_mtp_part">, MTP %1$s</string>
+    <string name="status_loaded_context_part">, context limit %1$,d</string>
+    <string name="status_verification_failed">The model didn’t answer its check. Try another backend or model.</string>
+    <string name="status_unsupported_model">The app can’t run this file. Select a .litertlm model.</string>
+    <string name="status_unsupported_model_kept">The app can’t run that file. The previous model is still running.</string>
+    <string name="status_load_failed">The model couldn’t load. Try another backend or model, or a smaller context size. Tests and logs can try a size for you.</string>
+    <string name="status_probe_killed">The app was stopped while trying a context size. Start the server again; if it happens again, use a smaller context size.</string>
+
+    <!-- The notification while the server serves (hand-off screen "notification"; the line is chosen by ServingNotification.lineRes) -->
+    <string name="notification_channel_id" translatable="false">inference_channel</string>
+    <string name="notification_channel_name">Server</string>
+    <string name="notification_title">Edge AI Core is serving</string>
+    <string name="notification_content">Apps on this phone can use the model.</string>
+    <!-- While the model loads or the listener restarts, and when nothing listens (it follows the Server tab's headline) -->
+    <string name="notification_title_starting">Edge AI Core is starting</string>
+    <string name="notification_content_starting">The model is loading.</string>
+    <string name="notification_title_failed">Edge AI Core couldn’t start</string>
+    <string name="notification_content_port">Couldn’t open port 8080. Open the app to try again.</string>
+    <string name="notification_content_failed">Open the app to try again.</string>
+    <string name="notification_content_network">Apps on this phone and devices on your network can use the model.</string>
+</resources>

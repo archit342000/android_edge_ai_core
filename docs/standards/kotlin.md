@@ -2,7 +2,7 @@
 
 ## Language
 
-- Kotlin 2.1, JVM target 1.8 (`app/build.gradle.kts`). Do not use Java 9+ library APIs unless desugaring is enabled.
+- Kotlin 2.4, JVM target 21 (`app/build.gradle.kts`), required by LiteRT-LM 0.19.1. `minSdk` is 26, so Java 9+ library APIs still need core library desugaring; do not use them without it.
 - Prefer `val` and immutable collections. Use `data class` for DTOs and state holders.
 - Null safety: avoid `!!`. Use `?.`, `?:`, `requireNotNull` or an early return with a clear error. Existing `!!` is not a pattern to copy.
 - Use `when` with explicit branches for string options such as the backend (`"CPU"`, `"GPU"`, `"NPU"`); prefer an `enum class` for new option sets.
@@ -19,7 +19,7 @@
 
 - Never block the main thread. File, model and network work runs on `Dispatchers.IO`; UI updates switch to `Dispatchers.Main`.
 - Use a scope tied to a lifecycle, such as `InferenceService.serviceScope` (`SupervisorJob`, cancelled in `onDestroy`).
-  `MainActivity` and `OpenAIServer` currently launch on ad-hoc `CoroutineScope(Dispatchers.IO)`; do not add more of those without an owner that cancels them.
+  The tab classes (`ServerTab`, `TestsAndLogs`, `TokensTab`) currently launch on ad-hoc `CoroutineScope(Dispatchers.IO)`; do not add more of those without an owner that cancels them.
 - Model inference is serialised by `AiEngineManager.inferenceMutex`; do not call the LiteRT-LM `Engine` or `Conversation` outside it.
 - Shared mutable state is guarded (`synchronized(dataLock)` in `TokenManager`, `@Volatile` and the mutex in `AiEngineManager`). Keep new state behind the same guard.
 - Bridge callback APIs with `suspendCancellableCoroutine` and handle cancellation (see `generateConversationResponseAsync`).

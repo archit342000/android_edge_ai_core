@@ -1,0 +1,68 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Strings of the Server tab (ServerTab). -->
+
+    <!-- Server page -->
+    <string name="select_model">Select model</string>
+    <string name="enable_server">Run server</string>
+    <string name="allow_network">Allow other devices</string>
+    <string name="allow_network_note">Devices on the same network can use the server with your token. Only on a network you trust.</string>
+
+    <!-- The line under the headline -->
+    <string name="hero_running_on">Running on %1$s</string>
+    <string name="hero_start_to_use">Start the server to let apps use the model.</string>
+    <string name="hero_tried">%1$s on %2$s</string>
+    <string name="network_address">http://%1$s:%2$d</string>
+
+    <!-- The second line of Run server -->
+    <string name="run_phone_only">Apps on this phone can use the model.</string>
+    <string name="run_phone_and_network">Apps on this phone and devices on your network can use the model.</string>
+    <string name="run_starting">Starting the server…</string>
+    <string name="run_restarting">Restarting. The model stays loaded.</string>
+
+    <!-- The model row -->
+    <string name="model_copying">Copying… %1$s</string>
+    <string name="server_port_model_kept">The model is loaded, but nothing can reach it.</string>
+    <string name="try_again">Try again</string>
+
+    <!-- Busy button -->
+    <string name="busy_copying">Copying…</string>
+
+    <!-- The context size check when the server is switched on -->
+    <string name="context_size_check_backend">Check the context size on the Backend tab.</string>
+
+    <!-- Explain cards and brief messages -->
+    <string name="explain_notifications_title">Show a notification while the server runs?</string>
+    <string name="explain_notifications_body">Android shows a notification so the server can keep running after you leave the app.</string>
+    <string name="explain_notifications_allow">Allow notifications</string>
+    <string name="explain_battery_title">Let the server run in the background?</string>
+    <string name="explain_battery_body">Android may stop the server to save battery. Allowing this keeps it running while other apps use it.</string>
+    <string name="explain_battery_allow">Allow in background</string>
+    <string name="service_unreachable">Couldn’t reach the server. Try again.</string>
+    <!-- The line beside the status light on the reading screen while a context size is tried -->
+    <plurals name="status_trying_size">
+        <item quantity="one">Trying %1$,d token…</item>
+        <item quantity="other">Trying %1$,d tokens…</item>
+    </plurals>
+
+    <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
+    <string name="log_model_restored">Model: %1$s</string>
+    <string name="log_starting">Starting the server…</string>
+    <string name="log_stopping">Stopping the server…</string>
+    <string name="log_copying_model">Copying the model…</string>
+    <string name="log_model_copied">Model copied to %1$s</string>
+    <string name="log_copy_failed">Couldn’t copy the model: %1$s</string>
+
+    <!-- The facts under the model row, while ready (numbers take a comma) -->
+    <string name="fact_context_size">Context size</string>
+    <string name="fact_model_allows">Model allows</string>
+    <string name="fact_also_running">Also running</string>
+    <string name="fact_context_tokens" tools:ignore="PluralsCandidate">%1$,d tokens</string>
+    <string name="fact_context_model_own">The model’s own</string>
+    <string name="fact_allows_dynamic" tools:ignore="PluralsCandidate">%1$,d stated, and more</string>
+    <string name="fact_allows_fixed" tools:ignore="PluralsCandidate">Up to %1$,d tokens</string>
+    <string name="fact_allows_none">No stated limit</string>
+    <string name="fact_running_speculative">Speculative decoding, %1$s</string>
+    <string name="fact_running_encoders">Vision on %1$s, audio on %2$s</string>
+    <string name="fact_running_vision">Vision on %1$s</string>
+    <string name="fact_running_audio">Audio on %1$s</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rule book Part 6: the handle of a sheet that can be dragged, 36 by 4 in edge-strong (.sheet::before) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <corners android:radius="@dimen/sheet_handle_radius" />
+    <solid android:color="@color/console_edge_strong" />
+    <size android:width="@dimen/sheet_handle_width" android:height="@dimen/sheet_handle_height" />
+</shape>

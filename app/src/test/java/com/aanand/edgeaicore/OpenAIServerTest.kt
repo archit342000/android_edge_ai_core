@@ -1,0 +1,1128 @@
+package com.aanand.edgeaicore
+
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class OpenAIServerTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val validToken = "good-token"
+
+    private fun loadedManager(): AiEngineManager {
+        val manager = newManager(FakeEngineFactory(chunks = listOf("po", "ng")))
+        runBlocking { manager.loadModel(tmp.newFile("model.litertlm").absolutePath, "CPU") }
+        return manager
+    }
+
+    private fun server(manager: AiEngineManager) = OpenAIServer(manager) { it == validToken }
+
+    private fun withServer(manager: AiEngineManager, configure: OpenAIServer.() -> Unit = {}, block: suspend ApplicationTestBuilder.() -> Unit) {
+        val server = server(manager).also(configure)
+        testApplication {
+            application { with(server) { module() } }
+            block()
+        }
+    }
+
+    /** Asserts [text] is exactly OpenAI's `{"error":{message,type,code,param}}` with a null `param`; [message] null skips the text check. */
+    private fun assertError(text: String, type: String, code: String, message: String?) {
+        val root = com.google.gson.JsonParser.parseString(text).asJsonObject
+        assertEquals(text, setOf("error"), root.keySet())
+        val error = root["error"].asJsonObject
+        assertEquals(text, listOf("message", "type", "code", "param"), error.keySet().toList())
+        assertEquals(text, type, error["type"].asString)
+        assertEquals(text, code, error["code"].asString)
+        assertTrue(text, error["param"].isJsonNull)
+        if (message != null) assertEquals(text, message, error["message"].asString)
+    }
+
+    private fun assertError(text: String, detail: ErrorDetail) = assertError(text, detail.type, detail.code, detail.message)
+
+    private val chatBody = """{"messages":[{"role":"user","content":"ping"}]}"""
+    private val streamBody = """{"stream":true,"messages":[{"role":"user","content":"ping"}]}"""
+
+    @Test
+    fun requestsWithoutValidTokenAreRejected() = withServer(newManager(FakeEngineFactory())) {
+        for (path in listOf("/v1/health", "/health", "/v1/load", "/v1/models")) {
+            val response = client.get(path)
+            assertEquals(path, HttpStatusCode.Unauthorized, response.status)
+            assertError(response.bodyAsText(), ErrorDetail.INVALID_API_KEY)
+        }
+        val chat = client.post("/v1/chat/completions") {
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(chatBody)
+        }
+        assertEquals(HttpStatusCode.Unauthorized, chat.status)
+        assertError(chat.bodyAsText(), ErrorDetail.INVALID_API_KEY)
+        val wrong = client.get("/v1/health") { header(HttpHeaders.Authorization, "Bearer nope") }
+        assertEquals(HttpStatusCode.Unauthorized, wrong.status)
+        assertError(wrong.bodyAsText(), ErrorDetail.INVALID_API_KEY)
+    }
+
+    @Test
+    fun healthIs503BeforeLoadAnd200After() {
+        withServer(newManager(FakeEngineFactory())) {
+            val auth = { b: io.ktor.client.request.HttpRequestBuilder -> b.header(HttpHeaders.Authorization, "Bearer $validToken") }
+            for (path in listOf("/v1/health", "/health", "/v1/load")) {
+                val response = client.get(path, auth)
+                assertEquals(path, HttpStatusCode.ServiceUnavailable, response.status)
+                assertError(response.bodyAsText(), ErrorDetail.MODEL_NOT_LOADED)
+            }
+        }
+        withServer(loadedManager()) {
+            val auth = { b: io.ktor.client.request.HttpRequestBuilder -> b.header(HttpHeaders.Authorization, "Bearer $validToken") }
+            val v1 = client.get("/v1/health", auth)
+            assertEquals(HttpStatusCode.OK, v1.status)
+            val v1Body = v1.bodyAsText().replace(" ", "")
+            assertTrue(v1Body.contains("\"ok\""))
+            assertTrue(v1Body, v1Body.contains("\"backend\":\"CPU\""))
+            val root = client.get("/health", auth)
+            assertEquals(HttpStatusCode.OK, root.status)
+            assertTrue(root.bodyAsText().replace(" ", "").contains("\"backend\":\"CPU\""))
+        }
+    }
+
+    @Test
+    fun loadReportsActiveRequestsWhenModelLoaded() = withServer(loadedManager()) {
+        val response = client.get("/v1/load") { header(HttpHeaders.Authorization, "Bearer $validToken") }
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(response.bodyAsText().replace(" ", "").contains("\"load\":0"))
+    }
+
+    @Test
+    fun nonStreamingChatReturnsReply() = withServer(loadedManager()) {
+        val response = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(chatBody)
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+        val text = response.bodyAsText()
+        assertTrue(text, text.contains("pong"))
+        assertTrue(text, text.contains("\"stop\""))
+    }
+
+    @Test
+    fun streamingChatEndsWithDone() = withServer(loadedManager()) {
+        val response = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(streamBody)
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+        val text = response.bodyAsText()
+        assertTrue(text, text.contains("\"po\""))
+        assertTrue(text, text.trimEnd().endsWith("data: [DONE]"))
+    }
+
+    @Test
+    fun unparsableBodyReturns400() = withServer(loadedManager()) {
+        val response = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody("not json")
+        }
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+    }
+
+    private suspend fun ApplicationTestBuilder.loadCount(): String =
+        client.get("/v1/load") { header(HttpHeaders.Authorization, "Bearer $validToken") }
+            .bodyAsText().replace(" ", "")
+
+    /** The route decrements the counter after the response is sent, so poll (bounded) instead of reading once. */
+    private suspend fun ApplicationTestBuilder.awaitLoadZero() {
+        var text = loadCount()
+        var attempts = 0
+        while (!text.contains("\"load\":0") && attempts++ < 100) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(20) }
+            text = loadCount()
+        }
+        assertTrue(text, text.contains("\"load\":0"))
+    }
+
+    @Test
+    fun loadReturnsToZeroAfterStreamingAndBadRequests() = withServer(loadedManager()) {
+        client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(streamBody)
+        }.bodyAsText()
+        client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody("not json")
+        }.bodyAsText()
+        client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(chatBody)
+        }.bodyAsText()
+        awaitLoadZero()
+    }
+
+    @Test
+    fun streamWithoutModelSendsErrorEventWithoutDone() {
+        val manager = newManager(FakeEngineFactory())
+        withServer(manager) {
+            val response = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody(streamBody)
+            }
+            val text = response.bodyAsText()
+            assertError(sseErrorData(text), ErrorDetail.MODEL_NOT_LOADED)
+            assertTrue(text, !text.contains("[DONE]"))
+        }
+    }
+
+    @Test
+    fun aFailedWriteCancelsTheGenerationJob() = runBlocking {
+        val channel = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val job = kotlinx.coroutines.Job()
+        channel.trySend("one")
+        channel.trySend("two")
+        val written = mutableListOf<String>()
+        OpenAIServer.forwardChunks(channel, job) { msg ->
+            if (written.size == 1) throw java.io.IOException("Broken pipe")
+            written.add(msg)
+        }
+        assertEquals(listOf("one"), written)
+        assertTrue(job.isCancelled)
+    }
+
+    @Test
+    fun aClosedChannelFailureCancelsTheJobAndRethrows() = runBlocking {
+        val channel = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val job = kotlinx.coroutines.Job()
+        channel.trySend("one")
+        try {
+            OpenAIServer.forwardChunks(channel, job) { throw kotlinx.coroutines.CancellationException("closed") }
+            org.junit.Assert.fail("expected CancellationException")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            assertTrue(job.isCancelled)
+        }
+    }
+
+    @Test
+    fun aHealthyStreamIsForwardedInOrderAndDoesNotCancelTheJob() = runBlocking {
+        val channel = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val job = kotlinx.coroutines.Job()
+        channel.trySend("a"); channel.trySend("b"); channel.close()
+        val written = mutableListOf<String>()
+        OpenAIServer.forwardChunks(channel, job) { written.add(it) }
+        assertEquals(listOf("a", "b"), written)
+        assertTrue(!job.isCancelled)
+    }
+
+    @Test
+    fun aDroppedStreamCancelsTheEngineAndFreesTheLock() = runBlocking {
+        val factory = FakeEngineFactory(hangUntilCancelled = true)
+        val manager = newManager(factory)
+        manager.loadModel(tmp.newFile("m.litertlm").absolutePath, "CPU")
+        val channel = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val state = ConversationState(conversationId = "c1", apiToken = "t", ttlMs = 0)
+        val message = ChatMessage("user", com.google.gson.JsonPrimitive("hi"))
+
+        kotlinx.coroutines.coroutineScope {
+            val job = launch(kotlinx.coroutines.Dispatchers.Default) {
+                manager.generateConversationResponseAsync(state, listOf(message), { channel.trySend(it) }, { _, _, _ -> }, {})
+            }
+            kotlinx.coroutines.withTimeout(5_000) {
+                while (factory.engine.conversations.firstOrNull()?.sent != 1) kotlinx.coroutines.delay(5)
+            }
+            channel.trySend("first token")
+            // The client has gone: the first write fails.
+            OpenAIServer.forwardChunks(channel, job) { throw java.io.IOException("Broken pipe") }
+            job.join()
+        }
+
+        assertEquals(1, factory.engine.conversations[0].cancelCount)
+        assertTrue(factory.engine.conversations[0].closed)
+        // The next request runs straight away.
+        factory.engine.hangUntilCancelled = false
+        var response = ""
+        manager.generateConversationResponseAsync(
+            ConversationState(conversationId = "c2", apiToken = "t", ttlMs = 0),
+            listOf(message), {}, { text, _, _ -> response = text }, { org.junit.Assert.fail("unexpected ${it.message}") }
+        )
+        assertEquals("Hello", response)
+    }
+
+    private fun usageManager(counts: Triple<Int, Int, Int> = Triple(7, 3, 10), usageFailure: Throwable? = null): AiEngineManager {
+        val manager = newManager(FakeEngineFactory(chunks = listOf("po", "ng"), counts = counts, usageFailure = usageFailure))
+        runBlocking { manager.loadModel(tmp.newFile("model-${System.nanoTime()}.litertlm").absolutePath, "CPU") }
+        return manager
+    }
+
+    @Test
+    fun nonStreamingResponseCarriesTheEngineUsage() = withServer(usageManager(Triple(7, 3, 12))) {
+        val text = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(chatBody)
+        }.bodyAsText().replace(" ", "").replace("\n", "")
+        assertTrue(text, text.contains("\"prompt_tokens\":9"))
+        assertTrue(text, text.contains("\"completion_tokens\":3"))
+        assertTrue(text, text.contains("\"total_tokens\":12"))
+        assertTrue(text, text.contains("\"cached_tokens\":2"))
+    }
+
+    @Test
+    fun streamWithIncludeUsageEndsWithAUsageChunkThenDone() = withServer(usageManager()) {
+        val text = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody("""{"stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"ping"}]}""")
+        }.bodyAsText()
+        val events = text.trim().split("\n\n")
+        assertEquals("data: [DONE]", events.last())
+        assertTrue(text, events[events.size - 2].contains("\"usage\"") && events[events.size - 2].contains("\"choices\":[]"))
+        assertTrue(text, events[events.size - 2].contains("\"prompt_tokens\":7"))
+    }
+
+    @Test
+    fun streamWithoutIncludeUsageHasNoUsageChunk() = withServer(usageManager()) {
+        val text = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(streamBody)
+        }.bodyAsText()
+        assertTrue(text, !text.contains("usage"))
+        assertTrue(text, text.trimEnd().endsWith("data: [DONE]"))
+    }
+
+    @Test
+    fun unreadableUsageGivesTheFixed500() = withServer(usageManager(usageFailure = IllegalStateException("secret detail"))) {
+        val response = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(chatBody)
+        }
+        assertEquals(HttpStatusCode.InternalServerError, response.status)
+        val text = response.bodyAsText()
+        assertError(text, ErrorDetail.USAGE_UNAVAILABLE)
+        assertTrue(text, !text.contains("secret detail"))
+    }
+
+    @Test
+    fun unreadableUsageOnAStreamSendsTheErrorEventWithoutDone() = withServer(usageManager(usageFailure = IllegalStateException("secret detail"))) {
+        val text = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(streamBody)
+        }.bodyAsText()
+        assertError(sseErrorData(text), ErrorDetail.USAGE_UNAVAILABLE)
+        assertTrue(text, !text.contains("[DONE]") && !text.contains("secret detail"))
+    }
+
+    @Test
+    fun aSystemMessageBecomesTheSystemInstructionNotAUserTurn() {
+        val factory = FakeEngineFactory(chunks = listOf("ok"))
+        val manager = newManager(factory)
+        runBlocking { manager.loadModel(tmp.newFile("m-sys.litertlm").absolutePath, "CPU") }
+        withServer(manager) {
+            val response = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody("""{"messages":[{"role":"system","content":"Always answer in French."},{"role":"user","content":"hi"}]}""")
+            }
+            assertEquals(HttpStatusCode.OK, response.status)
+        }
+        assertEquals("Always answer in French.", factory.engine.conversationConfigs.last().systemInstructionText())
+    }
+
+    @Test
+    fun withoutASystemMessageNoInstructionIsSent() {
+        val factory = FakeEngineFactory(chunks = listOf("ok"))
+        val manager = newManager(factory)
+        runBlocking { manager.loadModel(tmp.newFile("m-nosys.litertlm").absolutePath, "CPU") }
+        withServer(manager) {
+            client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody(chatBody)
+            }.bodyAsText()
+        }
+        assertNull(factory.engine.conversationConfigs.last().systemInstructionText())
+    }
+
+    @Test
+    fun aSystemOnlyRequestIsRejectedWith400AndTheLoadCounterReturnsToZero() = withServer(loadedManager()) {
+        val response = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody("""{"messages":[{"role":"system","content":"Only a system message."}]}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertError(response.bodyAsText(), ErrorDetail.NO_USER_MESSAGE)
+        awaitLoadZero()
+    }
+
+    @Test
+    fun anEmptyMessagesArrayIsRejectedWith400OnBothPaths() = withServer(loadedManager()) {
+        for (body in listOf("""{"messages":[]}""", """{"stream":true,"messages":[]}""")) {
+            val response = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody(body)
+            }
+            assertEquals(body, HttpStatusCode.BadRequest, response.status)
+        }
+        awaitLoadZero()
+    }
+
+    @Test
+    fun everyInvalidFieldGivesItsFixed400AndTheLoadCounterReturnsToZero() = withServer(loadedManager()) {
+        val cases = mapOf(
+            """{"messages":[{"role":"user","content":"hi"}],"temperature":5}""" to "temperature must be between 0 and 2.0",
+            """{"messages":[{"role":"user","content":"hi"}],"max_tokens":0}""" to "max_tokens must be at least 1",
+            """{"messages":[{"role":"user","content":"hi"}],"top_p":0}""" to "top_p must be greater than 0 and at most 1",
+            """{"messages":[{"role":"user","content":"hi"}],"presence_penalty":3}""" to "presence_penalty must be between -2.0 and 2.0",
+            """{"stream":true,"messages":[{"role":"user","content":"hi"}],"top_k":0}""" to "top_k must be at least 1"
+        )
+        for ((body, message) in cases) {
+            val response = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody(body)
+            }
+            assertEquals(body, HttpStatusCode.BadRequest, response.status)
+            assertTrue(response.bodyAsText(), response.bodyAsText().contains(message))
+        }
+        awaitLoadZero()
+    }
+
+    @Test
+    fun validLimitsReachTheEngine() {
+        val factory = FakeEngineFactory(chunks = listOf("ok"))
+        val manager = newManager(factory)
+        runBlocking { manager.loadModel(tmp.newFile("m-lim.litertlm").absolutePath, "CPU") }
+        withServer(manager) {
+            val response = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody("""{"messages":[{"role":"user","content":"hi"}],"max_tokens":5,"max_completion_tokens":9,"presence_penalty":0.5,"frequency_penalty":-1,"seed":42}""")
+            }
+            assertEquals(HttpStatusCode.OK, response.status)
+        }
+        val conversation = factory.engine.conversations.last()
+        assertEquals(GenerationOptions(maxOutputTokens = 9, presencePenalty = 0.5f, frequencyPenalty = -1f), conversation.lastOptions)
+        assertEquals(42, factory.engine.conversationSeeds.last())
+    }
+
+    private fun managerWith(factory: FakeEngineFactory): AiEngineManager {
+        val manager = newManager(factory)
+        runBlocking { manager.loadModel(tmp.newFile("m-${System.nanoTime()}.litertlm").absolutePath, "CPU") }
+        return manager
+    }
+
+    private suspend fun ApplicationTestBuilder.chat(body: String) = client.post("/v1/chat/completions") {
+        header(HttpHeaders.Authorization, "Bearer $validToken")
+        header(HttpHeaders.ContentType, "application/json")
+        setBody(body)
+    }
+
+    private val weather = """{"type":"function","function":{"name":"get_weather","description":"d","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}"""
+
+    @Test
+    fun aToolCallReplyHasFinishReasonToolCallsAndNullContent() {
+        val factory = FakeEngineFactory(chunks = emptyList(), toolCalls = listOf(com.google.ai.edge.litertlm.ToolCall("get_weather", mapOf("city" to "Paris"))))
+        withServer(managerWith(factory)) {
+            val response = chat("""{"messages":[{"role":"user","content":"weather in Paris?"}],"tools":[$weather]}""")
+            assertEquals(HttpStatusCode.OK, response.status)
+            val text = response.bodyAsText().replace(" ", "").replace("\n", "")
+            assertTrue(text, text.contains("\"finish_reason\":\"tool_calls\""))
+            assertTrue(text, text.contains("\"name\":\"get_weather\""))
+            assertTrue(text, text.contains("\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\""))
+            assertTrue(text, text.contains("\"id\":\"call_"))
+            assertFalse(text, text.contains("\"content\""))
+            assertFalse(text, text.contains("\"tool_calls\":[{\"index\"")) // a tool call's index is for streaming only
+        }
+    }
+
+    @Test
+    fun aStreamedReplyCarriesReasoningToolCallsAndTheFinishReason() {
+        val factory = FakeEngineFactory(
+            chunks = emptyList(), thinking = "hmm",
+            toolCalls = listOf(com.google.ai.edge.litertlm.ToolCall("get_weather", mapOf("city" to "Paris")))
+        )
+        withServer(managerWith(factory)) {
+            val text = chat("""{"stream":true,"reasoning_effort":"high","messages":[{"role":"user","content":"weather?"}],"tools":[$weather]}""").bodyAsText()
+            assertTrue(text, text.contains("\"reasoning_content\":\"hmm\""))
+            assertTrue(text, text.contains("\"tool_calls\":[{\"index\":0,\"id\":\"call_"))
+            assertTrue(text, text.contains("\"finish_reason\":\"tool_calls\""))
+            assertTrue(text, text.trimEnd().endsWith("data: [DONE]"))
+        }
+    }
+
+    @Test
+    fun aPlainStreamEndsWithAStopChunkThenDone() = withServer(loadedManager()) {
+        val text = chat(streamBody).bodyAsText()
+        assertTrue(text, text.contains("\"finish_reason\":\"stop\""))
+        assertTrue(text, text.trimEnd().endsWith("data: [DONE]"))
+    }
+
+    @Test
+    fun reasoningIsReturnedSeparatelyFromTheContent() {
+        val factory = FakeEngineFactory(chunks = listOf("answer"), thinking = "thinking text")
+        withServer(managerWith(factory)) {
+            val text = chat("""{"reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}""").bodyAsText()
+            assertTrue(text, text.contains("\"reasoning_content\": \"thinking text\"") || text.contains("\"reasoning_content\":\"thinking text\""))
+            assertTrue(text, text.contains("\"content\": \"answer\"") || text.contains("\"content\":\"answer\""))
+        }
+    }
+
+    @Test
+    fun invalidToolRelatedInputGivesFixedMessages400AndTheLoadCounterReturnsToZero() = withServer(loadedManager()) {
+        val user = """{"role":"user","content":"hi"}"""
+        val cases = mapOf(
+            """{"messages":[$user],"tools":[$weather],"tool_choice":"required"}""" to "tool_choice must be",
+            """{"messages":[$user,{"role":"tool","tool_call_id":"nope","content":"x"}]}""" to "unknown tool_call_id",
+            """{"messages":[$user],"reasoning_effort":"extreme"}""" to "reasoning_effort must be",
+            """{"messages":[$user],"response_format":{"type":"xml"}}""" to "response_format.type must be",
+            """{"messages":[$user],"response_format":{"type":"json_schema","json_schema":{"schema":"nope"}}}""" to "must be a JSON object",
+            """{"messages":[{"role":"assistant","tool_calls":[{"id":"c","function":{"name":"f","arguments":"{broken"}}]},$user]}""" to "JSON object"
+        )
+        for ((body, message) in cases) {
+            val response = chat(body)
+            assertEquals(body, HttpStatusCode.BadRequest, response.status)
+            assertTrue(response.bodyAsText(), response.bodyAsText().contains(message))
+            assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
+        }
+        awaitLoadZero()
+    }
+
+    @Test
+    fun aValidatorFailureGetsTheInvalidRequestCode() = withServer(loadedManager()) {
+        val response = chat("""{"n":2,"messages":[{"role":"user","content":"hi"}]}""")
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
+        awaitLoadZero()
+    }
+
+    @Test
+    fun invalidToolInputOnAStreamAlsoGivesA400AndReleasesTheLoadCounter() = withServer(loadedManager()) {
+        val response = chat("""{"stream":true,"messages":[{"role":"user","content":"hi"}],"tools":[$weather],"tool_choice":"required"}""")
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertTrue(response.bodyAsText().contains("tool_choice must be"))
+        assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
+        awaitLoadZero()
+    }
+
+    @Test
+    fun toolsTogetherWithAResponseFormatAreRejected() = withServer(loadedManager()) {
+        val response = chat("""{"messages":[{"role":"user","content":"hi"}],"tools":[$weather],"response_format":{"type":"json_object"}}""")
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertTrue(response.bodyAsText().contains("cannot be combined"))
+        assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
+    }
+
+    private fun textOnlyManager(): AiEngineManager {
+        val manager = newManager(FakeEngineFactory()) { FULL_LLM.copy(supportsVision = false, supportsAudio = false, visionBackends = null, audioBackends = null) }
+        runBlocking { manager.loadModel(tmp.newFile("text-only-${System.nanoTime()}.litertlm").absolutePath, "CPU") }
+        return manager
+    }
+
+    @Test
+    fun imageAndAudioInputToATextOnlyModelGetFixed400sAndTheLoadCounterReturnsToZero() = withServer(textOnlyManager()) {
+        val image = """{"messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}]}]}"""
+        val audio = """{"stream":true,"messages":[{"role":"user","content":[{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,AAAA"}}]}]}"""
+        for ((body, detail) in listOf(image to ErrorDetail.IMAGE_UNSUPPORTED, audio to ErrorDetail.AUDIO_UNSUPPORTED)) {
+            val response = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody(body)
+            }
+            assertEquals(HttpStatusCode.BadRequest, response.status)
+            assertError(response.bodyAsText(), detail)
+        }
+        awaitLoadZero()
+        // Plain text still works on a text-only model
+        val ok = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(chatBody)
+        }
+        assertEquals(HttpStatusCode.OK, ok.status)
+    }
+
+    @Test
+    fun finishReasonIsLengthWhenTheOutputCapIsReachedOnBothPaths() = withServer(usageManager()) {
+        // the fake engine reports 3 decoded tokens
+        for (stream in listOf(false, true)) {
+            val text = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody("""{"stream":$stream,"max_tokens":3,"messages":[{"role":"user","content":"ping"}]}""")
+            }.bodyAsText().replace(" ", "").replace("\n", "")
+            assertTrue(text, text.contains("\"finish_reason\":\"length\""))
+        }
+        val uncapped = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(chatBody)
+        }.bodyAsText().replace(" ", "").replace("\n", "")
+        assertTrue(uncapped, uncapped.contains("\"finish_reason\":\"stop\""))
+    }
+
+    @Test
+    fun moreThanOneChoiceIsA400AndTheLoadCounterReturnsToZero() = withServer(loadedManager()) {
+        val response = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody("""{"n":2,"messages":[{"role":"user","content":"hi"}]}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertTrue(response.bodyAsText().contains("n must be 1"))
+        assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
+        awaitLoadZero()
+    }
+
+    @Test
+    fun anyUnreadableBodyGivesTheFixed400AndTheLoadCounterReturnsToZero() = withServer(loadedManager()) {
+        val user = """{"role":"user","content":"hi"}"""
+        val bodies = listOf(
+            "not json", "{", "", """{"seed":1.5,"messages":[$user]}""", """{"max_tokens":"abc","messages":[$user]}""",
+            """{"max_tokens":99999999999,"messages":[$user]}""", """{"stream":true}""", """{}""", """{"messages":[null]}""",
+            """{"stream":true,"messages":[null]}""", """{"messages":[{"content":"no role"}]}""", """{"stream":true,"messages":"nope"}"""
+        )
+        for (body in bodies) {
+            val response = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody(body)
+            }
+            assertEquals(body, HttpStatusCode.BadRequest, response.status)
+            assertError(response.bodyAsText(), ErrorDetail.INVALID_REQUEST_BODY)
+        }
+        val plain = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "text/plain")
+            setBody("""{"messages":[$user]}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, plain.status)
+        assertError(plain.bodyAsText(), ErrorDetail.INVALID_REQUEST_BODY)
+        awaitLoadZero()
+    }
+
+    @Test
+    fun anAssistantTurnWithToolCallsAndNoContentIsStillAccepted() = withServer(loadedManager()) {
+        val body = """{"messages":[{"role":"user","content":"weather?"},{"role":"assistant","tool_calls":[{"id":"call_1","function":{"name":"f","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"sunny"}]}"""
+        val response = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody(body)
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+    }
+
+    @Test
+    fun aNonStreamingClientThatDisconnectsCancelsTheGenerationAndFreesTheLock() {
+        val factory = FakeEngineFactory(hangUntilCancelled = true)
+        val manager = newManager(factory)
+        runBlocking { manager.loadModel(tmp.newFile("m-gone.litertlm").absolutePath, "CPU") }
+        val fired = java.util.concurrent.atomic.AtomicInteger()
+        val disposed = java.util.concurrent.atomic.AtomicInteger()
+        val gone: (io.ktor.server.application.ApplicationCall, () -> Unit) -> kotlinx.coroutines.DisposableHandle? = { _, onGone ->
+            // only the first request's client goes away
+            if (fired.get() == 0) Thread {
+                val deadline = System.currentTimeMillis() + 5_000
+                while (factory.engine.conversations.firstOrNull()?.sent != 1 && System.currentTimeMillis() < deadline) Thread.sleep(5)
+                fired.incrementAndGet()
+                onGone()
+            }.start() else Unit
+            kotlinx.coroutines.DisposableHandle { disposed.incrementAndGet() }
+        }
+        val server = OpenAIServer(manager, gone) { it == validToken }
+        testApplication {
+            application { with(server) { module() } }
+            val response = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody(chatBody)
+            }
+            // The handler sent no response of its own: no body
+            assertEquals("", response.bodyAsText())
+            assertEquals(1, fired.get())
+            assertEquals(1, factory.engine.conversations[0].cancelCount)
+            assertTrue(factory.engine.conversations[0].closed)
+            assertEquals(1, disposed.get())
+            awaitLoadZero()
+            // The lock is free: the next request completes
+            factory.engine.hangUntilCancelled = false
+            val ok = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody(chatBody)
+            }
+            assertEquals(HttpStatusCode.OK, ok.status)
+        }
+    }
+
+    /** A seam that records disposes and lets the test decide when the client goes away. */
+    private class GoneSeam(private val fire: (onGone: () -> Unit) -> Unit) {
+        val disposed = java.util.concurrent.atomic.AtomicInteger()
+        val watched = java.util.concurrent.atomic.AtomicInteger()
+        val watch: (io.ktor.server.application.ApplicationCall, () -> Unit) -> kotlinx.coroutines.DisposableHandle? = { _, onGone ->
+            watched.incrementAndGet()
+            fire(onGone)
+            kotlinx.coroutines.DisposableHandle { disposed.incrementAndGet() }
+        }
+    }
+
+    private fun withGoneSeam(manager: AiEngineManager, seam: GoneSeam, block: suspend ApplicationTestBuilder.() -> Unit) {
+        // A long generation timeout: a hanging generation that ends without "Generation timed out" was ended by the disconnect
+        val server = OpenAIServer(manager, seam.watch) { it == validToken }.also { it.generationTimeoutMs = 30_000 }
+        testApplication {
+            application { with(server) { module() } }
+            block()
+        }
+    }
+
+    /**
+     * Fires the client-gone callback once the prompt was sent to the engine (prefill, no token yet), whichever of the
+     * send and the watcher's registration comes first. No polling: the fake engine reports the send.
+     */
+    private class GoneAfterPrompt {
+        private var onGone: (() -> Unit)? = null
+        private var promptSent = false
+        val fireCount = java.util.concurrent.atomic.AtomicInteger()
+
+        /** Only the first request's watcher is kept. */
+        @Synchronized fun watched(callback: () -> Unit) { if (onGone == null) onGone = callback; fireIfReady() }
+        @Synchronized fun promptSent() { promptSent = true; fireIfReady() }
+        private fun fireIfReady() {
+            val callback = onGone ?: return
+            if (promptSent && fireCount.get() == 0) { fireCount.incrementAndGet(); callback() }
+        }
+    }
+
+    @Test
+    fun aStreamingClientThatLeavesDuringPrefillCancelsTheGenerationAndFreesTheLock() {
+        val (manager, factory) = hangingManager()
+        val gone = GoneAfterPrompt()
+        factory.engine.onSendMessage = { gone.promptSent() }
+        val seam = GoneSeam { onGone -> gone.watched(onGone) }
+        withGoneSeam(manager, seam) {
+            // Without the watcher only the 30 s generation timeout would end this request, with "Generation timed out"
+            val text = post(streamBody).bodyAsText()
+            assertEquals(1, gone.fireCount.get())
+            assertFalse(text, text.contains("Generation timed out"))
+            assertFalse(text, text.contains("[DONE]"))
+            assertTrue(factory.engine.conversations[0].cancelCount >= 1)
+            assertTrue(factory.engine.conversations[0].closed)
+            assertEquals(1, seam.disposed.get())
+            awaitLoadZero()
+            factory.engine.onSendMessage = null
+            factory.engine.hangUntilCancelled = false
+            assertEquals(HttpStatusCode.OK, post(streamBody).status)
+        }
+    }
+
+    @Test
+    fun aStreamingClientWhoseConnectionIsAlreadyClosedWhenWatchedIsCancelled() {
+        val (manager, factory) = hangingManager()
+        val first = java.util.concurrent.atomic.AtomicBoolean(true)
+        // the connection is already closed when the watcher is registered (the generation may not have started yet)
+        val seam = GoneSeam { onGone -> if (first.getAndSet(false)) onGone() }
+        withGoneSeam(manager, seam) {
+            // Without the watcher only the 30 s generation timeout would end this request, with "Generation timed out"
+            val text = post(streamBody).bodyAsText()
+            assertFalse(text, text.contains("Generation timed out"))
+            assertEquals(1, seam.disposed.get())
+            awaitLoadZero()
+            // a conversation exists only if the generation got that far (at most one); then it was cancelled and closed
+            assertTrue(factory.engine.conversations.size <= 1)
+            for (conversation in factory.engine.conversations) {
+                assertTrue(conversation.cancelCount >= 1)
+                assertTrue(conversation.closed)
+            }
+            factory.engine.hangUntilCancelled = false
+            assertEquals(HttpStatusCode.OK, post(streamBody).status)
+        }
+    }
+
+    @Test
+    fun aCloseAfterAFinishedStreamChangesNothing() {
+        val factory = FakeEngineFactory(chunks = listOf("po", "ng"))
+        val manager = newManager(factory)
+        runBlocking { manager.loadModel(tmp.newFile("m-done.litertlm").absolutePath, "CPU") }
+        var gone: (() -> Unit)? = null
+        val seam = GoneSeam { onGone -> gone = onGone }
+        withGoneSeam(manager, seam) {
+            val text = post(streamBody).bodyAsText()
+            assertTrue(text, text.trimEnd().endsWith("data: [DONE]"))
+            // the connection closes after the reply was sent
+            requireNotNull(gone).invoke()
+            assertEquals(1, seam.watched.get())
+            assertEquals(0, factory.engine.conversations[0].cancelCount)
+            // not closed: the finished conversation went into the cache
+            assertFalse(factory.engine.conversations[0].closed)
+            awaitLoadZero()
+        }
+    }
+
+    @Test
+    fun stopForGoneClientCancelsOnlyWhenItEndsTheStream() {
+        val open = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val job = kotlinx.coroutines.Job()
+        assertTrue(OpenAIServer.stopForGoneClient(open, job))
+        assertTrue(open.isClosedForSend)
+        assertTrue(job.isCancelled)
+
+        // the reply's end (or an error) already closed the channel: the job is left alone
+        val finished = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        finished.close()
+        val running = kotlinx.coroutines.Job()
+        assertFalse(OpenAIServer.stopForGoneClient(finished, running))
+        assertFalse(running.isCancelled)
+    }
+
+    @Test
+    fun everyExitOfTheChatHandlerLeavesTheLoadCounterAtZero() {
+        // engine error (500 non-streaming, SSE error event streaming)
+        val failing = newManager(FakeEngineFactory(failure = IllegalStateException("boom")))
+        runBlocking { failing.loadModel(tmp.newFile("m-fail.litertlm").absolutePath, "CPU") }
+        withServer(failing) {
+            for (body in listOf(chatBody, streamBody)) {
+                client.post("/v1/chat/completions") {
+                    header(HttpHeaders.Authorization, "Bearer $validToken")
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody(body)
+                }.bodyAsText()
+            }
+            awaitLoadZero()
+        }
+        // no model loaded (/v1/load answers 503 then, so the counter is checked by the next request below)
+        withServer(AiEngineManager(FakeEngineFactory())) {
+            for (body in listOf(chatBody, streamBody)) {
+                val response = client.post("/v1/chat/completions") {
+                    header(HttpHeaders.Authorization, "Bearer $validToken")
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody(body)
+                }
+                // non-streaming: the outer catch answers 400; streaming: an error event on a 200
+                assertTrue(response.bodyAsText(), response.bodyAsText().contains("Model not loaded"))
+            }
+        }
+        // success on both paths
+        withServer(loadedManager()) {
+            for (body in listOf(chatBody, streamBody)) {
+                client.post("/v1/chat/completions") {
+                    header(HttpHeaders.Authorization, "Bearer $validToken")
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody(body)
+                }.bodyAsText()
+            }
+            awaitLoadZero()
+        }
+    }
+
+    @Test
+    fun clientErrorGivesCatalogueEntriesOnly() {
+        val fallback = ErrorDetail.BAD_REQUEST
+        assertEquals(ErrorDetail.SERVER_BUSY, OpenAIServer.clientError(EngineBusyException(), fallback))
+        assertEquals(ErrorDetail.GENERATION_TIMEOUT, OpenAIServer.clientError(GenerationTimeoutException(), fallback))
+        assertEquals(ErrorDetail.USAGE_UNAVAILABLE, OpenAIServer.clientError(UsageUnavailableException(IllegalStateException("x")), fallback))
+        assertEquals(ErrorDetail.MODEL_NOT_LOADED, OpenAIServer.clientError(ModelNotLoadedException(), fallback))
+        assertEquals(fallback, OpenAIServer.clientError(IllegalStateException("secret detail"), fallback))
+        assertEquals(fallback, OpenAIServer.clientError(IllegalStateException("Model not loaded"), fallback))
+    }
+
+    @Test
+    fun anEngineFailureNeverEchoesTheExceptionText() {
+        val failing = newManager(FakeEngineFactory(failure = IllegalStateException("boom")))
+        runBlocking { failing.loadModel(tmp.newFile("m-boom.litertlm").absolutePath, "CPU") }
+        withServer(failing) {
+            val plain = post(chatBody)
+            assertEquals(HttpStatusCode.InternalServerError, plain.status)
+            assertError(plain.bodyAsText(), ErrorDetail.INFERENCE_FAILED)
+            val streamText = post(streamBody).bodyAsText()
+            assertError(sseErrorData(streamText), ErrorDetail.INFERENCE_FAILED)
+            assertFalse(streamText, streamText.contains("boom"))
+            assertFalse(streamText, streamText.contains("[DONE]"))
+            awaitLoadZero()
+        }
+    }
+
+    @Test
+    fun aNonStreamingRequestWithoutAModelGetsTheFixedMessage() = withServer(AiEngineManager(FakeEngineFactory())) {
+        val response = post(chatBody)
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertError(response.bodyAsText(), ErrorDetail.MODEL_NOT_LOADED)
+    }
+
+    @Test
+    fun anUnexpectedFailureInTheChatHandlerGetsTheFixedBadRequest() {
+        // Any exception the chat handler does not expect reaches the outer catch; here the disconnect watcher throws
+        // (the generation has just been launched and is cancelled with it).
+        val failingWatch: (io.ktor.server.application.ApplicationCall, () -> Unit) -> kotlinx.coroutines.DisposableHandle? =
+            { _, _ -> throw IllegalStateException("secret detail /data/x") }
+        val server = OpenAIServer(loadedManager(), failingWatch) { it == validToken }
+        testApplication {
+            application { with(server) { module() } }
+            val response = post(chatBody)
+            assertEquals(HttpStatusCode.BadRequest, response.status)
+            assertError(response.bodyAsText(), ErrorDetail.BAD_REQUEST)
+            assertFalse(response.bodyAsText().contains("secret"))
+            awaitLoadZero()
+        }
+    }
+
+    @Test
+    fun aStopSequenceEndsTheOutputOnBothPathsWithFinishReasonStop() {
+        val factory = FakeEngineFactory(chunks = listOf("one ", "two ", "three"))
+        val manager = newManager(factory)
+        runBlocking { manager.loadModel(tmp.newFile("m-stop.litertlm").absolutePath, "CPU") }
+        withServer(manager) {
+            for (stream in listOf(false, true)) {
+                val text = client.post("/v1/chat/completions") {
+                    header(HttpHeaders.Authorization, "Bearer $validToken")
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody("""{"stream":$stream,"stop":["two"],"messages":[{"role":"user","content":"count"}]}""")
+                }.bodyAsText()
+                assertTrue(text, !text.contains("two") && !text.contains("three"))
+                assertTrue(text, text.contains("one"))
+                assertTrue(text, text.replace(" ", "").contains("\"finish_reason\":\"stop\""))
+                if (stream) assertTrue(text, text.trimEnd().endsWith("data: [DONE]"))
+            }
+            awaitLoadZero()
+            val bad = client.post("/v1/chat/completions") {
+                header(HttpHeaders.Authorization, "Bearer $validToken")
+                header(HttpHeaders.ContentType, "application/json")
+                setBody("""{"stop":5,"messages":[{"role":"user","content":"count"}]}""")
+            }
+            assertEquals(HttpStatusCode.BadRequest, bad.status)
+            awaitLoadZero()
+        }
+    }
+
+    /** The one `data:` line of an SSE body that holds an error; every data line must parse as JSON on its own. */
+    private fun sseErrorData(text: String): String {
+        val lines = text.lines().filter { it.startsWith("data: ") && !it.contains("[DONE]") }.map { it.removePrefix("data: ") }
+        lines.forEach { com.google.gson.JsonParser.parseString(it) }
+        return lines.single { com.google.gson.JsonParser.parseString(it).asJsonObject.has("error") }
+    }
+
+    private fun hangingManager(): Pair<AiEngineManager, FakeEngineFactory> {
+        val factory = FakeEngineFactory(hangUntilCancelled = true)
+        val manager = newManager(factory)
+        runBlocking { manager.loadModel(tmp.newFile("m-hang-${System.nanoTime()}.litertlm").absolutePath, "CPU") }
+        return manager to factory
+    }
+
+    private suspend fun ApplicationTestBuilder.post(body: String) = client.post("/v1/chat/completions") {
+        header(HttpHeaders.Authorization, "Bearer $validToken")
+        header(HttpHeaders.ContentType, "application/json")
+        setBody(body)
+    }
+
+    @Test
+    fun requestsBeyondTheCapGetAnImmediate503WithRetryAfterAndHeldOnesTimeOutWith504() {
+        val (manager, _) = hangingManager()
+        withServer(manager, { maxActiveRequests = 2; queueWaitMs = 10_000; generationTimeoutMs = 1_000 }) {
+            kotlinx.coroutines.coroutineScope {
+                val a = this@coroutineScope.async { post(chatBody) }
+                val b = this@coroutineScope.async { post(chatBody) }
+                var load = ""
+                var tries = 0
+                while (!load.contains("\"load\":2") && tries++ < 200) {
+                    kotlinx.coroutines.delay(25)
+                    load = client.get("/v1/load") { header(HttpHeaders.Authorization, "Bearer $validToken") }.bodyAsText().replace(" ", "")
+                }
+                assertTrue(load, load.contains("\"load\":2"))
+                val refused = post(chatBody)
+                assertEquals(HttpStatusCode.ServiceUnavailable, refused.status)
+                assertEquals("5", refused.headers[HttpHeaders.RetryAfter])
+                assertError(refused.bodyAsText(), ErrorDetail.SERVER_BUSY)
+                val first = a.await()
+                assertEquals(HttpStatusCode.GatewayTimeout, first.status)
+                assertError(first.bodyAsText(), ErrorDetail.GENERATION_TIMEOUT)
+                val last = b.await()
+                assertEquals(HttpStatusCode.GatewayTimeout, last.status)
+                assertError(last.bodyAsText(), ErrorDetail.GENERATION_TIMEOUT)
+            }
+            awaitLoadZero()
+        }
+    }
+
+    @Test
+    fun aRequestThatWaitsTooLongForTheEngineGets503AndAHungStreamGetsAnErrorEventWithoutDone() {
+        val (manager, factory) = hangingManager()
+        withServer(manager, { queueWaitMs = 300; generationTimeoutMs = 1_500 }) {
+            kotlinx.coroutines.coroutineScope {
+                val first = this@coroutineScope.async { post(streamBody).bodyAsText() }
+                kotlinx.coroutines.withTimeout(5_000) { while (factory.engine.conversations.firstOrNull()?.sent != 1) kotlinx.coroutines.delay(10) }
+                val queued = post(chatBody)
+                assertEquals(HttpStatusCode.ServiceUnavailable, queued.status)
+                assertEquals("5", queued.headers[HttpHeaders.RetryAfter])
+                assertError(queued.bodyAsText(), ErrorDetail.SERVER_BUSY)
+                val text = first.await()
+                assertError(sseErrorData(text), ErrorDetail.GENERATION_TIMEOUT)
+                assertTrue(text, !text.contains("[DONE]"))
+            }
+            awaitLoadZero()
+        }
+    }
+
+    @Test
+    fun aStreamThatWaitsTooLongForTheEngineGetsAServerBusyErrorEvent() {
+        val (manager, factory) = hangingManager()
+        withServer(manager, { queueWaitMs = 300; generationTimeoutMs = 1_500 }) {
+            kotlinx.coroutines.coroutineScope {
+                val first = this@coroutineScope.async { post(streamBody).bodyAsText() }
+                kotlinx.coroutines.withTimeout(5_000) { while (factory.engine.conversations.firstOrNull()?.sent != 1) kotlinx.coroutines.delay(10) }
+                val queued = post(streamBody).bodyAsText()
+                assertError(sseErrorData(queued), ErrorDetail.SERVER_BUSY)
+                assertFalse(queued, queued.contains("[DONE]"))
+                first.await()
+            }
+            awaitLoadZero()
+        }
+    }
+
+    private fun modelsManager(
+        capabilities: ModelCapabilities = FULL_LLM,
+        maxNumTokens: Int? = null
+    ): AiEngineManager {
+        val manager = newManager(FakeEngineFactory()) { capabilities }
+        runBlocking { manager.loadModel(tmp.newFile("model.litertlm").absolutePath, "CPU", maxNumTokens = maxNumTokens) }
+        return manager
+    }
+
+    private suspend fun ApplicationTestBuilder.models(): com.google.gson.JsonObject {
+        val response = client.get("/v1/models") { header(HttpHeaders.Authorization, "Bearer $validToken") }
+        assertEquals(HttpStatusCode.OK, response.status)
+        return com.google.gson.JsonParser.parseString(response.bodyAsText()).asJsonObject
+    }
+
+    private suspend fun ApplicationTestBuilder.onlyModel(): com.google.gson.JsonObject {
+        val root = models()
+        assertEquals("list", root["object"].asString)
+        assertEquals(1, root["data"].asJsonArray.size())
+        return root["data"].asJsonArray[0].asJsonObject
+    }
+
+    @Test
+    fun modelsReportsTheLoadedModel() = withServer(modelsManager(FULL_LLM.copy(maxContextTokens = 8192, supportsThinking = false))) {
+        val model = onlyModel()
+        assertEquals("model", model["id"].asString)
+        assertEquals("model", model["object"].asString)
+        assertEquals("user", model["owned_by"].asString)
+        assertEquals(8192, model["context_length"].asInt)
+        assertEquals(8192, model["max_context_length"].asInt)
+        assertFalse(model["dynamic_context"].asBoolean)
+        val flags = model["capabilities"].asJsonObject
+        assertTrue(flags["vision"].asBoolean)
+        assertTrue(flags["audio"].asBoolean)
+        assertTrue(flags["tools"].asBoolean)
+        assertFalse(flags["thinking"].asBoolean)
+    }
+
+    @Test
+    fun modelsWithNoModelLoadedIsAnEmptyList() = withServer(newManager(FakeEngineFactory())) {
+        val response = client.get("/v1/models") { header(HttpHeaders.Authorization, "Bearer $validToken") }
+        assertEquals(HttpStatusCode.OK, response.status)
+        val root = com.google.gson.JsonParser.parseString(response.bodyAsText()).asJsonObject
+        assertEquals("list", root["object"].asString)
+        assertEquals(0, root["data"].asJsonArray.size())
+    }
+
+    @Test
+    fun modelsAfterTheModelIsClosedIsAnEmptyList() {
+        val manager = modelsManager()
+        manager.close()
+        withServer(manager) { assertEquals(0, models()["data"].asJsonArray.size()) }
+    }
+
+    @Test
+    fun modelsReportsTheClampedContext() = withServer(modelsManager(FULL_LLM.copy(maxContextTokens = 4096), maxNumTokens = 10_000)) {
+        val model = onlyModel()
+        assertEquals(4096, model["context_length"].asInt)
+        assertEquals(4096, model["max_context_length"].asInt)
+        assertFalse(model["dynamic_context"].asBoolean)
+    }
+
+    @Test
+    fun modelsReportsADynamicContextAboveTheDeclaredMaximum() =
+        withServer(modelsManager(FULL_LLM.copy(maxContextTokens = 4096, dynamicContext = true), maxNumTokens = 10_000)) {
+            val model = onlyModel()
+            assertEquals(10_000, model["context_length"].asInt)
+            assertEquals(4096, model["max_context_length"].asInt)
+            assertTrue(model["dynamic_context"].asBoolean)
+        }
+
+    @Test
+    fun modelsOmitsAnUndeclaredMaximumAndAnUnknownContext() = withServer(modelsManager(FULL_LLM)) {
+        val model = onlyModel()
+        assertFalse(model.has("max_context_length"))
+        assertFalse(model.has("context_length"))
+    }
+
+    @Test
+    fun modelsWithARequestedSizeButNoDeclaredMaximumReportsOnlyTheContext() = withServer(modelsManager(FULL_LLM, maxNumTokens = 6000)) {
+        val model = onlyModel()
+        assertEquals(6000, model["context_length"].asInt)
+        assertFalse(model.has("max_context_length"))
+    }
+
+    @Test
+    fun modelsReportsATextOnlyModelWithoutEncoders() = withServer(textOnlyManager()) {
+        val flags = onlyModel()["capabilities"].asJsonObject
+        assertFalse(flags["vision"].asBoolean)
+        assertFalse(flags["audio"].asBoolean)
+    }
+
+    @Test
+    fun modelsReportsWhatARequestIsAcceptedForNotTheMetadata() =
+        withServer(modelsManager(FULL_LLM.copy(visionBackends = null, audioBackends = null))) {
+            // The metadata says vision and audio, but no encoder can run: an image request would be a 400.
+            val flags = onlyModel()["capabilities"].asJsonObject
+            assertFalse(flags["vision"].asBoolean)
+            assertFalse(flags["audio"].asBoolean)
+        }
+
+    @Test
+    fun modelsCreatedIsTheLoadTimeAndStaysTheSame() {
+        var now = 1_000L
+        val manager = newManager(FakeEngineFactory()).also { it.clock = { now } }
+        runBlocking { manager.loadModel(tmp.newFile("model.litertlm").absolutePath, "CPU") }
+        val loadedAt = requireNotNull(manager.loadedModel).createdSeconds
+        assertEquals(1_000L, loadedAt)
+        now = 5_000L // a per-call clock would now differ
+        withServer(manager) {
+            assertEquals(loadedAt, onlyModel()["created"].asLong)
+            assertEquals(loadedAt, onlyModel()["created"].asLong)
+        }
+    }
+
+    @Test
+    fun aChatRequestNamingAnotherModelStillWorks() = withServer(modelsManager()) {
+        val response = client.post("/v1/chat/completions") {
+            header(HttpHeaders.Authorization, "Bearer $validToken")
+            header(HttpHeaders.ContentType, "application/json")
+            setBody("""{"model":"something-else","messages":[{"role":"user","content":"ping"}]}""")
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(response.bodyAsText(), response.bodyAsText().contains("something-else"))
+    }
+}

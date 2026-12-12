@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Console at Rest piece numbers: a piece's own geometry and movement, which the design system keeps as plain
+    numbers in reference/console-at-rest.html (the rule book says that page wins on how a piece looks and behaves).
+    Each value names the selector, keyframe or script line it was copied from. Shared values come from the
+    Console at Rest views library (@color/console_*, @dimen/console_*, @integer/console_time_*); the first block
+    holds the shared values that library does not have.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+        Pieces' own numbers, each naming its reference selector or tokens.json key; ConsoleTokensTest checks them against
+        ConsoleTokens. The frames (console_measure, console_side_panel, console_rail, the breakpoints) and the glass numbers come from the views library.
+    -->
+    <!-- Every pressable piece is at least 48 tall at every width (rule book Part 6). -->
+    <dimen name="piece_touch">@dimen/console_touch_phone</dimen>
+
+    <!-- .btn: padding 0 18px, gap 8px, 1px edge; .btn-solid:hover translateY(-1px); .btn:active scale(0.96) -->
+    <dimen name="button_padding_horizontal">18dp</dimen>
+    <dimen name="button_icon_gap">8dp</dimen>
+    <dimen name="button_icon_size">18dp</dimen>
+    <!-- .rowi > svg: 18, muted (kit.mjs ic) -->
+    <dimen name="row_icon_size">18dp</dimen>
+    <dimen name="button_stroke">1dp</dimen>
+    <!-- Only the Outline button has an edge -->
+    <dimen name="button_stroke_none">0dp</dimen>
+    <!-- Material buttons inset their background; ours fill their 48 -->
+    <dimen name="button_inset">0dp</dimen>
+    <!-- The hover lift as a translation (upward is negative). -->
+    <dimen name="button_hover_rise">-1dp</dimen>
+    <item name="button_press_scale" format="float" type="dimen">0.96</item>
+    <!-- .spin: 14px, 2px border, holdSpin 0.8s linear -->
+    <dimen name="spinner_size">14dp</dimen>
+    <dimen name="spinner_stroke">2dp</dimen>
+    <integer name="spinner_loop_ms">800</integer>
+    <!-- .spin: the top quarter of the border is transparent, so three quarters of the ring show. -->
+    <item name="spinner_sweep" format="float" type="dimen">270</item>
+
+    <!-- .switch: 48 x 28, corners 14 14 14 4; ::after knob 20, top/left 4, translateX(20px) -->
+    <dimen name="switch_track_width">48dp</dimen>
+    <dimen name="switch_track_height">28dp</dimen>
+    <dimen name="switch_track_radius">14dp</dimen>
+    <dimen name="switch_track_radius_bottom_left">4dp</dimen>
+    <dimen name="switch_thumb_inset">4dp</dimen>
+
+    <!-- .seg: padding 3px, gap 2px; .seg button corners 8 8 8 2, padding 0 12px -->
+    <dimen name="segment_track_padding">3dp</dimen>
+    <dimen name="segment_gap">2dp</dimen>
+    <dimen name="segment_radius">8dp</dimen>
+    <dimen name="segment_radius_bottom_left">2dp</dimen>
+    <dimen name="segment_padding_horizontal">12dp</dimen>
+
+    <!-- .input: padding 0 14px, 1px edge; :focus 3px halo -->
+    <dimen name="input_stroke">1dp</dimen>
+    <dimen name="input_focus_halo">3dp</dimen>
+    <!-- Text inset from the view edge: the halo plus the input's own padding -->
+    <dimen name="text_box_padding">17dp</dimen>
+    <dimen name="field_gap">6dp</dimen>
+
+    <!-- .lrow: min-height 60px, padding 8px 16px; the Server tab's model row and Backend row -->
+    <dimen name="row_two_line_min_height">60dp</dimen>
+    <dimen name="row_padding_vertical">8dp</dimen>
+    <dimen name="rule_thickness">1dp</dimen>
+
+    <!-- A row in a boxed list (the block of a settings screen): the ruled and boxed kinds of .ui-rows, each .ui-row: padding 10px 14px (pieces.css);
+         ConsoleRules.ROWS_PAD_VERTICAL / ROWS_PAD_HORIZONTAL in the library's android/compose -->
+    <dimen name="rows_padding_vertical">10dp</dimen>
+    <dimen name="rows_padding_horizontal">14dp</dimen>
+
+    <!-- .topbar: min-height 56px, padding 0 6px; rule book 5.3: content header 58 tall -->
+    <dimen name="top_bar_height">56dp</dimen>
+    <dimen name="content_header_height">58dp</dimen>
+
+    <!-- .nav-item: min-height 44px (48 here), padding 0 10px, gap 12px; icons 24 standing alone (rule book 2.6) -->
+    <dimen name="nav_item_padding">10dp</dimen>
+    <dimen name="nav_item_gap">12dp</dimen>
+    <dimen name="nav_icon_size">24dp</dimen>
+    <!-- .side: padding 16px 12px, floating with a gap around it (rule book 5.3) -->
+    <dimen name="nav_panel_padding_vertical">16dp</dimen>
+    <dimen name="nav_panel_padding_horizontal">12dp</dimen>
+    <dimen name="floating_gap">12dp</dimen>
+    <!-- .brand (kit.css): height 44, padding 0 8, gap 10, margin-bottom 8; the mark inside it is 26 across (rule book 2.8 rule 9) -->
+    <dimen name="brand_head_height">44dp</dimen>
+    <dimen name="brand_head_padding">8dp</dimen>
+    <dimen name="brand_head_gap">10dp</dimen>
+    <dimen name="brand_head_margin_bottom">8dp</dimen>
+    <dimen name="brand_mark_size">26dp</dimen>
+
+    <!-- .fold-btn: min-height 44px (48 here), padding 0 12px, gap 10px; .fold > .fold-body padding 4 14 16 18; chevron rotate(90deg) -->
+    <dimen name="fold_header_padding">12dp</dimen>
+    <dimen name="fold_header_gap">10dp</dimen>
+    <dimen name="fold_body_padding_top">4dp</dimen>
+    <dimen name="fold_body_padding_end">14dp</dimen>
+    <dimen name="fold_body_padding_bottom">16dp</dimen>
+    <dimen name="fold_body_padding_start">18dp</dimen>
+    <integer name="fold_chevron_open_degrees">90</integer>
+
+    <!-- .codebox pre: padding 14px 16px, line-height 1.65; height of the log box -->
+    <dimen name="code_padding_vertical">14dp</dimen>
+    <dimen name="code_padding_horizontal">16dp</dimen>
+    <dimen name="code_box_height">300dp</dimen>
+
+    <!-- .ui-notice: padding 8 8 8 16 and gap 12 (console_space_*), light 7 (console_status_light), text padding-right 8.
+         edge.mjs fail(): the one action sits under the words, indented by the light and the gap (7 + 12), padding 2 above and 4 below.
+         .ui-notice bad kind: the edge is the bad colour at 45%. -->
+    <dimen name="notice_action_indent">19dp</dimen>
+    <dimen name="notice_action_padding_top">2dp</dimen>
+    <dimen name="notice_action_padding_bottom">4dp</dimen>
+    <item name="notice_bad_edge_mix" format="float" type="dimen">0.45</item>
+
+    <!-- .ui-toast: min-height 48 (touch), padding 0 16 with the words' own 12 above and below, gap 12 (console_space_12), icon 18
+         (edge.mjs toast(); 16 in Toast.tsx, 18 in the drawing); bottom 24px; rule book 7.11: 2.6 s, 6 s with Undo -->
+    <dimen name="brief_padding_vertical">12dp</dimen>
+    <dimen name="brief_padding_horizontal">16dp</dimen>
+    <dimen name="brief_bottom_offset">24dp</dimen>
+    <dimen name="brief_icon_size">18dp</dimen>
+    <integer name="brief_duration_ms">2600</integer>
+
+    <!-- edge.mjs sheet() (.sheet): padding 10 16 28 (the sides are console_page_padding_phone), gap 16 (console_space_16);
+         rule book Part 6: a sheet that can be dragged shows a handle 36 by 4 in edge-strong (.sheet::before, radius 2) -->
+    <dimen name="sheet_padding_top">10dp</dimen>
+    <dimen name="sheet_padding_bottom">28dp</dimen>
+    <dimen name="sheet_handle_width">36dp</dimen>
+    <dimen name="sheet_handle_height">4dp</dimen>
+    <dimen name="sheet_handle_radius">2dp</dimen>
+
+    <!-- edge.mjs explain() (.cardx flat): padding 14, gap 10; its two buttons side by side, gap 8 (console_space_8), inline padding 6 -->
+    <dimen name="explain_card_padding">14dp</dimen>
+    <dimen name="explain_card_gap">10dp</dimen>
+    <dimen name="explain_button_padding">6dp</dimen>
+
+    <!-- rule book 2.7: a small dotted drawing is 44 to 60 across; edge.mjs tokens-empty draws it at 44 -->
+    <dimen name="drawing_size">44dp</dimen>
+
+    <!-- edge.mjs secret(): the token in the mono face at 13 hidden (console_text_code) and 11.5 shown, so it is read whole;
+         the eye (an ibtn, 48 square) sits inside the box's edge: the focus halo and the 1px edge (input_focus_halo + input_stroke).
+         .ui-icon-button: padding 0, the icon centred in the square. -->
+    <dimen name="secret_text_shown">11.5sp</dimen>
+    <dimen name="secret_box_inset">4dp</dimen>
+    <dimen name="icon_button_padding">0dp</dimen>
+
+    <!-- .led: 7px, halo 3px at 25%; led keyframe: 1 s loop to opacity 0.5 -->
+    <dimen name="status_light_halo">3dp</dimen>
+    <!-- The light's box: status light plus the halo on each side. -->
+    <dimen name="status_light_box">13dp</dimen>
+    <item name="status_light_halo_alpha" format="float" type="dimen">0.25</item>
+    <integer name="status_light_pulse_ms">1000</integer>
+    <item name="status_light_pulse_alpha" format="float" type="dimen">0.5</item>
+    <!-- edge.mjs hero(): each bare line is at most 21rem (336px) wide; the top block's lines are 6px apart -->
+    <dimen name="hero_line_max_width">336dp</dimen>
+    <!-- The label column of a fact (label in grey, value beside it): the app's own width (the library's .kv sizes it to its content) -->
+    <dimen name="fact_label_width">108dp</dimen>
+    <!-- .statline gap 9px: the gap between the word and the working dots -->
+    <dimen name="status_line_gap">9dp</dimen>
+    <!-- Design ruling (AEAC-44): the light sits 8 from its word everywhere. The box holds the 3 of halo past the 7 light, so the gap is 8 - status_light_halo (ConsoleTokensTest pins it). -->
+    <dimen name="status_light_word_gap">5dp</dimen>
+
+    <!-- .dots i: 6px, gap 5px; dotBounce 1.4s, delays 0.16s and 0.32s, opacity 0.3 to 1, scale 0.8 to 1.3 -->
+    <dimen name="working_dot_size">6dp</dimen>
+    <dimen name="working_dot_gap">5dp</dimen>
+    <integer name="working_dots_loop_ms">1400</integer>
+    <integer name="working_dot_delay_ms">160</integer>
+    <item name="working_dot_alpha_rest" format="float" type="dimen">0.3</item>
+    <item name="working_dot_scale_rest" format="float" type="dimen">0.8</item>
+    <item name="working_dot_scale_peak" format="float" type="dimen">1.3</item>
+    <!-- dotBounce keyframe stops: the peak at 40%, at rest again from 80%. -->
+    <item name="working_dot_peak_at" format="float" type="dimen">0.4</item>
+    <item name="working_dot_rest_from" format="float" type="dimen">0.8</item>
+    <!-- .dots i: dotBounce runs on CSS ease-in-out, cubic-bezier(0.42, 0, 0.58, 1). -->
+    <item name="working_dot_ease_x1" format="float" type="dimen">0.42</item>
+    <item name="working_dot_ease_y1" format="float" type="dimen">0</item>
+    <item name="working_dot_ease_x2" format="float" type="dimen">0.58</item>
+    <item name="working_dot_ease_y2" format="float" type="dimen">1</item>
+
+    <!-- .ticks: height 5px, 1px marks every 8px -->
+    <dimen name="tick_rule_height">5dp</dimen>
+    <dimen name="tick_width">1dp</dimen>
+    <dimen name="tick_spacing">8dp</dimen>
+
+    <!-- :focus-visible: outline 2px, offset 2px -->
+    <dimen name="focus_ring_width">2dp</dimen>
+    <dimen name="focus_ring_offset">2dp</dimen>
+    <!-- How far the ring's outer edge sits outside the piece: -(offset + width). -->
+    <dimen name="focus_ring_outset">-4dp</dimen>
+
+    <!-- .bar: height 4px, radius 2px -->
+    <dimen name="progress_height">4dp</dimen>
+    <dimen name="progress_radius">2dp</dimen>
+
+    <!-- Shadow none (2.5): a surface that does not float, such as the phone's bottom bar and edge-to-edge panel. -->
+    <dimen name="elevation_none">0dp</dimen>
+    <!-- The app's own choice, not from the reference: while still because animations are off, how often the sphere and the loops look at the setting again. -->
+    <integer name="motion_setting_check_ms">1000</integer>
+    <!-- Navigation panel items fill the panel's padded width (.nav-item has no side margin). -->
+    <dimen name="nav_item_inset_none">0dp</dimen>
+
+    <!-- hand-off "Server on a tablet": the Server tab is one centred column, 32rem (512) at most -->
+    <dimen name="server_measure">512dp</dimen>
+
+    <!-- rule book 2.3: settings and forms are never wider than 40rem -->
+    <dimen name="settings_measure">640dp</dimen>
+
+    <!-- The named movements (tokens.css keyframes). Each ends at rest: no offset. -->
+    <dimen name="move_rest">0dp</dimen>
+    <dimen name="move_msg_in_rise">12dp</dimen>
+    <dimen name="move_pop_over_in_rise">10dp</dimen>
+    <item name="move_pop_over_in_scale" format="float" type="dimen">0.98</item>
+    <item name="move_fade_scale_from" format="float" type="dimen">0.98</item>
+
+    <!-- How often the app draws the sphere (ms). Every frame, as in the script, except while a reply is generated: the model
+         then shares the CPU, so the sphere draws 10 times a second and a touch or a ripple gets 30 for a moment (measured:
+         decode speed). The small loops (working dots, pulses) also tick at the slower rate. -->
+    <integer name="sphere_frame_interval_ms">100</integer>
+    <integer name="sphere_frame_interval_active_ms">33</integer>
+    <integer name="sphere_active_after_touch_ms">2000</integer>
+
+    <!-- Line heights for the text styles: text size x tokens.json text.*.lineHeight (ConsoleTokensTest checks the products). -->
+    <dimen name="line_height_greeting">48.4sp</dimen>
+    <dimen name="line_height_page">31.2sp</dimen>
+    <dimen name="line_height_body">24sp</dimen>
+    <!-- Small helper lines take the body factor (tokens.json text.body.lineHeight 1.6): 13sp x 1.6 -->
+    <dimen name="line_height_small">20.8sp</dimen>
+    <dimen name="line_height_code">21.45sp</dimen>
+</resources>

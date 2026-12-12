@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A boxed list (.ui-rows, boxed kind; the library's ConsoleRows, Boxed): panel corners, the thin edge, the strong glass made
+     solid, so the sphere's dots never show through it -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <corners android:topLeftRadius="@dimen/console_radius_panel_top_left" android:topRightRadius="@dimen/console_radius_panel_top_right" android:bottomRightRadius="@dimen/console_radius_panel_bottom_right" android:bottomLeftRadius="@dimen/console_radius_panel_bottom_left" />
+    <solid android:color="@color/console_solid_glass_strong" />
+    <stroke android:width="@dimen/rule_thickness" android:color="@color/console_edge" />
+</shape>

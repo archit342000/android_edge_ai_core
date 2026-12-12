@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ConsoleIcons.Info (android/compose): a letter i in a ring, 2 px round line on the 24 grid. Tinted where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="@dimen/brief_icon_size"
+    android:height="@dimen/brief_icon_size"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M3,12a9,9 0,1 1,18 0a9,9 0,1 1,-18 0zM12,11L12,16.5M12,7.5L12.01,7.5"
+        android:strokeWidth="2"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

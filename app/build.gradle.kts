@@ -3,22 +3,48 @@ plugins {
 
 }
 
+// Release signing (docs/release.md): scripts/setup-release-signing.sh writes these properties to
+// ~/.gradle/gradle.properties once per machine. Without them (or with any blank) the release APK is built unsigned.
+val releaseSigningProps: Map<String, String?> =
+    listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .associateWith { providers.gradleProperty("edgeaicore.release.$it").orNull?.takeIf(String::isNotBlank) }
+val releaseSigning: Map<String, String>? =
+    releaseSigningProps.takeIf { props -> props.values.all { it != null } }?.mapValues { it.value.orEmpty() }
+if (releaseSigning == null && releaseSigningProps.values.any { it != null }) {
+    // Names only, never values: a partial set (for example a misspelt name) would otherwise be silently unsigned.
+    val missing = releaseSigningProps.filterValues { it == null }.keys.joinToString { "edgeaicore.release.$it" }
+    logger.warn("Release signing is off: $missing missing or blank, so the release APK is unsigned (docs/release.md).")
+}
+
 android {
     namespace = "com.aanand.edgeaicore"
-    compileSdk = 34
+    // 36 because the Console at Rest views library requires it (checkDebugAarMetadata); targetSdk stays 34.
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.aanand.edgeaicore"
         minSdk = 26
         targetSdk = 34
-        versionCode = 41
-        versionName = "2.0.0"
+        versionCode = 42
+        versionName = "3.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        releaseSigning?.let { props ->
+            create("release") {
+                storeFile = file(props.getValue("storeFile"))
+                storePassword = props.getValue("storePassword")
+                keyAlias = props.getValue("keyAlias")
+                keyPassword = props.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -27,8 +53,12 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     buildFeatures {
@@ -53,12 +83,38 @@ android {
 }
 kotlin {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8)
-        freeCompilerArgs.add("-Xskip-metadata-version-check")
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+    }
+}
+
+// ConsoleTokensTest reads the app's and the views library's resource files from disk, and DottedDrawingTest the compose
+// library's drawing data, so a change to any of them must re-run the unit tests. The directories come from the included
+// design build (settings.gradle.kts).
+val consoleViewsRes = gradle.includedBuild("android").projectDir.resolve("views/src/main/res")
+val consoleComposeSrc = gradle.includedBuild("android").projectDir.resolve("compose/src/main/kotlin")
+tasks.withType<Test>().configureEach {
+    inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(consoleViewsRes).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(consoleComposeSrc).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("consoleViewsRes", consoleViewsRes.path)
+    systemProperty("consoleComposeSrc", consoleComposeSrc.path)
+}
+
+configurations.all {
+    resolutionStrategy {
+        // Ktor 2.3.12 needs coroutines < 1.11.0 (docs/pitfalls.md 26). Remove when Ktor is upgraded.
+        force("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+        force("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2")
+        force("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     }
 }
 
 dependencies {
+
+    // Console at Rest, built from the design checkout (settings.gradle.kts, docs/standards/dependencies.md).
+    implementation("dev.architanand.console:views:1.7.3")
+    implementation("dev.architanand.console:sphere:1.7.3")
+    implementation("dev.architanand.console:tokens:1.7.3")
 
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
@@ -66,10 +122,10 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
 
     // LiteRT-LM
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.9.0-alpha02")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
 
     // Gson
-    implementation("com.google.code.gson:gson:2.10.1")
+    implementation("com.google.code.gson:gson:2.14.0")
     implementation("org.slf4j:slf4j-android:1.7.36")
 
     // Ktor Server
@@ -79,6 +135,10 @@ dependencies {
     implementation("io.ktor:ktor-serialization-gson:2.3.12")
 
     testImplementation("junit:junit:4.13.2")
+    // Matches the coroutines pin above (docs/pitfalls.md 26).
+    //noinspection NewerVersionAvailable
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("io.ktor:ktor-server-test-host:2.3.12")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
 }

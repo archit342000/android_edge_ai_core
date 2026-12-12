@@ -6,6 +6,21 @@
 - Libraries: `dependencies { }` in `app/build.gradle.kts`, as exact string coordinates. There is no version catalog.
 - Gradle itself: `gradle/wrapper/gradle-wrapper.properties`. Always build with `./gradlew`, never a system Gradle.
 - Repositories: `settings.gradle.kts` (`google()`, `mavenCentral()`, JitPack). `RepositoriesMode.FAIL_ON_PROJECT_REPOS` forbids module-level repositories.
+- Console at Rest libraries (`dev.architanand.console:views`, `:sphere`, `:tokens`): built from the design checkout (below), not downloaded.
+
+## The design checkout
+
+- The Console at Rest libraries are not published anywhere. `settings.gradle.kts` includes the `android` build of a checkout of the
+  `console-at-rest` repo (`includeBuild`), and Gradle swaps it in for the `dev.architanand.console:*:1.7.3` coordinates.
+- Two Gradle properties in `gradle.properties` say where and which: `consoleAtRest.dir` (default `../console-at-rest`, relative to the
+  project directory, so a checkout next to this one) and `consoleAtRest.commit` (the design commit the build requires, `acec7ac`).
+- Before including it, the build checks that `<consoleAtRest.dir>/android/settings.gradle.kts` exists and that the checkout's `HEAD`
+  contains the commit (`git merge-base --is-ancestor`). Either failure stops the build with a message naming both properties.
+  The check is on history only: the build compiles whatever the checkout holds, so keep it clean and at or after the commit.
+- A git worktree that is not next to a checkout reaches it with a `console-at-rest` symlink beside the worktree, or with
+  `-PconsoleAtRest.dir=<absolute path>` on the command line.
+- To take a newer design release: update the checkout, change `consoleAtRest.commit` and the `1.7.3` versions in `app/build.gradle.kts`,
+  then run `./gradlew testDebugUnitTest lintDebug` (`ConsoleTokensTest` compares the values that have a `tokens.json` key with `ConsoleTokens`).
 
 ## Rules
 
@@ -14,7 +29,8 @@
   add it, then run `./gradlew testDebugUnitTest lintDebug` and try the affected feature on a device.
 - To upgrade: read the release notes, bump one library or one tightly coupled group per commit (for example all `io.ktor:*` together, at one version).
 - **LiteRT-LM** (`com.google.ai.edge.litertlm:litertlm-android`) is an alpha. Upgrades can change the `Engine` and `Conversation` API and native libraries;
-  test model load and inference on CPU and GPU on a real device before merging. `-Xskip-metadata-version-check` is probably there for it (`docs/pitfalls.md`).
+  test model load and inference on CPU and GPU on a real device before merging.
+- Coroutines are pinned below the version LiteRT-LM asks for; see `docs/pitfalls.md` 26 before changing Ktor, coroutines or LiteRT-LM.
 - Ktor 2.x and Netty bring large transitive trees; keep the `packaging { resources { excludes } }` entries in sync when upgrading them.
 - Remove a dependency when its last use goes away. Do not vendor or copy library code into the repo.
 - Review outdated and vulnerable dependencies before each release (`docs/release.md`).

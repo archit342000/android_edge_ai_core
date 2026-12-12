@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's mark beside its name (rule book 2.8 rule 9): the small drawing of icons/edge/mark-small.svg (17 dots), all in the lit blue, following day and night. Written from that file's circles; do not edit by hand. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="@dimen/brand_mark_size"
+    android:height="@dimen/brand_mark_size"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/console_led"
+        android:pathData="M6.4,2.6a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0zM6.4,21.4a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0zM1.5,7.5a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0zM20.3,7.5a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0zM15.4,2.6a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0zM15.4,21.4a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0zM1.5,16.5a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0zM20.3,16.5a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0zM5.6,7.5a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0zM10.1,7.5a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0zM14.6,7.5a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0zM5.6,12a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0zM14.6,12a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0zM5.6,16.5a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0zM10.1,16.5a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0zM14.6,16.5a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0zM10.1,12a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0z" />
+</vector>
