@@ -22,7 +22,7 @@ Use only the dedicated emulators for automated runs, never the owner's own emula
 
 ```bash
 MODEL=~/path/to/model.litertlm scripts/device.sh up      # boot, build, install, copy model, start on CPU, token, forward
-scripts/device.sh api GET /v1/health                       # {"status": "ok", "backend": "CPU"} [HTTP 200]
+scripts/device.sh api GET /v1/health                       # {"status": "ok"} [HTTP 200]
 scripts/device.sh api POST /v1/chat/completions '{"messages":[{"role":"user","content":"Say hi"}],"stream":true}'
 scripts/device.sh logs > logcat.txt; scripts/device.sh screenshot shot.png
 scripts/device.sh down                                     # remove forward, stop emulator, delete token
@@ -62,7 +62,7 @@ boot about 30 s, build and install a few seconds, model copy about 70 s for 3.6 
 | Backend | Emulator | Phone |
 |---------|----------|-------|
 | CPU | works | works |
-| GPU | no OpenCL: the service falls back to CPU (`Model loaded successfully (CPU, GPU unavailable)`, health `backend: CPU`, 12 to 27 s) | works (Pixel 9 Pro XL, Gemma 4 E2B: engine ready in 12 to 49 s, no fallback, vision on GPU, audio on CPU) |
+| GPU | no OpenCL: the service falls back to CPU (`Model loaded successfully (CPU, GPU unavailable)`, `/v1/models` backend CPU, 12 to 27 s) | works (Pixel 9 Pro XL, Gemma 4 E2B: engine ready in 12 to 49 s, no fallback, vision on GPU, audio on CPU) |
 | NPU | fails unless the model is built for the device's NPU | Gemma 4 E2B (not NPU-built) fails with a handled "Failed to initialize"; the process survives and `crashed_during_init` stays false. No NPU-built model was available, so NPU success and NPU-only encoders are untested |
 | Vision input | runs on the encoder backend the model lists (Auto follows the main backend; see the model table) | GPU vision answered (a red image gave "Red") |
 

@@ -92,12 +92,11 @@ class OpenAIServerTest {
             val auth = { b: io.ktor.client.request.HttpRequestBuilder -> b.header(HttpHeaders.Authorization, "Bearer $validToken") }
             val v1 = client.get("/v1/health", auth)
             assertEquals(HttpStatusCode.OK, v1.status)
-            val v1Body = v1.bodyAsText().replace(" ", "")
-            assertTrue(v1Body.contains("\"ok\""))
-            assertTrue(v1Body, v1Body.contains("\"backend\":\"CPU\""))
+            // 4.0.0 break: the health answer is the status alone, no backend
+            assertEquals("""{"status":"ok"}""", v1.bodyAsText().replace(Regex("\\s"), ""))
             val root = client.get("/health", auth)
             assertEquals(HttpStatusCode.OK, root.status)
-            assertTrue(root.bodyAsText().replace(" ", "").contains("\"backend\":\"CPU\""))
+            assertEquals("""{"status":"ok"}""", root.bodyAsText().replace(Regex("\\s"), ""))
         }
     }
 
@@ -105,7 +104,86 @@ class OpenAIServerTest {
     fun loadReportsActiveRequestsWhenModelLoaded() = withServer(loadedManager()) {
         val response = client.get("/v1/load") { header(HttpHeaders.Authorization, "Bearer $validToken") }
         assertEquals(HttpStatusCode.OK, response.status)
-        assertTrue(response.bodyAsText().replace(" ", "").contains("\"load\":0"))
+        assertEquals("""{"load":0,"models":{"model":0}}""", response.bodyAsText().replace(Regex("\\s"), ""))
+    }
+
+    private fun serverWithReady(manager: AiEngineManager, ready: () -> List<String>) =
+        OpenAIServer(chatSource = { manager }, readyModels = ready) { it == validToken }
+
+    private fun withReady(manager: AiEngineManager, ready: () -> List<String>, block: suspend ApplicationTestBuilder.() -> Unit) {
+        val server = serverWithReady(manager, ready)
+        testApplication {
+            application { with(server) { module() } }
+            block()
+        }
+    }
+
+    private suspend fun ApplicationTestBuilder.get(path: String) =
+        client.get(path) { header(HttpHeaders.Authorization, "Bearer $validToken") }
+
+    @Test
+    fun healthIs200WithoutABackendWhenOneModelIsReadyAndAnotherIsLoading() {
+        // The registry lists only the READY entries: the one that is still loading is not among them.
+        withReady(newManager(FakeEngineFactory()), { listOf("embeddinggemma-2-740m") }) {
+            for (path in listOf("/v1/health", "/health")) {
+                val response = get(path)
+                assertEquals(path, HttpStatusCode.OK, response.status)
+                assertEquals(path, """{"status":"ok"}""", response.bodyAsText().replace(Regex("\\s"), ""))
+            }
+        }
+    }
+
+    @Test
+    fun healthAndLoadAre503WhenNoModelIsReady() {
+        withReady(loadedManager(), { emptyList() }) {
+            for (path in listOf("/v1/health", "/health", "/v1/load")) {
+                val response = get(path)
+                assertEquals(path, HttpStatusCode.ServiceUnavailable, response.status)
+                assertError(response.bodyAsText(), ErrorDetail.MODEL_NOT_LOADED)
+            }
+        }
+    }
+
+    @Test
+    fun loadListsEveryReadyModelAndSkipsOneThatIsNotReady() {
+        val ready = java.util.concurrent.atomic.AtomicReference(listOf("a", "b"))
+        withReady(loadedManager(), { ready.get() }) {
+            assertEquals("""{"load":0,"models":{"a":0,"b":0}}""", get("/v1/load").bodyAsText().replace(Regex("\\s"), ""))
+            ready.set(listOf("b"))
+            assertEquals("""{"load":0,"models":{"b":0}}""", get("/v1/load").bodyAsText().replace(Regex("\\s"), ""))
+        }
+    }
+
+    @Test
+    fun loadCountsARequestHeldForModelAAndNoneForB() {
+        val factory = FakeEngineFactory(hangUntilCancelled = true)
+        val manager = newManager(factory)
+        runBlocking { manager.loadModel(tmp.newFile("model-a.litertlm").absolutePath, "CPU") }
+        withReady(manager, { listOf("model-a", "model-b") }) {
+            val held = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async {
+                client.post("/v1/chat/completions") {
+                    header(HttpHeaders.Authorization, "Bearer $validToken")
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody(chatBody)
+                }
+            }
+            val expected = """{"load":1,"models":{"model-a":1,"model-b":0}}"""
+            var text = ""
+            var attempts = 0
+            while (text != expected && attempts++ < 200) {
+                text = get("/v1/load").bodyAsText().replace(Regex("\\s"), "")
+                if (text != expected) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(20) }
+            }
+            assertEquals(expected, text)
+            // The count rises when the request starts; wait until the engine holds the prompt before cancelling it.
+            attempts = 0
+            while (factory.engine.conversations.firstOrNull()?.sent != 1 && attempts++ < 200) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(20) }
+            }
+            factory.engine.conversations[0].cancelProcess()
+            held.await()
+            awaitLoadZero()
+        }
     }
 
     @Test
@@ -152,11 +230,11 @@ class OpenAIServerTest {
     private suspend fun ApplicationTestBuilder.awaitLoadZero() {
         var text = loadCount()
         var attempts = 0
-        while (!text.contains("\"load\":0") && attempts++ < 100) {
+        while (!text.contains("\"load\":0,") && attempts++ < 100) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(20) }
             text = loadCount()
         }
-        assertTrue(text, text.contains("\"load\":0"))
+        assertTrue(text, text.contains("\"load\":0,"))
     }
 
     @Test

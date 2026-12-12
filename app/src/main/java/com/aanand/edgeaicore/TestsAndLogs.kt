@@ -31,7 +31,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
@@ -133,7 +132,10 @@ class TestsAndLogs(
                 try {
                     val result = performGetRequest("${MainActivity.SERVER_ADDRESS}/v1/health", token)
                     withContext(Dispatchers.Main) {
-                        appendLog(HealthReading.logLine(result, activity.getString(R.string.log_health), activity.getString(R.string.log_health_status)))
+                        // The answer holds the status only: the models ready are counted in the registry, which the server reads too.
+                        val ready = ModelRegistry.getInstance(activity).snapshot().count { it.state == EntryState.READY }
+                        val withModels = activity.resources.getQuantityText(R.plurals.log_health, ready).toString()
+                        appendLog(HealthReading.logLine(result, ready, withModels, activity.getString(R.string.log_health_status)))
                     }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
@@ -151,10 +153,11 @@ class TestsAndLogs(
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val result = performGetRequest("${MainActivity.SERVER_ADDRESS}/v1/load", token)
-                    val json = JSONObject(result)
-                    val load = json.optInt("load", -1)
                     withContext(Dispatchers.Main) {
-                        appendLog(activity.getString(R.string.log_load, load))
+                        appendLog(LoadReading.logLine(
+                            result, activity.getString(R.string.log_load), activity.getString(R.string.log_load_total),
+                            activity.getString(R.string.log_load_unreadable)
+                        ))
                     }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {

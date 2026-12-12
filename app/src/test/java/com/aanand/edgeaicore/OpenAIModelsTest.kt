@@ -94,9 +94,14 @@ class OpenAIModelsTest {
     }
 
     @Test
-    fun healthResponseSerialisesTheBackend() {
-        val json = Gson().toJson(HealthResponse("ok", "CPU"))
-        assertEquals("""{"status":"ok","backend":"CPU"}""", json)
+    fun healthResponseIsTheStatusAlone() {
+        // 4.0.0 break: no backend in the health answer (it is in each /v1/models entry)
+        assertEquals("""{"status":"ok"}""", Gson().toJson(HealthResponse("ok")))
+    }
+
+    @Test
+    fun loadResponseHasTheTotalAndTheCountOfEachModelInOrder() {
+        assertEquals("""{"load":1,"models":{"b":1,"a":0}}""", Gson().toJson(LoadResponse(1, linkedMapOf("b" to 1, "a" to 0))))
     }
 
     @Test
@@ -178,7 +183,7 @@ class OpenAIModelsTest {
 
     @Test
     fun otherTypesStillOmitNullFields() {
-        val json = Gson().newBuilder().registerTypeAdapter(ErrorDetail::class.java, ErrorDetailAdapter()).create().toJson(HealthResponse("ok", null))
+        val json = Gson().newBuilder().registerTypeAdapter(ErrorDetail::class.java, ErrorDetailAdapter()).create().toJson(HealthResponse("ok"))
         assertFalse(json, json.contains("backend"))
     }
 
