@@ -85,6 +85,12 @@
     <dimen name="nav_panel_padding_vertical">16dp</dimen>
     <dimen name="nav_panel_padding_horizontal">12dp</dimen>
     <dimen name="floating_gap">12dp</dimen>
+    <!-- .brand (kit.css): height 44, padding 0 8, gap 10, margin-bottom 8; the mark inside it is 26 across (rule book 2.8 rule 9) -->
+    <dimen name="brand_head_height">44dp</dimen>
+    <dimen name="brand_head_padding">8dp</dimen>
+    <dimen name="brand_head_gap">10dp</dimen>
+    <dimen name="brand_head_margin_bottom">8dp</dimen>
+    <dimen name="brand_mark_size">26dp</dimen>
 
     <!-- .fold-btn: min-height 44px (48 here), padding 0 12px, gap 10px; .fold > .fold-body padding 4 14 16 18; chevron rotate(90deg) -->
     <dimen name="fold_header_padding">12dp</dimen>
@@ -184,6 +190,9 @@
     <integer name="motion_setting_check_ms">1000</integer>
     <!-- Navigation panel items fill the panel's padded width (.nav-item has no side margin). -->
     <dimen name="nav_item_inset_none">0dp</dimen>
+
+    <!-- hand-off "Server on a tablet": the Server tab is one centred column, 32rem (512) at most -->
+    <dimen name="server_measure">512dp</dimen>
 
     <!-- rule book 2.3: settings and forms are never wider than 40rem -->
     <dimen name="settings_measure">640dp</dimen>

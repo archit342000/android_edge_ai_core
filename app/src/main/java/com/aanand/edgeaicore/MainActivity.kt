@@ -200,8 +200,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         tokensTab = TokensTab(this, backupTokensLauncher, restoreTokensLauncher)
         serverTab = ServerTab(this, backendTab, selectModelLauncher, notificationPermissionLauncher, batteryExemptionLauncher)
         testsAndLogs = TestsAndLogs(this, tokensTab, selectImageLauncher, requestPermissionLauncher)
-        // At 1024 and over the content header carries the status, so the Server page does not show its light and word again.
-        if (tvHeaderStatusWord != null) serverTab.leaveStatusToHeader()
 
         // Navigation UI
         toolbar = findViewById(R.id.toolbar)
@@ -221,6 +219,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 rail.findViewById<View>(item.itemId)?.let { TooltipCompat.setTooltipText(it, item.title) }
             }
         }
+        // Pressing the mark sends a ripple through the sphere (rule book 2.8 rule 9). The whole head is the target: 52 tall.
+        (navRail?.getHeaderView() ?: navPanel?.getHeaderView(0))?.setOnClickListener { sphere.ripple() }
         onBackPressedDispatcher.addCallback(this, backToServer)
         // Open only at the top of Server (rule book 3.2): the threshold is `sphere.openUntilScroll` (dp), the scroll in pixels.
         val openUntilScroll = ConsoleTokens.Sphere.openUntilScroll * resources.displayMetrics.density
@@ -310,6 +310,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         for (p in listOf(pageServer, pageBackend, pageTokens)) p.visibility = if (p === page) View.VISIBLE else View.GONE
         toolbar.title = getString(title)
         showTopBarFor(itemId)
+        applyFrame(itemId)
         bottomNav?.menu?.findItem(itemId)?.isChecked = true
         navRail?.menu?.findItem(itemId)?.isChecked = true
         navPanel?.setCheckedItem(itemId)
@@ -337,6 +338,39 @@ class MainActivity : AppCompatActivity(), TabHost {
             val title = toolbar.getChildAt(i) as? TextView ?: continue
             if (bare) DotSphereView.markBare(DotSphereView.Bare.WORDS, title) else title.setTag(R.id.sphere_bare, null)
         }
+    }
+
+    /**
+     * The rail and navigation-panel frames follow the tab ([FramePolicy]): on Server the piece is solid and its frost hidden, the
+     * header is bare (no panel, the dots give way to its name, no light, word or tick rule); on Backend and Tokens the piece is
+     * the frosted glass again and the header is the panel, at 1024 and over with its light, word and tick rule. The phone has
+     * none of these views and keeps [showTopBarFor].
+     */
+    private fun applyFrame(itemId: Int) {
+        if (findViewById<View?>(R.id.frame_row) == null) return
+        val page = when (itemId) {
+            R.id.nav_backend -> Page.BACKEND
+            R.id.nav_tokens -> Page.TOKENS
+            else -> Page.SERVER
+        }
+        val navPiece: View = navRail ?: navPanel ?: return
+        navPiece.setBackgroundResource(if (FramePolicy.navSolid(page)) R.drawable.nav_solid_background else R.drawable.float_background)
+        findViewById<View?>(R.id.frost_nav)?.visibility = if (FramePolicy.navSolid(page)) View.GONE else View.VISIBLE
+
+        val computerFrame = findViewById<View?>(R.id.content_header) != null
+        // The panel sits on the header piece itself: the content header at 1024 and over, the top bar on the rail.
+        val header: View = findViewById<View?>(R.id.content_header) ?: toolbar
+        val bare = FramePolicy.headerBare(page)
+        header.setBackgroundResource(if (bare) 0 else R.drawable.page_panel)
+        header.elevation = resources.getDimension(if (bare) R.dimen.elevation_none else R.dimen.page_panel_elevation)
+        for (i in 0 until toolbar.childCount) {
+            val title = toolbar.getChildAt(i) as? TextView ?: continue
+            if (bare) DotSphereView.markBare(DotSphereView.Bare.WORDS, title) else title.setTag(R.id.sphere_bare, null)
+        }
+        val status = if (FramePolicy.headerShowsStatus(computerFrame, page)) View.VISIBLE else View.GONE
+        ivHeaderStatusLight?.visibility = status
+        tvHeaderStatusWord?.visibility = status
+        findViewById<View?>(R.id.header_tick_rule)?.visibility = status
     }
 
     /** Keeps a page's reading panel reaching the bottom of the screen when its content is shorter than the page. */

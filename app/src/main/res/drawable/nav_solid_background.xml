@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The rail and the navigation panel on the open Server tab: solid (rule book 3.3 rule 9, nothing partly see-through), panel corners, the panel edge, the resting shadow comes from the piece's elevation. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <corners android:topLeftRadius="@dimen/console_radius_panel_top_left" android:topRightRadius="@dimen/console_radius_panel_top_right" android:bottomRightRadius="@dimen/console_radius_panel_bottom_right" android:bottomLeftRadius="@dimen/console_radius_panel_bottom_left" />
+    <solid android:color="?attr/consolePop" />
+    <stroke android:width="@dimen/rule_thickness" android:color="@color/console_edge" />
+</shape>

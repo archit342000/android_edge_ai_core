@@ -42,6 +42,7 @@
                 tools:ignore="InconsistentLayout"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                app:headerLayout="@layout/panel_head"
                 app:menu="@menu/bottom_nav_menu" />
         </FrameLayout>
 
@@ -100,6 +101,8 @@
                 </LinearLayout>
 
                 <View
+                    android:id="@+id/header_tick_rule"
+                    tools:ignore="InconsistentLayout"
                     android:layout_width="match_parent"
                     android:layout_height="@dimen/tick_rule_height"
                     android:background="@drawable/tick_rule" />

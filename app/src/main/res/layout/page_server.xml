@@ -30,7 +30,7 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintWidth_max="@dimen/measure">
+            app:layout_constraintWidth_max="@dimen/server_measure">
 
             <LinearLayout
                 android:id="@+id/status_line"
@@ -144,7 +144,7 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/open_block"
-            app:layout_constraintWidth_max="@dimen/measure"
+            app:layout_constraintWidth_max="@dimen/server_measure"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:orientation="vertical"

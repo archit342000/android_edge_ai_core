@@ -28,7 +28,7 @@ The app's look comes from the [Console at Rest](https://github.com/archit342000/
 
 ## 📱 App Usage Guide
 
-The app has three tabs: **Server**, **Backend** and **Tokens** (a bottom bar on phones, a rail of icons on tablets and a navigation panel on wider screens).
+The app has three tabs: **Server**, **Backend** and **Tokens** (a bottom bar on phones, a rail of icons under the app's mark on tablets and a navigation panel with the mark and the app's name on wider screens; both are solid on Server and frosted on the other two tabs).
 It follows the Console at Rest design system, in light and dark.
 
 ### 1. Initial Setup

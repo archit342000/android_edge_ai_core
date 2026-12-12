@@ -42,6 +42,7 @@
                 tools:ignore="InconsistentLayout"
                 android:layout_width="@dimen/rail"
                 android:layout_height="match_parent"
+                app:headerLayout="@layout/rail_head"
                 app:menu="@menu/bottom_nav_menu" />
         </FrameLayout>
 

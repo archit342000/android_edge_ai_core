@@ -1,0 +1,70 @@
+package com.aanand.edgeaicore
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.Test
+
+/** The resources of the rail and navigation-panel frames: the mark, the rail's icons, the menu, the heads and the columns. */
+class FrameResourcesTest {
+    private fun parse(file: String): Element =
+        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(RES_DIR, file)).documentElement
+
+    private fun Element.all(tag: String): List<Element> =
+        (0 until getElementsByTagName(tag).length).map { getElementsByTagName(tag).item(it) as Element }
+
+    @Test
+    fun theMarkIsTheSeventeenDotsOfTheSmallDrawingInTheLitBlue() {
+        val paths = parse("drawable/ic_mark.xml").all("path")
+        assertEquals(1, paths.size)
+        assertEquals("@color/console_led", paths[0].getAttribute("android:fillColor"))
+        // Each dot is one closed circle: a move, two arcs and a close.
+        assertEquals(17, paths[0].getAttribute("android:pathData").count { it == 'M' })
+        assertEquals("24", parse("drawable/ic_mark.xml").getAttribute("android:viewportWidth"))
+    }
+
+    @Test
+    fun theRailIconsAreOutlinesInTheTextColour() {
+        for (name in listOf("server", "backend", "tokens")) {
+            val paths = parse("drawable/ic_rail_$name.xml").all("path")
+            assertTrue(name, paths.isNotEmpty())
+            for (p in paths) {
+                assertEquals(name, "@color/console_fg", p.getAttribute("android:strokeColor"))
+                assertEquals(name, "", p.getAttribute("android:fillColor"))
+            }
+        }
+    }
+
+    @Test
+    fun theWideMenuNamesTheSameThreeItemsWithTheRailIcons() {
+        val items = parse("menu-w600dp/bottom_nav_menu.xml").all("item")
+        assertEquals(listOf("@+id/nav_server", "@+id/nav_backend", "@+id/nav_tokens"), items.map { it.getAttribute("android:id") })
+        assertEquals(
+            listOf("@drawable/ic_rail_server", "@drawable/ic_rail_backend", "@drawable/ic_rail_tokens"),
+            items.map { it.getAttribute("android:icon") },
+        )
+        val phone = parse("menu/bottom_nav_menu.xml").all("item")
+        assertEquals(items.map { it.getAttribute("android:id") }, phone.map { it.getAttribute("android:id") })
+    }
+
+    @Test
+    fun theFramesTakeTheirHeads() {
+        assertTrue(File(RES_DIR, "layout-w600dp/activity_main.xml").readText().contains("app:headerLayout=\"@layout/rail_head\""))
+        assertTrue(File(RES_DIR, "layout-w1024dp/activity_main.xml").readText().contains("app:headerLayout=\"@layout/panel_head\""))
+        assertTrue(File(RES_DIR, "layout/panel_head.xml").readText().contains("@string/app_name"))
+    }
+
+    @Test
+    fun theColumnsAreAsWideAsTheHandOffSays() {
+        assertTrue(File(RES_DIR, "layout/page_server.xml").readText().contains("@dimen/server_measure"))
+        assertTrue(File(RES_DIR, "layout/page_tokens.xml").readText().contains("@dimen/measure"))
+        // Settings are never wider than 40rem (rule book 2.3), inside the hand-off's 44rem at most.
+        assertTrue(File(RES_DIR, "layout/page_backend.xml").readText().contains("@dimen/settings_measure"))
+    }
+
+    companion object {
+        private val RES_DIR = File("src/main/res")
+    }
+}

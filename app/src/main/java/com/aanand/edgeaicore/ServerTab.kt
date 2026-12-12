@@ -19,7 +19,6 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -100,16 +99,6 @@ class ServerTab(
         // The top block stands bare on the open sphere (rule book 3.3): its dots give way to each line and to the light.
         DotSphereView.markBare(DotSphereView.Bare.WORDS, tvStatusWord, tvHeadline, tvStatus, tvServerAddress, tvNetworkAddress)
         DotSphereView.markBare(DotSphereView.Bare.SHAPE, ivStatusLight, workingDots)
-    }
-
-    /**
-     * At 1024 and over the content header carries the status, so the Server page does not show its light and word again.
-     * The working dots stay: the header has none of its own.
-     */
-    fun leaveStatusToHeader() {
-        listOf(ivStatusLight, tvStatusWord).forEach { it.visibility = View.GONE }
-        // With the light and word gone the dots start the line, so they drop the gap that followed the word.
-        workingDots.updateLayoutParams<ViewGroup.MarginLayoutParams> { marginStart = 0 }
     }
 
     /** Shows the saved model (logging it) and the network setting, then listens for the controls. */

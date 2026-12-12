@@ -178,6 +178,9 @@ class ConsoleTokensTest {
             "explain_card_padding" to 14.0, "explain_card_gap" to 10.0, "explain_button_padding" to 6.0, // edge.mjs explain()
             "drawing_size" to 44.0, // edge.mjs tokens-empty, drawing('empty', 44)
             "hero_line_max_width" to 336.0, // edge.mjs hero(): max-width 21rem
+            "server_measure" to 512.0, // edge.mjs W(): the column's max-width 32rem
+            "brand_head_height" to 44.0, "brand_head_padding" to 8.0, "brand_head_gap" to 10.0, "brand_head_margin_bottom" to 8.0, // kit.css .brand
+            "brand_mark_size" to 26.0, // kit.css navx(): mark(26); rule book 2.8 rule 9
         )
         for ((name, value) in fromTheirSources) assertNumber(day, name, value)
         val drawing = day.number("drawing_size")
