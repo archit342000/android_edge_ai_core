@@ -6,7 +6,7 @@
 
 ## 📥 Download
 
-> **[Download Latest APK (v2.0.0)](app/release/app-release.apk)**
+> **[Download Latest APK (v3.0.0)](app/release/app-release.apk)**
 
 ## 🔨 Building from source
 The app's look comes from the [Console at Rest](https://github.com/archit342000/console-at-rest) design libraries, built from a checkout of that repository next to this one (`../console-at-rest`, at or after the commit named by `consoleAtRest.commit` in `gradle.properties`). Clone both side by side, then run `./gradlew assembleDebug` with JDK 21 and the Android SDK. Elsewhere, pass `-PconsoleAtRest.dir=<absolute path>`; see `docs/standards/dependencies.md`, "The design checkout".
