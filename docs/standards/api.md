@@ -21,8 +21,8 @@ compatibility, a bare token. Missing or unknown tokens get `401` with code `inva
 | `GET /v1/models` | `200 {"object": "list", "data": [<model>]}`, one entry per ready model, `data` empty while none is ready (see Models) | `401` |
 | `GET /v1/models/{id}` | `200 <model>` for a ready model | `401`, `404` `model_not_found` |
 | any other path, or another method on a known path | none | `404` `unknown_url` (under `/v1`, `401` first without a valid token) |
-| `GET /v1/health` | `200 {"status": "ok", "backend": "<CPU|GPU|NPU>"}` | `401`, `503` `model_not_loaded` |
-| `GET /v1/load` | `200 {"load": N}` (active chat requests) | `401`, `503` |
+| `GET /v1/health` | `200 {"status": "ok"}` while at least one model is ready (4.0.0: no `backend`; it is in each `/v1/models` entry) | `401`, `503` `model_not_loaded` |
+| `GET /v1/load` | `200 {"load": N, "models": {"<id>": n, ...}}`: `load` is the chat requests held across all models, `models` has every ready model with the count held for it (0 when idle) | `401`, `503` `model_not_loaded` when no model is ready |
 | `GET /health` | same as `/v1/health` | same |
 
 ## Chat request (`ChatCompletionRequest`)
@@ -144,7 +144,7 @@ This is a 4.0.0 break: a made-up `model` used to be answered by the loaded model
 
 A 503 `model_not_loaded` comes only from a running server while a model loads, copies or reloads (trying a context size reloads it): the app is starting the server, or putting a model back. A server with no model to load is not running: the app publishes Off ("No model yet") and nothing listens on port 8080, on any interface, whatever the network setting; the same after a start that failed with no model left (Couldn't start). What a client sees:
 
-- **Running, model loading:** `/health`, `/v1/health` and `/v1/load` answer `503 model_not_loaded`, `/v1/models` answers `200` with `"data": []`, chat answers `503 model_not_loaded` with `Retry-After: 5`. Retry shortly. The Android chatbot says "The engine has no model loaded. Load one in the engine, then try again."
+- **Running, no model ready yet (all loading):** `/health`, `/v1/health` and `/v1/load` answer `503 model_not_loaded` (with one model ready they answer `200`), `/v1/models` answers `200` with `"data": []`, chat answers `503 model_not_loaded` with `Retry-After: 5`. Retry shortly. The Android chatbot says "The engine has no model loaded. Load one in the engine, then try again."
 - **Not running (no model, off, or a start that failed with no model left):** the connection is refused. The Android chatbot says "The engine could not be reached. Check that it is running, then try again."
 - **Port 8080 taken by another app (Couldn’t start, "Couldn’t open port 8080"):** nothing of Edge AI Core listens, even when its model stays loaded; a client reaches whatever holds the port, or is refused once that app lets it go.
 
