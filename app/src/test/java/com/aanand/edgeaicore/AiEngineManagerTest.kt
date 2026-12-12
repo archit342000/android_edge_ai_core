@@ -5,6 +5,7 @@ import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.gson.Gson
 import com.google.gson.JsonPrimitive
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -576,12 +577,14 @@ class AiEngineManagerTest {
         val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
         lateinit var job: kotlinx.coroutines.Job
         factory.engine.onCreateConversation = { job.cancel() } // the client goes away while the history is rebuilt
-        job = launch(Dispatchers.Default) {
+        // LAZY: the callback reads `job`, so the job must be assigned before it can run
+        job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
             manager.generateConversationResponseAsync(
                 state = chatState("c1"), messages = listOf(userChat("hi")),
                 onToken = {}, onComplete = { _, _, _ -> }, onErrorCallback = { errors.add(it) }
             )
         }
+        job.start()
         job.join()
 
         assertEquals(0, factory.engine.conversations[0].sent) // decoding never started
@@ -605,12 +608,13 @@ class AiEngineManagerTest {
         manager.loadModel(modelFile(), "CPU")
         lateinit var job: kotlinx.coroutines.Job
         factory.engine.onSendMessage = { job.cancel() } // the client goes away just as decoding starts
-        job = launch(Dispatchers.Default) {
+        job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
             manager.generateConversationResponseAsync(
                 state = chatState("c1"), messages = listOf(userChat("hi")),
                 onToken = {}, onComplete = { _, _, _ -> }, onErrorCallback = {}
             )
         }
+        job.start()
         job.join()
         assertTrue(factory.engine.conversations[0].cancelCount >= 1) // native decoding was told to stop
 

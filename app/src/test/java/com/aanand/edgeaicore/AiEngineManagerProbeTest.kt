@@ -4,6 +4,7 @@ import com.google.ai.edge.litertlm.Backend
 import com.google.gson.JsonPrimitive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -204,7 +205,9 @@ class AiEngineManagerProbeTest {
         val manager = manager(factory)
         manager.loadModel(modelFile(), "CPU")
         val guard = RecordingGuard()
-        job = launch(Dispatchers.Default) { manager.probeContext(4096, guard.arm, guard.disarm) }
+        // LAZY: the callback reads `job`, so the job must be assigned before it can run
+        job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) { manager.probeContext(4096, guard.arm, guard.disarm) }
+        job.start()
         job.join()
         assertEquals(2, factory.configs.size)
         waitUntil("probe engine closed") { factory.engines[1].closed }
@@ -220,7 +223,8 @@ class AiEngineManagerProbeTest {
         val factory = FakeEngineFactory(onCreate = { number, _ -> if (number == 3) job.cancel() })
         val manager = manager(factory)
         manager.loadModel(modelFile(), "CPU")
-        job = launch(Dispatchers.Default) { manager.probeContext(4096) }
+        job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) { manager.probeContext(4096) }
+        job.start()
         job.join()
         assertEquals(3, factory.configs.size)
         waitUntil("engines closed") { factory.engines.all { it.closed } }
