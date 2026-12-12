@@ -30,7 +30,7 @@
 
     <!-- Microphone card, and the notice when it is refused -->
     <string name="explain_microphone_title">Use the microphone for the audio test?</string>
-    <string name="explain_microphone_body">The test records 5 s of sound and sends it to the server on this phone. Nothing leaves the device.</string>
+    <string name="explain_microphone_body">The test records %1$d s of sound and sends it to the server on this phone. Nothing leaves the device.</string>
     <string name="explain_microphone_allow">Allow microphone</string>
     <string name="microphone_off">The microphone is off for this app. Turn it on in system settings to run the audio test.</string>
     <string name="open_settings">Open settings</string>
@@ -64,7 +64,10 @@
     <string name="log_embed_unreadable">%1$s: the answer held no vector.</string>
     <string name="log_list_models">List models: %1$s</string>
     <string name="log_list_none">List models: none</string>
-    <string name="log_list_unreadable">List models: the answer could not be read (%1$d bytes).</string>
+    <plurals name="log_list_unreadable">
+        <item quantity="one">List models: the answer could not be read (%1$d byte).</item>
+        <item quantity="other">List models: the answer could not be read (%1$d bytes).</item>
+    </plurals>
     <string name="log_list_failed">List models failed: %1$s</string>
     <string name="log_recording_done">Recording finished.</string>
     <string name="log_recording_failed">Recording failed: %1$s</string>

@@ -173,7 +173,7 @@ class ServerTab(
         val network = networkAddress
         tvNetworkAddress.visibility = if (network != null && NetworkSetting.get(activity) && !reading) View.VISIBLE else View.GONE
         if (network != null) tvNetworkAddress.text = activity.getString(R.string.network_address, network, MainActivity.SERVER_PORT)
-        host.ui.setDotsWorking(workingDots, c.working)
+        host.ui.setDotsWorking(workingDots, c.workingDots)
 
         switchEnableServer.isChecked = c.switchChecked
         switchEnableServer.isEnabled = c.switchEnabled

@@ -295,7 +295,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             ControlsState(
                 status, serverTab.pendingAction, serverTab.hasModel, tokensTab.hasToken, busy + probing,
                 NetworkSetting.get(this), serverTab.replacedSinceFailure, models,
-                testsAndLogs.testModel(ModelRegistry.getInstance(this).snapshot())
+                testsAndLogs.testModel(ModelRegistry.getInstance(this).snapshot()), testsAndLogs.isFoldOpen
             )
         )
         val word = getString(statusWordRes(c.kind))

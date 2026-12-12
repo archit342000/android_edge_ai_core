@@ -159,4 +159,22 @@ class TestsPolicyTest {
         assertTrue(c.probeShown)
         assertFalse(c.embeddingTests)
     }
+
+    @Test
+    fun eachAudioTestHasItsOwnRecordingLength() {
+        assertEquals(5, TestsPolicy.audioSeconds(embedding = false))
+        assertEquals(3, TestsPolicy.audioSeconds(embedding = true))
+    }
+
+    @Test
+    fun theWorkingDotsStayOffTheReadingScreen() {
+        fun dots(reading: Boolean, busy: Set<BusyTask>, kind: ServerStatus = ServerStatus.READY) = ControlsPolicy.compute(
+            ControlsState(ServerStatusSnapshot(StatusReason.entries.first { it.kind == kind }, "d"), PendingAction.NONE, true, true, busy, readingScreen = reading)
+        )
+        assertTrue(dots(false, setOf(BusyTask.TEST_INFERENCE)).workingDots)
+        assertFalse(dots(true, setOf(BusyTask.TEST_INFERENCE)).workingDots)
+        assertTrue(dots(true, setOf(BusyTask.TEST_INFERENCE)).working)
+        assertTrue(dots(false, emptySet(), ServerStatus.STARTING).workingDots)
+        assertFalse(dots(false, emptySet()).workingDots)
+    }
 }
