@@ -35,6 +35,16 @@ object ServiceStatePolicy {
     }
 
     /**
+     * [start] for the keep-loaded set: [keepLoaded] is how many entries the service loads on its own (the entries with
+     * `keepLoaded` set, minus one a crash loop put aside, see [crashLoop]). The same order of reasons; a saved model is any
+     * entry to load.
+     *
+     * @param crashLoop true when the previous start died loading and no other entry is left to load
+     */
+    fun start(intentModel: Boolean, probeKilled: Boolean, crashLoop: Boolean, keepLoaded: Int): StartPlan =
+        start(intentModel, probeKilled, crashLoop, savedModel = keepLoaded > 0)
+
+    /**
      * The status to show while the listener restarts for the network setting, carrying the running model's context, or null
      * when the rebind stays silent: nothing changes ([action] NONE), no running status is remembered, the model is not settled
      * (loading or probing), or the [current] status is neither ready nor port in use (a start has published its own line,

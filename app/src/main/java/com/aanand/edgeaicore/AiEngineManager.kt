@@ -157,7 +157,7 @@ class AiEngineManager(
         // not reach Engine.initialize(), and a rejected file leaves the running model loaded.
         val inspectStartedAt = System.nanoTime()
         val capabilities = modelInspector(modelPath)
-        ModelInspector.validate(capabilities)
+        ModelInspector.validateChat(capabilities)
         Log.d(TAG, "Model inspected in ${(System.nanoTime() - inspectStartedAt) / 1_000_000} ms")
 
         // Replace the engine under the inference lock: a queued request then finds no engine ("Model not loaded"), never a closed one.
