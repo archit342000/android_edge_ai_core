@@ -63,13 +63,16 @@ class ModelRouter(
          * A router over one manager: its id is the id of the model it holds, and no model is known while it holds none.
          * For tests, and for a server over one fixed chat model.
          */
-        fun single(manager: AiEngineManager) = ModelRouter(
+        fun single(manager: AiEngineManager) = single { manager }
+
+        /** As [single], over the chat manager [source] gives at the time of each request. */
+        fun single(source: () -> AiEngineManager) = ModelRouter(
             entryOf = { id ->
-                manager.loadedModel?.takeIf { it.id == id }?.let {
+                source().loadedModel?.takeIf { it.id == id }?.let {
                     ModelEntry(id = it.id, kind = EntryKind.CHAT, path = "", sizeBytes = 0, state = EntryState.READY)
                 }
             },
-            chatOf = { id -> manager.takeIf { it.loadedModel?.id == id } }
+            chatOf = { id -> source().takeIf { it.loadedModel?.id == id } }
         )
     }
 }

@@ -69,7 +69,6 @@ class InferenceService : Service() {
             chatSource = { host.primaryChat() ?: idleChat },
             router = ModelRouter.of(host),
             modelsSource = host::readyModels,
-            readyModels = { registry.snapshot().filter { it.state == EntryState.READY }.map { it.id } },
             isValidToken = tokenManager::isValidToken
         )
         createNotificationChannel()

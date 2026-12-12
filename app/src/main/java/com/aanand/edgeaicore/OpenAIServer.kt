@@ -49,8 +49,8 @@ class OpenAIServer(
      * is the one-model API: the service gives the first ready chat model, and a manager with nothing loaded when there is none.
      */
     private val chatSource: () -> AiEngineManager,
-    /** Chooses the model of a chat request from its `model` field. */
-    private val router: ModelRouter,
+    /** Chooses the model of a chat or embeddings request from its `model` field. By default the one chat model [chatSource] gives. */
+    private val router: ModelRouter = ModelRouter.single(chatSource),
     /** Calls the callback when the call's client goes away; null = not watched. A seam so tests can simulate a disconnect. */
     private val onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = NettyDisconnect::watch,
     /**
@@ -62,10 +62,10 @@ class OpenAIServer(
         listOfNotNull(manager.loadedModel?.let { ModelInfo.from(it, manager.activeBackend) })
     },
     /**
-     * The ids of the models that are ready (chat and embedding), in registry order: what `/health` and `/v1/load` describe.
-     * Without it, the one model [chatSource] gives, when it is loaded.
+     * The ids of the models that are ready (chat and embedding): what `/health` and `/v1/load` describe. By default the ids of
+     * [modelsSource], the same list `GET /v1/models` shows.
      */
-    private val readyModels: () -> List<String> = { listOfNotNull(chatSource().loadedModel?.id) },
+    private val readyModels: () -> List<String> = { modelsSource().map { it.id } },
     private val isValidToken: (String?) -> Boolean
 ) {
     /** A server over one fixed chat model. */
@@ -144,8 +144,8 @@ class OpenAIServer(
                     }
 
                     val held = activeRequests.incrementAndGet()
-                    val servedModelId = aiEngineManager.loadedModel?.id
-                    servedModelId?.let { heldByModel.getOrPut(it) { AtomicInteger(0) }.incrementAndGet() }
+                    // The model that serves the request is known once the route resolves it; it is then counted for that model too.
+                    var servedModelId: String? = null
                     try {
                         if (held > maxActiveRequests) {
                             Log.w(TAG, "Refusing a chat request: $held requests held")
@@ -164,6 +164,8 @@ class OpenAIServer(
                         val chat = route as ModelRouter.Route.Chat
                         val aiEngineManager = chat.manager
                         val modelId = chat.entry.id
+                        servedModelId = modelId
+                        heldByModel.getOrPut(modelId) { AtomicInteger(0) }.incrementAndGet()
                         // Media input needs an encoder; a model without one gets a fixed 400 instead of a native failure
                         val encoders = aiEngineManager.activeEncoders
                         val unsupportedInput = when {

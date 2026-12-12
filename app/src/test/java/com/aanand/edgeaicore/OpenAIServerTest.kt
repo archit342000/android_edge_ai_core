@@ -181,7 +181,7 @@ class OpenAIServerTest {
                 client.post("/v1/chat/completions") {
                     header(HttpHeaders.Authorization, "Bearer $validToken")
                     header(HttpHeaders.ContentType, "application/json")
-                    setBody(chatBody)
+                    setBody(chatBody.replace("\"model\":\"model\"", "\"model\":\"model-a\""))
                 }
             }
             val expected = """{"load":1,"models":{"model-a":1,"model-b":0}}"""
