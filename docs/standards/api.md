@@ -18,7 +18,9 @@ compatibility, a bare token. Missing or unknown tokens get `401` with code `inva
 | Method and path | Success | Errors |
 |-----------------|---------|--------|
 | `POST /v1/chat/completions` | `200` JSON `ChatCompletionResponse`, or an SSE stream when `stream: true` | `400`, `401`, `404`, `500`, `503`, `504` |
-| `GET /v1/models` | `200 {"object": "list", "data": [<model>]}`, `data` empty while a model loads (see Models) | `401` |
+| `GET /v1/models` | `200 {"object": "list", "data": [<model>]}`, one entry per ready model, `data` empty while none is ready (see Models) | `401` |
+| `GET /v1/models/{id}` | `200 <model>` for a ready model | `401`, `404` `model_not_found` |
+| any other path, or another method on a known path | none | `404` `unknown_url` (under `/v1`, `401` first without a valid token) |
 | `GET /v1/health` | `200 {"status": "ok", "backend": "<CPU|GPU|NPU>"}` | `401`, `503` `model_not_loaded` |
 | `GET /v1/load` | `200 {"load": N}` (active chat requests) | `401`, `503` |
 | `GET /health` | same as `/v1/health` | same |
@@ -102,25 +104,32 @@ The context size set in the app is clamped to the model's maximum when the model
 
 ## Models
 
-`GET /v1/models` lists the loaded model, one entry, read from one `LoadedModel` snapshot that `AiEngineManager` records at load:
+`GET /v1/models` lists every model that is READY (listed means usable now: a model that is loading, unloaded or failed is not listed), chat models first, then embedding models, each by id. A chat entry is read from one `LoadedModel` snapshot that `AiEngineManager` records at load; an embedding entry from its registry entry and `EmbeddingModelManager`. `ModelHost.readyModels` builds the list; `OpenAIServer` gets it as `modelsSource`.
 
 | Field | Meaning |
 |-------|---------|
-| `id` | the model file's name without `.litertlm`, `.bin` or `.tflite` (never the directory). the `model` a chat request names |
+| `id` | the model file's name without `.litertlm`, `.bin` or `.tflite` (never the directory). The `model` a chat request names. Percent-encode it in `GET /v1/models/{id}` |
 | `object`, `owned_by` | `"model"`, `"user"` |
 | `created` | when the model was loaded (epoch seconds), the same on every call |
-| `context_length` | the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. Recorded once at load as `LoadedModel.contextLength`, the value later features read |
-| `max_context_length` | the maximum the model file declares; absent when it declares none |
-| `dynamic_context` | true when the maximum is not a hard limit (`context_length` may exceed it) |
-| `capabilities` | `vision` and `audio`: a usable encoder exists, so image or audio input is accepted (not the file's metadata); `tools` and `thinking`: the model's metadata, informational (Gemma 4 reports tools false yet supports them) |
+| `kind` | `"chat"` or `"embedding"` |
+| `input_modalities` | what the model accepts, from `"text"`, `"image"`, `"audio"` (`"video"` joins when video input ships). For a chat model, an encoder exists (not the file's metadata); for an embedding model, the file's inputs |
+| `backend` | the backend in use: `"CPU"`, `"GPU"` or `"NPU"`; absent only if the model is closing at that moment |
+| `context_length` | chat only: the effective context in tokens: the context size set in the app after the clamp, else the model's declared maximum; absent when neither is known. Recorded once at load as `LoadedModel.contextLength`, the value later features read |
+| `max_context_length` | chat only: the maximum the model file declares; absent when it declares none |
+| `dynamic_context` | chat only: true when the maximum is not a hard limit (`context_length` may exceed it) |
+| `capabilities` | chat only: `vision` and `audio`: a usable encoder exists, so image or audio input is accepted (not the file's metadata); `tools` and `thinking`: the model's metadata, informational (Gemma 4 reports tools false yet supports them) |
+| `dimensions` | embedding only: the full vector length (768 for EmbeddingGemma 2); absent when unknown |
+| `supported_dimensions` | embedding only: the lengths a vector can be cut to (`outputSize`): the full length, then 512, 256 and 128 where shorter than it |
 
-While a model loads or reloads, the answer is `200` with `"data": []`, so a client can tell it from a server error; with no model to load the server is not running (see Errors). Not yet observed on a device: that a model loaded with no context size runs at its declared maximum.
+`GET /v1/models/{id}` answers the same entry for a ready model, else `404` `model_not_found` (message `The model '<id>' does not exist`, `param` `"model"`). Routes that do not exist, and known paths with another method, answer `404` `unknown_url` (message `Unknown request URL: <METHOD> <path>`); under `/v1` the token is checked first. `<path>` is the path as the client sent it (percent-encoded), and the `/v1` test applies to the decoded first segment.
+
+While no model is ready (none loaded, or one is loading or reloading), `GET /v1/models` answers `200` with `"data": []`, so a client can tell it from a server error; with no model to load the server is not running (see Errors). Not yet observed on a device: that a model loaded with no context size runs at its declared maximum.
 
 ## Model routing
 
 Every chat request names its model in `model`. The checks run in this order, after the body is read and before any generation, so a stream is never started for them: they are real HTTP errors, never an SSE event.
 `model` missing or empty gives `400`; an id the registry does not know gives `404`; an embedding model (the wrong kind for the endpoint) gives `400`, whatever its state; a chat model that is not ready gives `503`, with `Retry-After: 5` only while it loads.
-This is a 4.0.0 break: a made-up `model` used to be answered by the loaded model, and chat while a model loaded was `400`. Health, load and the model list still describe the first ready chat model until their own stories.
+This is a 4.0.0 break: a made-up `model` used to be answered by the loaded model, and chat while a model loaded was `400`. Health and load still describe the first ready chat model until their own story; the model list shows every ready model.
 
 ## Errors
 
@@ -128,7 +137,7 @@ This is a 4.0.0 break: a made-up `model` used to be answered by the loaded model
 |--------|------|
 | `400` | body cannot be read (malformed JSON, wrong types, missing `messages` or `role`, empty body, wrong content type): fixed message `Invalid request body`, never the input or an exception text; a field is out of range (see Chat request), an `image_url` part for a model without a vision encoder or an `audio_url` part for a model without an audio encoder (`Model does not support image input` / `... audio input`), the request has no non-system message (only `system`/`developer` messages, or an empty `messages` array), the `model` is missing or empty, or names an embedding model (see Model routing), or any other exception before or during a non-streaming generation: the fixed `Bad request` (never the exception text) |
 | `401` | missing or invalid token |
-| `404` | `model_not_found`: the `model` of a chat request names no model of this server (`The model '<id>' does not exist`, the id the client sent) |
+| `404` | `model_not_found`: the `model` of a chat request names no model of this server, or `GET /v1/models/{id}` names no ready model (`The model '<id>' does not exist`, the id the client sent); `unknown_url`: no route answers the path and method |
 | `500` | the engine reported an error (fixed message `Inference failed`, never the exception text), returned no text (`Empty response from model`, non-streaming), or its token usage could not be read (`Token usage unavailable`) |
 | `503` | `model_not_loaded`: the model a chat request names is known but not loaded (`Retry-After: 5` while it loads; none when it is unloaded or failed, because a retry does not help until the user loads it), or, on `/health`, `/v1/health` and `/v1/load`, a model loads, copies or reloads (see below); or `Server busy` on chat (more than 4 requests held at once, refused at once, or a request waited more than 120 s for the engine), with `Retry-After: 5`; on a stream only the refused-at-once case is a real 503, a queue-wait timeout arrives as a `server_busy` error event without `[DONE]` (the 200 had already started) |
 | `504` | `Generation timed out`: one generation ran for 10 minutes and was stopped (on a stream: an error event without `[DONE]`) |
@@ -163,6 +172,8 @@ Every error body, and every SSE error event, is OpenAI's nested shape (`ErrorRes
 | health or load while a model loads | 503 | `server_error` | `model_not_loaded` | Model not loaded |
 | generation timed out | 504 | `server_error` | `generation_timeout` | Generation timed out |
 | engine failure | 500 | `server_error` | `inference_failed` | Inference failed |
+| unknown model id (`GET /v1/models/{id}`) | 404 | `invalid_request_error` | `model_not_found` | The model '<id>' does not exist (`param` is `model`) |
+| unknown path or wrong method | 404 | `invalid_request_error` | `unknown_url` | Unknown request URL: <METHOD> <path> |
 | usage unavailable | 500 | `server_error` | `usage_unavailable` | Token usage unavailable |
 | empty reply | 500 | `server_error` | `empty_response` | Empty response from model |
 
