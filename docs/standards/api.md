@@ -79,7 +79,7 @@ with `message.role = "assistant"` and `finish_reason = "stop"` (`"length"` when 
 and `prompt_tokens_details.cached_tokens` (prompt tokens already in the conversation's KV cache; they are included in `prompt_tokens`).
 The counts come from the engine (LiteRT-LM benchmark info), not from re-tokenising text. If the engine cannot report them the response is `500` with code `usage_unavailable`.
 
-Streaming (`Content-Type: text/event-stream`): one event per token,
+Streaming (`Content-Type: text/event-stream`; the server closes a response that writes nothing for 660 s, so a first token that follows a long prefill is not cut off): one event per token,
 
 ```
 data: {"id":"chatcmpl-...","object":"chat.completion.chunk","created":...,"model":"...","choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}
