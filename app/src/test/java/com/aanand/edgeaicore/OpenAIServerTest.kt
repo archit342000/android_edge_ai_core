@@ -29,11 +29,28 @@ class OpenAIServerTest {
 
     private fun loadedManager(): AiEngineManager {
         val manager = newManager(FakeEngineFactory(chunks = listOf("po", "ng")))
-        runBlocking { manager.loadModel(tmp.newFile("model.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         return manager
     }
 
+    /** A model file named `model.litertlm`, so the model's id is `model`; each call gets its own folder. */
+    private fun modelFile(): String = java.io.File(tmp.newFolder(), "model.litertlm").also { it.createNewFile() }.absolutePath
+
     private fun server(manager: AiEngineManager) = OpenAIServer(manager) { it == validToken }
+
+    private fun entry(id: String, kind: EntryKind = EntryKind.CHAT, state: EntryState = EntryState.READY) =
+        ModelEntry(id = id, kind = kind, path = "", sizeBytes = 0, state = state)
+
+    /** A server over [entries] (the router's registry) and the chat managers by id, for what the one-manager server cannot say. */
+    private fun routedServer(entries: List<ModelEntry>, managers: Map<String, AiEngineManager> = emptyMap()): OpenAIServer {
+        val router = ModelRouter({ id -> entries.firstOrNull { it.id == id } }, { id -> managers[id] })
+        return OpenAIServer(chatSource = { managers.values.firstOrNull() ?: AiEngineManager(FakeEngineFactory()) }, router = router, isValidToken = { it == validToken })
+    }
+
+    private fun withRoutedServer(server: OpenAIServer, block: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
+        application { with(server) { module() } }
+        block()
+    }
 
     private fun withServer(manager: AiEngineManager, configure: OpenAIServer.() -> Unit = {}, block: suspend ApplicationTestBuilder.() -> Unit) {
         val server = server(manager).also(configure)
@@ -44,21 +61,21 @@ class OpenAIServerTest {
     }
 
     /** Asserts [text] is exactly OpenAI's `{"error":{message,type,code,param}}` with a null `param`; [message] null skips the text check. */
-    private fun assertError(text: String, type: String, code: String, message: String?) {
+    private fun assertError(text: String, type: String, code: String, message: String?, param: String? = null) {
         val root = com.google.gson.JsonParser.parseString(text).asJsonObject
         assertEquals(text, setOf("error"), root.keySet())
         val error = root["error"].asJsonObject
         assertEquals(text, listOf("message", "type", "code", "param"), error.keySet().toList())
         assertEquals(text, type, error["type"].asString)
         assertEquals(text, code, error["code"].asString)
-        assertTrue(text, error["param"].isJsonNull)
+        if (param == null) assertTrue(text, error["param"].isJsonNull) else assertEquals(text, param, error["param"].asString)
         if (message != null) assertEquals(text, message, error["message"].asString)
     }
 
     private fun assertError(text: String, detail: ErrorDetail) = assertError(text, detail.type, detail.code, detail.message)
 
-    private val chatBody = """{"messages":[{"role":"user","content":"ping"}]}"""
-    private val streamBody = """{"stream":true,"messages":[{"role":"user","content":"ping"}]}"""
+    private val chatBody = """{"model":"model","messages":[{"role":"user","content":"ping"}]}"""
+    private val streamBody = """{"model":"model","stream":true,"messages":[{"role":"user","content":"ping"}]}"""
 
     @Test
     fun requestsWithoutValidTokenAreRejected() = withServer(newManager(FakeEngineFactory())) {
@@ -180,21 +197,6 @@ class OpenAIServerTest {
     }
 
     @Test
-    fun streamWithoutModelSendsErrorEventWithoutDone() {
-        val manager = newManager(FakeEngineFactory())
-        withServer(manager) {
-            val response = client.post("/v1/chat/completions") {
-                header(HttpHeaders.Authorization, "Bearer $validToken")
-                header(HttpHeaders.ContentType, "application/json")
-                setBody(streamBody)
-            }
-            val text = response.bodyAsText()
-            assertError(sseErrorData(text), ErrorDetail.MODEL_NOT_LOADED)
-            assertTrue(text, !text.contains("[DONE]"))
-        }
-    }
-
-    @Test
     fun aFailedWriteCancelsTheGenerationJob() = runBlocking {
         val channel = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         val job = kotlinx.coroutines.Job()
@@ -237,7 +239,7 @@ class OpenAIServerTest {
     fun aDroppedStreamCancelsTheEngineAndFreesTheLock() = runBlocking {
         val factory = FakeEngineFactory(hangUntilCancelled = true)
         val manager = newManager(factory)
-        manager.loadModel(tmp.newFile("m.litertlm").absolutePath, "CPU")
+        manager.loadModel(modelFile(), "CPU")
         val channel = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         val state = ConversationState(conversationId = "c1", apiToken = "t", ttlMs = 0)
         val message = ChatMessage("user", com.google.gson.JsonPrimitive("hi"))
@@ -269,7 +271,7 @@ class OpenAIServerTest {
 
     private fun usageManager(counts: Triple<Int, Int, Int> = Triple(7, 3, 10), usageFailure: Throwable? = null): AiEngineManager {
         val manager = newManager(FakeEngineFactory(chunks = listOf("po", "ng"), counts = counts, usageFailure = usageFailure))
-        runBlocking { manager.loadModel(tmp.newFile("model-${System.nanoTime()}.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         return manager
     }
 
@@ -291,7 +293,7 @@ class OpenAIServerTest {
         val text = client.post("/v1/chat/completions") {
             header(HttpHeaders.Authorization, "Bearer $validToken")
             header(HttpHeaders.ContentType, "application/json")
-            setBody("""{"stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"ping"}]}""")
+            setBody("""{"model":"model","stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"ping"}]}""")
         }.bodyAsText()
         val events = text.trim().split("\n\n")
         assertEquals("data: [DONE]", events.last())
@@ -338,12 +340,12 @@ class OpenAIServerTest {
     fun aSystemMessageBecomesTheSystemInstructionNotAUserTurn() {
         val factory = FakeEngineFactory(chunks = listOf("ok"))
         val manager = newManager(factory)
-        runBlocking { manager.loadModel(tmp.newFile("m-sys.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         withServer(manager) {
             val response = client.post("/v1/chat/completions") {
                 header(HttpHeaders.Authorization, "Bearer $validToken")
                 header(HttpHeaders.ContentType, "application/json")
-                setBody("""{"messages":[{"role":"system","content":"Always answer in French."},{"role":"user","content":"hi"}]}""")
+                setBody("""{"model":"model","messages":[{"role":"system","content":"Always answer in French."},{"role":"user","content":"hi"}]}""")
             }
             assertEquals(HttpStatusCode.OK, response.status)
         }
@@ -354,7 +356,7 @@ class OpenAIServerTest {
     fun withoutASystemMessageNoInstructionIsSent() {
         val factory = FakeEngineFactory(chunks = listOf("ok"))
         val manager = newManager(factory)
-        runBlocking { manager.loadModel(tmp.newFile("m-nosys.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         withServer(manager) {
             client.post("/v1/chat/completions") {
                 header(HttpHeaders.Authorization, "Bearer $validToken")
@@ -370,7 +372,7 @@ class OpenAIServerTest {
         val response = client.post("/v1/chat/completions") {
             header(HttpHeaders.Authorization, "Bearer $validToken")
             header(HttpHeaders.ContentType, "application/json")
-            setBody("""{"messages":[{"role":"system","content":"Only a system message."}]}""")
+            setBody("""{"model":"model","messages":[{"role":"system","content":"Only a system message."}]}""")
         }
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertError(response.bodyAsText(), ErrorDetail.NO_USER_MESSAGE)
@@ -379,7 +381,7 @@ class OpenAIServerTest {
 
     @Test
     fun anEmptyMessagesArrayIsRejectedWith400OnBothPaths() = withServer(loadedManager()) {
-        for (body in listOf("""{"messages":[]}""", """{"stream":true,"messages":[]}""")) {
+        for (body in listOf("""{"model":"model","messages":[]}""", """{"model":"model","stream":true,"messages":[]}""")) {
             val response = client.post("/v1/chat/completions") {
                 header(HttpHeaders.Authorization, "Bearer $validToken")
                 header(HttpHeaders.ContentType, "application/json")
@@ -393,11 +395,11 @@ class OpenAIServerTest {
     @Test
     fun everyInvalidFieldGivesItsFixed400AndTheLoadCounterReturnsToZero() = withServer(loadedManager()) {
         val cases = mapOf(
-            """{"messages":[{"role":"user","content":"hi"}],"temperature":5}""" to "temperature must be between 0 and 2.0",
-            """{"messages":[{"role":"user","content":"hi"}],"max_tokens":0}""" to "max_tokens must be at least 1",
-            """{"messages":[{"role":"user","content":"hi"}],"top_p":0}""" to "top_p must be greater than 0 and at most 1",
-            """{"messages":[{"role":"user","content":"hi"}],"presence_penalty":3}""" to "presence_penalty must be between -2.0 and 2.0",
-            """{"stream":true,"messages":[{"role":"user","content":"hi"}],"top_k":0}""" to "top_k must be at least 1"
+            """{"model":"model","messages":[{"role":"user","content":"hi"}],"temperature":5}""" to "temperature must be between 0 and 2.0",
+            """{"model":"model","messages":[{"role":"user","content":"hi"}],"max_tokens":0}""" to "max_tokens must be at least 1",
+            """{"model":"model","messages":[{"role":"user","content":"hi"}],"top_p":0}""" to "top_p must be greater than 0 and at most 1",
+            """{"model":"model","messages":[{"role":"user","content":"hi"}],"presence_penalty":3}""" to "presence_penalty must be between -2.0 and 2.0",
+            """{"model":"model","stream":true,"messages":[{"role":"user","content":"hi"}],"top_k":0}""" to "top_k must be at least 1"
         )
         for ((body, message) in cases) {
             val response = client.post("/v1/chat/completions") {
@@ -415,12 +417,12 @@ class OpenAIServerTest {
     fun validLimitsReachTheEngine() {
         val factory = FakeEngineFactory(chunks = listOf("ok"))
         val manager = newManager(factory)
-        runBlocking { manager.loadModel(tmp.newFile("m-lim.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         withServer(manager) {
             val response = client.post("/v1/chat/completions") {
                 header(HttpHeaders.Authorization, "Bearer $validToken")
                 header(HttpHeaders.ContentType, "application/json")
-                setBody("""{"messages":[{"role":"user","content":"hi"}],"max_tokens":5,"max_completion_tokens":9,"presence_penalty":0.5,"frequency_penalty":-1,"seed":42}""")
+                setBody("""{"model":"model","messages":[{"role":"user","content":"hi"}],"max_tokens":5,"max_completion_tokens":9,"presence_penalty":0.5,"frequency_penalty":-1,"seed":42}""")
             }
             assertEquals(HttpStatusCode.OK, response.status)
         }
@@ -431,7 +433,7 @@ class OpenAIServerTest {
 
     private fun managerWith(factory: FakeEngineFactory): AiEngineManager {
         val manager = newManager(factory)
-        runBlocking { manager.loadModel(tmp.newFile("m-${System.nanoTime()}.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         return manager
     }
 
@@ -447,7 +449,7 @@ class OpenAIServerTest {
     fun aToolCallReplyHasFinishReasonToolCallsAndNullContent() {
         val factory = FakeEngineFactory(chunks = emptyList(), toolCalls = listOf(com.google.ai.edge.litertlm.ToolCall("get_weather", mapOf("city" to "Paris"))))
         withServer(managerWith(factory)) {
-            val response = chat("""{"messages":[{"role":"user","content":"weather in Paris?"}],"tools":[$weather]}""")
+            val response = chat("""{"model":"model","messages":[{"role":"user","content":"weather in Paris?"}],"tools":[$weather]}""")
             assertEquals(HttpStatusCode.OK, response.status)
             val text = response.bodyAsText().replace(" ", "").replace("\n", "")
             assertTrue(text, text.contains("\"finish_reason\":\"tool_calls\""))
@@ -466,7 +468,7 @@ class OpenAIServerTest {
             toolCalls = listOf(com.google.ai.edge.litertlm.ToolCall("get_weather", mapOf("city" to "Paris")))
         )
         withServer(managerWith(factory)) {
-            val text = chat("""{"stream":true,"reasoning_effort":"high","messages":[{"role":"user","content":"weather?"}],"tools":[$weather]}""").bodyAsText()
+            val text = chat("""{"model":"model","stream":true,"reasoning_effort":"high","messages":[{"role":"user","content":"weather?"}],"tools":[$weather]}""").bodyAsText()
             assertTrue(text, text.contains("\"reasoning_content\":\"hmm\""))
             assertTrue(text, text.contains("\"tool_calls\":[{\"index\":0,\"id\":\"call_"))
             assertTrue(text, text.contains("\"finish_reason\":\"tool_calls\""))
@@ -485,7 +487,7 @@ class OpenAIServerTest {
     fun reasoningIsReturnedSeparatelyFromTheContent() {
         val factory = FakeEngineFactory(chunks = listOf("answer"), thinking = "thinking text")
         withServer(managerWith(factory)) {
-            val text = chat("""{"reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}""").bodyAsText()
+            val text = chat("""{"model":"model","reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}""").bodyAsText()
             assertTrue(text, text.contains("\"reasoning_content\": \"thinking text\"") || text.contains("\"reasoning_content\":\"thinking text\""))
             assertTrue(text, text.contains("\"content\": \"answer\"") || text.contains("\"content\":\"answer\""))
         }
@@ -495,12 +497,12 @@ class OpenAIServerTest {
     fun invalidToolRelatedInputGivesFixedMessages400AndTheLoadCounterReturnsToZero() = withServer(loadedManager()) {
         val user = """{"role":"user","content":"hi"}"""
         val cases = mapOf(
-            """{"messages":[$user],"tools":[$weather],"tool_choice":"required"}""" to "tool_choice must be",
-            """{"messages":[$user,{"role":"tool","tool_call_id":"nope","content":"x"}]}""" to "unknown tool_call_id",
-            """{"messages":[$user],"reasoning_effort":"extreme"}""" to "reasoning_effort must be",
-            """{"messages":[$user],"response_format":{"type":"xml"}}""" to "response_format.type must be",
-            """{"messages":[$user],"response_format":{"type":"json_schema","json_schema":{"schema":"nope"}}}""" to "must be a JSON object",
-            """{"messages":[{"role":"assistant","tool_calls":[{"id":"c","function":{"name":"f","arguments":"{broken"}}]},$user]}""" to "JSON object"
+            """{"model":"model","messages":[$user],"tools":[$weather],"tool_choice":"required"}""" to "tool_choice must be",
+            """{"model":"model","messages":[$user,{"role":"tool","tool_call_id":"nope","content":"x"}]}""" to "unknown tool_call_id",
+            """{"model":"model","messages":[$user],"reasoning_effort":"extreme"}""" to "reasoning_effort must be",
+            """{"model":"model","messages":[$user],"response_format":{"type":"xml"}}""" to "response_format.type must be",
+            """{"model":"model","messages":[$user],"response_format":{"type":"json_schema","json_schema":{"schema":"nope"}}}""" to "must be a JSON object",
+            """{"model":"model","messages":[{"role":"assistant","tool_calls":[{"id":"c","function":{"name":"f","arguments":"{broken"}}]},$user]}""" to "JSON object"
         )
         for ((body, message) in cases) {
             val response = chat(body)
@@ -513,7 +515,7 @@ class OpenAIServerTest {
 
     @Test
     fun aValidatorFailureGetsTheInvalidRequestCode() = withServer(loadedManager()) {
-        val response = chat("""{"n":2,"messages":[{"role":"user","content":"hi"}]}""")
+        val response = chat("""{"model":"model","n":2,"messages":[{"role":"user","content":"hi"}]}""")
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
         awaitLoadZero()
@@ -521,7 +523,7 @@ class OpenAIServerTest {
 
     @Test
     fun invalidToolInputOnAStreamAlsoGivesA400AndReleasesTheLoadCounter() = withServer(loadedManager()) {
-        val response = chat("""{"stream":true,"messages":[{"role":"user","content":"hi"}],"tools":[$weather],"tool_choice":"required"}""")
+        val response = chat("""{"model":"model","stream":true,"messages":[{"role":"user","content":"hi"}],"tools":[$weather],"tool_choice":"required"}""")
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertTrue(response.bodyAsText().contains("tool_choice must be"))
         assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
@@ -530,7 +532,7 @@ class OpenAIServerTest {
 
     @Test
     fun toolsTogetherWithAResponseFormatAreRejected() = withServer(loadedManager()) {
-        val response = chat("""{"messages":[{"role":"user","content":"hi"}],"tools":[$weather],"response_format":{"type":"json_object"}}""")
+        val response = chat("""{"model":"model","messages":[{"role":"user","content":"hi"}],"tools":[$weather],"response_format":{"type":"json_object"}}""")
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertTrue(response.bodyAsText().contains("cannot be combined"))
         assertError(response.bodyAsText(), ErrorDetail.TYPE_INVALID_REQUEST, ErrorDetail.CODE_INVALID_REQUEST, null)
@@ -538,14 +540,14 @@ class OpenAIServerTest {
 
     private fun textOnlyManager(): AiEngineManager {
         val manager = newManager(FakeEngineFactory()) { FULL_LLM.copy(supportsVision = false, supportsAudio = false, visionBackends = null, audioBackends = null) }
-        runBlocking { manager.loadModel(tmp.newFile("text-only-${System.nanoTime()}.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         return manager
     }
 
     @Test
     fun imageAndAudioInputToATextOnlyModelGetFixed400sAndTheLoadCounterReturnsToZero() = withServer(textOnlyManager()) {
-        val image = """{"messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}]}]}"""
-        val audio = """{"stream":true,"messages":[{"role":"user","content":[{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,AAAA"}}]}]}"""
+        val image = """{"model":"model","messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}]}]}"""
+        val audio = """{"model":"model","stream":true,"messages":[{"role":"user","content":[{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,AAAA"}}]}]}"""
         for ((body, detail) in listOf(image to ErrorDetail.IMAGE_UNSUPPORTED, audio to ErrorDetail.AUDIO_UNSUPPORTED)) {
             val response = client.post("/v1/chat/completions") {
                 header(HttpHeaders.Authorization, "Bearer $validToken")
@@ -572,7 +574,7 @@ class OpenAIServerTest {
             val text = client.post("/v1/chat/completions") {
                 header(HttpHeaders.Authorization, "Bearer $validToken")
                 header(HttpHeaders.ContentType, "application/json")
-                setBody("""{"stream":$stream,"max_tokens":3,"messages":[{"role":"user","content":"ping"}]}""")
+                setBody("""{"model":"model","stream":$stream,"max_tokens":3,"messages":[{"role":"user","content":"ping"}]}""")
             }.bodyAsText().replace(" ", "").replace("\n", "")
             assertTrue(text, text.contains("\"finish_reason\":\"length\""))
         }
@@ -589,7 +591,7 @@ class OpenAIServerTest {
         val response = client.post("/v1/chat/completions") {
             header(HttpHeaders.Authorization, "Bearer $validToken")
             header(HttpHeaders.ContentType, "application/json")
-            setBody("""{"n":2,"messages":[{"role":"user","content":"hi"}]}""")
+            setBody("""{"model":"model","n":2,"messages":[{"role":"user","content":"hi"}]}""")
         }
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertTrue(response.bodyAsText().contains("n must be 1"))
@@ -601,9 +603,9 @@ class OpenAIServerTest {
     fun anyUnreadableBodyGivesTheFixed400AndTheLoadCounterReturnsToZero() = withServer(loadedManager()) {
         val user = """{"role":"user","content":"hi"}"""
         val bodies = listOf(
-            "not json", "{", "", """{"seed":1.5,"messages":[$user]}""", """{"max_tokens":"abc","messages":[$user]}""",
-            """{"max_tokens":99999999999,"messages":[$user]}""", """{"stream":true}""", """{}""", """{"messages":[null]}""",
-            """{"stream":true,"messages":[null]}""", """{"messages":[{"content":"no role"}]}""", """{"stream":true,"messages":"nope"}"""
+            "not json", "{", "", """{"model":"model","seed":1.5,"messages":[$user]}""", """{"model":"model","max_tokens":"abc","messages":[$user]}""",
+            """{"model":"model","max_tokens":99999999999,"messages":[$user]}""", """{"model":"model","stream":true}""", """{}""", """{"model":"model","messages":[null]}""",
+            """{"model":"model","stream":true,"messages":[null]}""", """{"model":"model","messages":[{"content":"no role"}]}""", """{"model":"model","stream":true,"messages":"nope"}"""
         )
         for (body in bodies) {
             val response = client.post("/v1/chat/completions") {
@@ -617,7 +619,7 @@ class OpenAIServerTest {
         val plain = client.post("/v1/chat/completions") {
             header(HttpHeaders.Authorization, "Bearer $validToken")
             header(HttpHeaders.ContentType, "text/plain")
-            setBody("""{"messages":[$user]}""")
+            setBody("""{"model":"model","messages":[$user]}""")
         }
         assertEquals(HttpStatusCode.BadRequest, plain.status)
         assertError(plain.bodyAsText(), ErrorDetail.INVALID_REQUEST_BODY)
@@ -626,7 +628,7 @@ class OpenAIServerTest {
 
     @Test
     fun anAssistantTurnWithToolCallsAndNoContentIsStillAccepted() = withServer(loadedManager()) {
-        val body = """{"messages":[{"role":"user","content":"weather?"},{"role":"assistant","tool_calls":[{"id":"call_1","function":{"name":"f","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"sunny"}]}"""
+        val body = """{"model":"model","messages":[{"role":"user","content":"weather?"},{"role":"assistant","tool_calls":[{"id":"call_1","function":{"name":"f","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"sunny"}]}"""
         val response = client.post("/v1/chat/completions") {
             header(HttpHeaders.Authorization, "Bearer $validToken")
             header(HttpHeaders.ContentType, "application/json")
@@ -639,7 +641,7 @@ class OpenAIServerTest {
     fun aNonStreamingClientThatDisconnectsCancelsTheGenerationAndFreesTheLock() {
         val factory = FakeEngineFactory(hangUntilCancelled = true)
         val manager = newManager(factory)
-        runBlocking { manager.loadModel(tmp.newFile("m-gone.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         val fired = java.util.concurrent.atomic.AtomicInteger()
         val disposed = java.util.concurrent.atomic.AtomicInteger()
         val gone: (io.ktor.server.application.ApplicationCall, () -> Unit) -> kotlinx.coroutines.DisposableHandle? = { _, onGone ->
@@ -765,7 +767,7 @@ class OpenAIServerTest {
     fun aCloseAfterAFinishedStreamChangesNothing() {
         val factory = FakeEngineFactory(chunks = listOf("po", "ng"))
         val manager = newManager(factory)
-        runBlocking { manager.loadModel(tmp.newFile("m-done.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         var gone: (() -> Unit)? = null
         val seam = GoneSeam { onGone -> gone = onGone }
         withGoneSeam(manager, seam) {
@@ -801,7 +803,7 @@ class OpenAIServerTest {
     fun everyExitOfTheChatHandlerLeavesTheLoadCounterAtZero() {
         // engine error (500 non-streaming, SSE error event streaming)
         val failing = newManager(FakeEngineFactory(failure = IllegalStateException("boom")))
-        runBlocking { failing.loadModel(tmp.newFile("m-fail.litertlm").absolutePath, "CPU") }
+        runBlocking { failing.loadModel(modelFile(), "CPU") }
         withServer(failing) {
             for (body in listOf(chatBody, streamBody)) {
                 client.post("/v1/chat/completions") {
@@ -812,15 +814,16 @@ class OpenAIServerTest {
             }
             awaitLoadZero()
         }
-        // no model loaded (/v1/load answers 503 then, so the counter is checked by the next request below)
-        withServer(AiEngineManager(FakeEngineFactory())) {
+        // model not loaded (/v1/load answers 503 then, so the counter is checked by the next request below)
+        withRoutedServer(routedServer(listOf(entry("model", state = EntryState.UNLOADED)))) {
             for (body in listOf(chatBody, streamBody)) {
                 val response = client.post("/v1/chat/completions") {
                     header(HttpHeaders.Authorization, "Bearer $validToken")
                     header(HttpHeaders.ContentType, "application/json")
                     setBody(body)
                 }
-                // non-streaming: the outer catch answers 400; streaming: an error event on a 200
+                // 4.0.0 break: a model that is not loaded is a real 503 (it was a 400, or an error event on a 200 when streaming)
+                assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
                 assertTrue(response.bodyAsText(), response.bodyAsText().contains("Model not loaded"))
             }
         }
@@ -851,7 +854,7 @@ class OpenAIServerTest {
     @Test
     fun anEngineFailureNeverEchoesTheExceptionText() {
         val failing = newManager(FakeEngineFactory(failure = IllegalStateException("boom")))
-        runBlocking { failing.loadModel(tmp.newFile("m-boom.litertlm").absolutePath, "CPU") }
+        runBlocking { failing.loadModel(modelFile(), "CPU") }
         withServer(failing) {
             val plain = post(chatBody)
             assertEquals(HttpStatusCode.InternalServerError, plain.status)
@@ -865,11 +868,13 @@ class OpenAIServerTest {
     }
 
     @Test
-    fun aNonStreamingRequestWithoutAModelGetsTheFixedMessage() = withServer(AiEngineManager(FakeEngineFactory())) {
-        val response = post(chatBody)
-        assertEquals(HttpStatusCode.BadRequest, response.status)
-        assertError(response.bodyAsText(), ErrorDetail.MODEL_NOT_LOADED)
-    }
+    fun aRequestForAModelThatIsNotLoadedGetsTheFixedMessage() =
+        withRoutedServer(routedServer(listOf(entry("model", state = EntryState.UNLOADED)))) {
+            // 4.0.0 break: chat for a model that is not loaded was 400 and is 503
+            val response = post(chatBody)
+            assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+            assertError(response.bodyAsText(), "server_error", "model_not_loaded", "Model not loaded", param = "model")
+        }
 
     @Test
     fun anUnexpectedFailureInTheChatHandlerGetsTheFixedBadRequest() {
@@ -892,13 +897,13 @@ class OpenAIServerTest {
     fun aStopSequenceEndsTheOutputOnBothPathsWithFinishReasonStop() {
         val factory = FakeEngineFactory(chunks = listOf("one ", "two ", "three"))
         val manager = newManager(factory)
-        runBlocking { manager.loadModel(tmp.newFile("m-stop.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         withServer(manager) {
             for (stream in listOf(false, true)) {
                 val text = client.post("/v1/chat/completions") {
                     header(HttpHeaders.Authorization, "Bearer $validToken")
                     header(HttpHeaders.ContentType, "application/json")
-                    setBody("""{"stream":$stream,"stop":["two"],"messages":[{"role":"user","content":"count"}]}""")
+                    setBody("""{"model":"model","stream":$stream,"stop":["two"],"messages":[{"role":"user","content":"count"}]}""")
                 }.bodyAsText()
                 assertTrue(text, !text.contains("two") && !text.contains("three"))
                 assertTrue(text, text.contains("one"))
@@ -909,7 +914,7 @@ class OpenAIServerTest {
             val bad = client.post("/v1/chat/completions") {
                 header(HttpHeaders.Authorization, "Bearer $validToken")
                 header(HttpHeaders.ContentType, "application/json")
-                setBody("""{"stop":5,"messages":[{"role":"user","content":"count"}]}""")
+                setBody("""{"model":"model","stop":5,"messages":[{"role":"user","content":"count"}]}""")
             }
             assertEquals(HttpStatusCode.BadRequest, bad.status)
             awaitLoadZero()
@@ -926,7 +931,7 @@ class OpenAIServerTest {
     private fun hangingManager(): Pair<AiEngineManager, FakeEngineFactory> {
         val factory = FakeEngineFactory(hangUntilCancelled = true)
         val manager = newManager(factory)
-        runBlocking { manager.loadModel(tmp.newFile("m-hang-${System.nanoTime()}.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         return manager to factory
     }
 
@@ -1005,7 +1010,7 @@ class OpenAIServerTest {
         maxNumTokens: Int? = null
     ): AiEngineManager {
         val manager = newManager(FakeEngineFactory()) { capabilities }
-        runBlocking { manager.loadModel(tmp.newFile("model.litertlm").absolutePath, "CPU", maxNumTokens = maxNumTokens) }
+        runBlocking { manager.loadModel(modelFile(), "CPU", maxNumTokens = maxNumTokens) }
         return manager
     }
 
@@ -1105,7 +1110,7 @@ class OpenAIServerTest {
     fun modelsCreatedIsTheLoadTimeAndStaysTheSame() {
         var now = 1_000L
         val manager = newManager(FakeEngineFactory()).also { it.clock = { now } }
-        runBlocking { manager.loadModel(tmp.newFile("model.litertlm").absolutePath, "CPU") }
+        runBlocking { manager.loadModel(modelFile(), "CPU") }
         val loadedAt = requireNotNull(manager.loadedModel).createdSeconds
         assertEquals(1_000L, loadedAt)
         now = 5_000L // a per-call clock would now differ
@@ -1116,13 +1121,121 @@ class OpenAIServerTest {
     }
 
     @Test
-    fun aChatRequestNamingAnotherModelStillWorks() = withServer(modelsManager()) {
+    fun aChatRequestNamingAnotherModelIsNotFound() = withServer(modelsManager()) {
+        // 4.0.0 break: a made-up model used to be answered by the loaded model
         val response = client.post("/v1/chat/completions") {
             header(HttpHeaders.Authorization, "Bearer $validToken")
             header(HttpHeaders.ContentType, "application/json")
             setBody("""{"model":"something-else","messages":[{"role":"user","content":"ping"}]}""")
         }
-        assertEquals(HttpStatusCode.OK, response.status)
-        assertTrue(response.bodyAsText(), response.bodyAsText().contains("something-else"))
+        assertEquals(HttpStatusCode.NotFound, response.status)
+        assertError(response.bodyAsText(), "invalid_request_error", "model_not_found", "The model 'something-else' does not exist", param = "model")
+    }
+
+    // --- routing by model (AEAC-54) ---
+
+    private fun bodyFor(model: String?, stream: Boolean) =
+        "{" + (model?.let { "\"model\":\"$it\"," } ?: "") + "\"stream\":$stream,\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}"
+
+    @Test
+    fun theResponseNamesTheModelThatServedIt() = withServer(loadedManager()) {
+        val plain = post(bodyFor("model", false)).bodyAsText()
+        assertEquals("model", com.google.gson.JsonParser.parseString(plain).asJsonObject["model"].asString)
+        val stream = post(bodyFor("model", true)).bodyAsText()
+        assertTrue(stream, stream.contains("\"model\": \"model\"") || stream.contains("\"model\":\"model\""))
+    }
+
+    @Test
+    fun aMissingOrEmptyModelIs400WithParamModelStreamingOrNot() = withServer(loadedManager()) {
+        for (stream in listOf(false, true)) {
+            for (model in listOf(null, "")) {
+                val response = post(bodyFor(model, stream))
+                assertEquals("$model $stream", HttpStatusCode.BadRequest, response.status)
+                assertError(response.bodyAsText(), "invalid_request_error", "invalid_request", "model is required", param = "model")
+            }
+        }
+    }
+
+    @Test
+    fun anUnknownModelIs404BeforeAnyStreamLine() = withServer(loadedManager()) {
+        for (stream in listOf(false, true)) {
+            val response = post(bodyFor("nope", stream))
+            assertEquals(HttpStatusCode.NotFound, response.status)
+            assertEquals(null, response.headers[HttpHeaders.RetryAfter])
+            val text = response.bodyAsText()
+            assertFalse(text, text.contains("data:"))
+            assertError(text, "invalid_request_error", "model_not_found", "The model 'nope' does not exist", param = "model")
+        }
+    }
+
+    @Test
+    fun aModelThatIsLoadingIs503WithRetryAfter() = withRoutedServer(routedServer(listOf(entry("m", state = EntryState.LOADING)))) {
+        for (stream in listOf(false, true)) {
+            val response = post(bodyFor("m", stream))
+            assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+            assertEquals("5", response.headers[HttpHeaders.RetryAfter])
+            val text = response.bodyAsText()
+            assertFalse(text, text.contains("data:"))
+            assertError(text, "server_error", "model_not_loaded", "Model not loaded", param = "model")
+        }
+    }
+
+    @Test
+    fun anUnloadedOrFailedModelIs503WithoutRetryAfter() {
+        for (state in listOf(EntryState.UNLOADED, EntryState.FAILED)) {
+            withRoutedServer(routedServer(listOf(entry("m", state = state)))) {
+                for (stream in listOf(false, true)) {
+                    val response = post(bodyFor("m", stream))
+                    assertEquals("$state", HttpStatusCode.ServiceUnavailable, response.status)
+                    assertEquals("$state", null, response.headers[HttpHeaders.RetryAfter])
+                    val text = response.bodyAsText()
+                    assertFalse(text, text.contains("data:"))
+                    assertError(text, "server_error", "model_not_loaded", "Model not loaded", param = "model")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun anEmbeddingModelOnChatIs400WithParamModel() = withRoutedServer(routedServer(listOf(entry("embed", EntryKind.EMBEDDING)))) {
+        for (stream in listOf(false, true)) {
+            val response = post(bodyFor("embed", stream))
+            assertEquals(HttpStatusCode.BadRequest, response.status)
+            val text = response.bodyAsText()
+            assertFalse(text, text.contains("data:"))
+            assertError(text, "invalid_request_error", "invalid_request", "The model 'embed' does not support this endpoint", param = "model")
+        }
+    }
+
+    @Test
+    fun aModelUnloadedBetweenTheRouteAndTheEngineIs503() {
+        // the router still says READY, the engine holds nothing: the engine's ModelNotLoadedException becomes a 503
+        val empty = AiEngineManager(FakeEngineFactory())
+        withRoutedServer(routedServer(listOf(entry("m")), mapOf("m" to empty))) {
+            val response = post(bodyFor("m", false))
+            assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+            assertError(response.bodyAsText(), "server_error", "model_not_loaded", "Model not loaded", param = "model")
+        }
+    }
+
+    @Test
+    fun twoChatModelsAreEachAnsweredByTheirOwnEngine() {
+        val first = newManager(FakeEngineFactory(chunks = listOf("one")))
+        val second = newManager(FakeEngineFactory(chunks = listOf("two")))
+        runBlocking {
+            first.loadModel(java.io.File(tmp.newFolder(), "alpha.litertlm").also { it.createNewFile() }.absolutePath, "CPU")
+            second.loadModel(java.io.File(tmp.newFolder(), "beta.litertlm").also { it.createNewFile() }.absolutePath, "CPU")
+        }
+        val server = routedServer(listOf(entry("alpha"), entry("beta")), mapOf("alpha" to first, "beta" to second))
+        withRoutedServer(server) {
+            val a = post(bodyFor("alpha", false)).bodyAsText()
+            val b = post(bodyFor("beta", false)).bodyAsText()
+            assertTrue(a, a.contains("one") && !a.contains("two"))
+            assertTrue(b, b.contains("two") && !b.contains("one"))
+            assertEquals("alpha", com.google.gson.JsonParser.parseString(a).asJsonObject["model"].asString)
+            assertEquals("beta", com.google.gson.JsonParser.parseString(b).asJsonObject["model"].asString)
+            val streamed = post(bodyFor("beta", true)).bodyAsText()
+            assertTrue(streamed, streamed.contains("two") && !streamed.contains("one"))
+        }
     }
 }

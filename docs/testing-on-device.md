@@ -23,7 +23,7 @@ Use only the dedicated emulators for automated runs, never the owner's own emula
 ```bash
 MODEL=~/path/to/model.litertlm scripts/device.sh up      # boot, build, install, copy model, start on CPU, token, forward
 scripts/device.sh api GET /v1/health                       # {"status": "ok", "backend": "CPU"} [HTTP 200]
-scripts/device.sh api POST /v1/chat/completions '{"messages":[{"role":"user","content":"Say hi"}],"stream":true}'
+scripts/device.sh api POST /v1/chat/completions '{"model":"<model id>","messages":[{"role":"user","content":"Say hi"}],"stream":true}'
 scripts/device.sh logs > logcat.txt; scripts/device.sh screenshot shot.png
 scripts/device.sh down                                     # remove forward, stop emulator, delete token
 ```
