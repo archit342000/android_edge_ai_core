@@ -50,6 +50,25 @@ class ModelHostTest {
     private fun userMessage(text: String) = ChatMessage("user", JsonPrimitive(text))
 
     @Test
+    fun theRouterOfAHostServesWhatTheHostHoldsAndRefusesTheRest() = runBlocking {
+        val host = host()
+        addChat("chat"); addEmbedding("embed")
+        val router = ModelRouter.of(host)
+        // known, not loaded yet: 503 without Retry-After
+        val before = router.resolveChat("chat") as ModelRouter.Route.Refused
+        assertEquals(503, before.status.value)
+        assertFalse(before.retryAfter)
+        host.load("chat", null)
+        host.load("embed", null)
+        val route = router.resolveChat("chat") as ModelRouter.Route.Chat
+        assertSame(host.chatManager("chat"), route.manager)
+        assertEquals(400, (router.resolveChat("embed") as ModelRouter.Route.Refused).status.value)
+        assertEquals(404, (router.resolveChat("nope") as ModelRouter.Route.Refused).status.value)
+        host.unload("chat")
+        assertEquals(503, (router.resolveChat("chat") as ModelRouter.Route.Refused).status.value)
+    }
+
+    @Test
     fun aChatModelAndAnEmbeddingModelAreBothReady() = runBlocking {
         val host = host()
         addChat(); addEmbedding()
@@ -306,5 +325,33 @@ class ModelHostTest {
         val line = ModelLine.of(registry.get("embed")!!)
         assertEquals(1024L, line.freeBytes)
         assertEquals(MemoryPolicy.neededBytes(registry.get("embed")!!), line.neededBytes)
+    }
+
+    @Test
+    fun readyModelsListsOnlyReadyModelsChatFirstThenEmbeddingEachById() = runBlocking {
+        val host = host()
+        addChat("zed"); addChat("alpha"); addChat("never-loaded"); addEmbedding("embed-b"); addEmbedding("embed-a")
+        registry.add(chatEntry("loading", path = tmp.newFile("loading.litertlm").absolutePath))
+        registry.setState("loading", EntryState.LOADING)
+        for (id in listOf("zed", "alpha", "embed-b", "embed-a")) host.load(id, null)
+        val listed = host.readyModels()
+        assertEquals(listOf("alpha", "zed", "embed-a", "embed-b"), listed.map { it.id })
+        assertEquals(listOf("chat", "chat", "embedding", "embedding"), listed.map { it.kind })
+        assertEquals(listOf(4, 4), listed.drop(2).map { it.dimensions })
+        assertTrue(listed.all { it.backend == "CPU" && it.created > 0 })
+        assertEquals(host.embeddingManager("embed-a")!!.loadedAtSeconds, listed[2].created)
+        assertEquals(listOf("text", "image", "audio"), listed[0].input_modalities)
+        assertEquals(listOf("text"), listed[2].input_modalities)
+    }
+
+    @Test
+    fun anUnloadedModelLeavesTheList() = runBlocking {
+        val host = host()
+        addChat(); addEmbedding()
+        host.load("chat", null); host.load("embed", null)
+        host.unload("chat")
+        assertEquals(listOf("embed"), host.readyModels().map { it.id })
+        host.unload("embed")
+        assertTrue(host.readyModels().isEmpty())
     }
 }

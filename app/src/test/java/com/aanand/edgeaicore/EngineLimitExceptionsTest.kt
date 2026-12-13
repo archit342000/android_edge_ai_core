@@ -18,4 +18,20 @@ class EngineLimitExceptionsTest {
         val e: Throwable = ModelNotLoadedException()
         assertTrue(e is IllegalStateException)
     }
+
+    @Test
+    fun theTooLongMessageIsFixedAndKeepsItsCause() {
+        val cause = IllegalStateException("native text")
+        val error = EmbeddingInputTooLongException(cause)
+        assertEquals("Input too long", error.message)
+        assertEquals(cause, error.cause)
+    }
+
+    @Test
+    fun theUndecodableMessageIsFixedAndKeepsItsCause() {
+        val cause = IllegalStateException("native text")
+        val error = EmbeddingMediaUndecodableException(cause)
+        assertEquals("Input could not be decoded", error.message)
+        assertEquals(cause, error.cause)
+    }
 }
