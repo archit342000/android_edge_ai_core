@@ -12,6 +12,7 @@ Guide for AI agents working on `android_edge_ai_core` (Edge AI Core). Details li
 4. **Log with `android.util.Log` and the class `TAG` constant.** Never log tokens, token prefixes, prompts or model output.
 5. **Do not change the REST contract** (routes, request and response shapes, status codes) without updating `docs/standards/api.md` (and `api-embeddings.md`, `api-departures.md` where they apply) and `README.md`.
 6. **Inference stays on-device** through LiteRT-LM. Never add cloud calls or send user data off the device.
+   One exception, the Courier link (`docs/standards/security.md`, Network): a single sealed outbound WebSocket to the owner's own gateway (`courier.architanand.dev`), opt-in, off by default, switched on only in the app (never by an intent). It carries only sealed requests from the owner's own paired apps and their sealed answers. The owner allowed it on 2026-12-13. Q: "Edge AI Core has a 'no outbound connections' rule. Courier needs one exception: a single sealed connection from the phone to your own gateway, off until you switch it on in the app. Do you allow it?" A: "Yep". Any other outbound call still needs his agreement.
 7. **Do not mask errors** with empty `catch` blocks or silent fallbacks. Make small, incremental edits.
 8. **Stop and ask** before doing anything that contradicts a documented rule.
 

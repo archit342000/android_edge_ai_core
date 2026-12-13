@@ -5,7 +5,7 @@ import androidx.core.content.edit
 
 /**
  * "Allow other devices on the network": the one stored value, in its own prefs file. The activity writes it and the service
- * reads it. It is never carried in an intent, because the service is exported and an extra would let any app widen the bind.
+ * reads it. It is never carried in an intent, because the service is exported in debug builds and an extra would let any app widen the bind.
  */
 object NetworkSetting {
     private const val PREFS_NAME = "edge_ai_core_network"

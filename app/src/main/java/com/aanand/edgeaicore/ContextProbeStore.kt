@@ -28,7 +28,7 @@ object ContextProbeStore {
     /** Claims the single slot for a probe of [requested] tokens; returns its token, or null when one already runs. */
     fun tryBegin(requested: Int): Long? = synchronized(lock) {
         if (claim != null) return null
-        // Unguessable: the service is exported, so a foreign intent must not be able to name the claim.
+        // Unguessable: the service is exported in debug builds, so a foreign intent must not be able to name the claim.
         claim = (random.nextLong() ushr 1).coerceAtLeast(1L)
         claimedSize = requested
         claim
