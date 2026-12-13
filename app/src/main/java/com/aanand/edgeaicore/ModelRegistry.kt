@@ -82,7 +82,7 @@ class ModelRegistry(private val store: ModelRegistryStore) {
         update(id, persist = false) {
             it.copy(
                 state = state, failureReason = reason.takeIf { _ -> state == EntryState.FAILED },
-                refusedFreeBytes = null, refusedNeededBytes = null
+                refusedFreeBytes = null, refusedNeededBytes = null, activeBackend = null
             )
         }
     }
@@ -90,9 +90,14 @@ class ModelRegistry(private val store: ModelRegistryStore) {
     /** A load refused because memory is short: [EntryState.FAILED] with the reason and both figures, in bytes. */
     fun setRefused(id: String, reason: String, freeBytes: Long, neededBytes: Long) {
         update(id, persist = false) {
-            it.copy(state = EntryState.FAILED, failureReason = reason, refusedFreeBytes = freeBytes, refusedNeededBytes = neededBytes)
+            it.copy(
+                state = EntryState.FAILED, failureReason = reason, refusedFreeBytes = freeBytes, refusedNeededBytes = neededBytes, activeBackend = null
+            )
         }
     }
+
+    /** The backend a READY model runs on; [setState] clears it, so it is set after READY. */
+    fun setActiveBackend(id: String, backend: String?) = update(id, persist = false) { it.copy(activeBackend = backend) }
 
     fun setKeepLoaded(id: String, keepLoaded: Boolean) = update(id) { it.copy(keepLoaded = keepLoaded) }
 
@@ -154,7 +159,7 @@ class ModelRegistry(private val store: ModelRegistryStore) {
             }
 
         private fun ModelEntry.runtimeCleared() =
-            copy(state = EntryState.UNLOADED, failureReason = null, refusedFreeBytes = null, refusedNeededBytes = null)
+            copy(state = EntryState.UNLOADED, failureReason = null, refusedFreeBytes = null, refusedNeededBytes = null, activeBackend = null)
 
         /** The entry of a model file: id from the name, kind and inputs from [capabilities]; null for a kind the app cannot serve. */
         fun entryFor(path: String, sizeBytes: Long, capabilities: ModelCapabilities, backend: String): ModelEntry? {

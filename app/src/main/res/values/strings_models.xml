@@ -1,0 +1,40 @@
+<resources>
+    <!-- Strings of the Models tab (ModelsTab), in the hand-off's words (edge.md: Models, Models none yet, adding a model, already added). -->
+
+    <!-- The list -->
+    <string name="models_add">Add model</string>
+    <string name="models_adding">Adding…</string>
+    <string name="models_memory_label">Phone memory</string>
+    <string name="models_memory_value">%1$s free of %2$s</string>
+    <string name="section_chat">Chat</string>
+    <string name="section_embedding">Embedding</string>
+    <string name="models_foot">A model kept loaded loads whenever the server starts. Apps ask for a model by the name in its row.</string>
+
+    <!-- A row: its kind, then (second line: kind · size · state) -->
+    <string name="model_kind_chat">Chat</string>
+    <string name="model_kind_embedding">Embedding</string>
+    <string name="model_state_ready">Ready on %1$s</string>
+    <string name="model_state_loading">Loading on %1$s…</string>
+    <string name="model_state_not_loaded">Not loaded</string>
+    <string name="model_state_no_memory">Not enough memory</string>
+    <string name="model_state_failed">Couldn’t load: %1$s</string>
+    <string name="model_state_failed_bare">Couldn’t load</string>
+    <string name="model_state_copying">Copying… %1$s</string>
+    <string name="model_row_description">%1$s, %2$s</string>
+
+    <!-- None yet (rule book 7.13) -->
+    <string name="models_empty_title">No models yet</string>
+    <string name="models_empty_body">Add a chat model to answer, or an embedding model to turn words, pictures and sound into vectors. Any .litertlm file works.</string>
+
+    <!-- A file refused before anything is copied -->
+    <string name="models_already_added">%1$s is already added. Rename the file to add it as well, or remove the one here first.</string>
+    <string name="models_cannot_run">The app can’t run this file. Choose a .litertlm model.</string>
+    <string name="models_choose_another">Choose another file</string>
+    <string name="models_no_picker">This phone has no file picker. Install a files app, then try again.</string>
+    <string name="models_copy_failed">Couldn’t copy the file. Check the free space, then try again.</string>
+
+    <!-- The diagnostics log (user-visible) -->
+    <string name="log_copying_model">Copying %1$s…</string>
+    <string name="log_model_added">Model added: %1$s</string>
+    <string name="log_copy_failed">Couldn’t copy the model: %1$s</string>
+</resources>

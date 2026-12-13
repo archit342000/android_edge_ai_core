@@ -28,7 +28,7 @@ class FrameResourcesTest {
 
     @Test
     fun theNavigationIconsAreOutlinesInTheTextColour() {
-        for (name in listOf("server", "backend", "tokens")) {
+        for (name in listOf("server", "models", "tokens")) {
             val paths = parse("drawable/ic_nav_$name.xml").all("path")
             assertTrue(name, paths.isNotEmpty())
             for (p in paths) {
@@ -39,18 +39,19 @@ class FrameResourcesTest {
     }
 
     @Test
-    fun oneMenuNamesTheThreeItemsWithTheBoltTheChipAndTheKeyOnEveryFrame() {
+    fun oneMenuNamesTheThreeItemsWithTheBoltTheLayersAndTheKeyOnEveryFrame() {
         val items = parse("menu/bottom_nav_menu.xml").all("item")
-        assertEquals(listOf("@+id/nav_server", "@+id/nav_backend", "@+id/nav_tokens"), items.map { it.getAttribute("android:id") })
+        assertEquals(listOf("@+id/nav_server", "@+id/nav_models", "@+id/nav_tokens"), items.map { it.getAttribute("android:id") })
         assertEquals(
-            listOf("@drawable/ic_nav_server", "@drawable/ic_nav_backend", "@drawable/ic_nav_tokens"),
+            listOf("@drawable/ic_nav_server", "@drawable/ic_nav_models", "@drawable/ic_nav_tokens"),
             items.map { it.getAttribute("android:icon") },
         )
         assertFalse("a second menu for the wide frames", File(RES_DIR, "menu-w600dp").exists())
         // The bolt of the hand-off (icon zap), not the two stacked units the phone bar drew before.
         assertTrue(File(RES_DIR, "drawable/ic_nav_server.xml").readText().contains("M13,2L4,14h7l-1,8l9,-12h-7z"))
-        // The chip (icon cpu) and the key (icon key) of the hand-off.
-        assertTrue(File(RES_DIR, "drawable/ic_nav_backend.xml").readText().contains("M8,6h8a2,2 0 0,1 2,2v8a2,2 0 0,1 -2,2H8a2,2 0 0,1 -2,-2V8a2,2 0 0,1 2,-2z"))
+        // The layers (icon layers, kit.mjs at fd470f6) and the key (icon key) of the hand-off.
+        assertTrue(File(RES_DIR, "drawable/ic_nav_models.xml").readText().contains("M12 3 3 8l9 5 9-5zM3 13l9 5 9-5"))
+        assertFalse(File(RES_DIR, "drawable/ic_nav_backend.xml").exists())
         assertTrue(File(RES_DIR, "drawable/ic_nav_tokens.xml").readText().contains("M15,4a5,5 0 1,0 0,10a5,5 0 0,0 0,-10z"))
         // The kind's icon comes before the model's id on a row of the Server model box (follows `server`: the chip is the kind now).
         val row = File(RES_DIR, "layout/row_server_model.xml").readText()

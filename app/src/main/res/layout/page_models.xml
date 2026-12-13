@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Models: a reading screen (edge.mjs list(), models-empty): Add model above the list, the phone's memory, the models by kind, each a row that opens
+     the model. With none, the dead end of rule book 7.13 instead. The rows are made by ModelsTab from row_model.xml. -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/page_models"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:fillViewport="true"
+    android:visibility="gone">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:id="@+id/models_panel"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintWidth_max="@dimen/settings_measure"
+            android:background="@drawable/page_panel"
+            android:elevation="@dimen/page_panel_elevation"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/page_padding"
+            android:paddingEnd="@dimen/page_padding"
+            android:paddingTop="@dimen/console_space_16"
+            android:paddingBottom="@dimen/console_space_48">
+
+            <!-- A file that was refused: one red notice with its one action (edge.mjs models-duplicate). -->
+            <include
+                android:id="@+id/notice_models"
+                layout="@layout/view_notice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/console_space_12"
+                android:visibility="gone" />
+
+            <!-- The list: Add model, the phone's memory, then the sections. -->
+            <LinearLayout
+                android:id="@+id/models_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_add_model"
+                    style="@style/Widget.Console.Button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:icon="@drawable/ic_plus"
+                    android:text="@string/models_add" />
+
+                <!-- Facts about one thing (7.8): the label in grey, the value beside it. -->
+                <LinearLayout
+                    style="@style/Widget.Console.Rows.Boxed"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/console_space_12">
+
+                    <LinearLayout
+                        style="@style/Widget.Console.Rows.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="@dimen/fact_label_width"
+                            android:layout_height="wrap_content"
+                            android:text="@string/models_memory_label"
+                            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+
+                        <TextView
+                            android:id="@+id/tv_models_memory"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:textAppearance="@style/TextAppearance.Console" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- One label and one list per kind, filled by ModelsTab. -->
+                <LinearLayout
+                    android:id="@+id/models_sections"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/console_space_12"
+                    android:text="@string/models_foot"
+                    android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+            </LinearLayout>
+
+            <!-- None yet (rule book 7.13): the small dotted drawing, what happened, one sentence and Add model as Main (edge.mjs models-empty). -->
+            <LinearLayout
+                android:id="@+id/models_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingTop="@dimen/models_empty_padding_top"
+                android:paddingBottom="@dimen/console_space_4"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="@dimen/drawing_size"
+                    android:layout_height="@dimen/drawing_size"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/drawing_nothing_yet" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/console_space_12"
+                    android:gravity="center"
+                    android:text="@string/models_empty_title"
+                    android:textAppearance="@style/TextAppearance.Console.Heading" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/console_space_12"
+                    android:layout_marginBottom="@dimen/console_space_12"
+                    android:gravity="center"
+                    android:maxWidth="@dimen/models_empty_text_max_width"
+                    android:text="@string/models_empty_body"
+                    android:textAppearance="@style/TextAppearance.Console.Body" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_add_model_empty"
+                    style="@style/Widget.Console.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/console_space_8"
+                    app:icon="@drawable/ic_plus"
+                    android:text="@string/models_add" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</androidx.core.widget.NestedScrollView>

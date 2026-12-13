@@ -5,10 +5,8 @@ import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
-import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import android.view.View
@@ -25,24 +23,21 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import dev.architanand.console.views.R as ConsoleR
 
 /**
  * The Server page: the state as the headline with its lines, the box of the models kept loaded, the Run server and network switches,
- * the notice and the notification and battery explain cards. Starts and stops the service. Applies only the
+ * the notice and the notification and battery explain cards. Starts and stops the service. Models are added on the Models tab ([ModelsTab]). Applies only the
  * [Controls] [render] is handed; [MainActivity.render] decides them.
  */
 class ServerTab(
     private val host: TabHost,
     private val backend: BackendTab,
-    private val selectModelLauncher: ActivityResultLauncher<Intent>,
     private val notificationPermissionLauncher: ActivityResultLauncher<String>,
     private val batteryExemptionLauncher: ActivityResultLauncher<Intent>,
 ) {
@@ -68,7 +63,7 @@ class ServerTab(
     private val tvHeadline: TextView = activity.findViewById(R.id.tv_headline)
     private val tvServerAddress: TextView = activity.findViewById(R.id.tv_server_address)
     private val tvNetworkAddress: TextView = activity.findViewById(R.id.tv_network_address)
-    private val btnSelectModelMain: MaterialButton = activity.findViewById(R.id.btn_select_model_main)
+    private val btnAddModelMain: MaterialButton = activity.findViewById(R.id.btn_add_model_main)
     private val boxModel: ViewGroup = activity.findViewById(R.id.box_model)
     private val noticeError: View = activity.findViewById(R.id.notice_error)
     private val cardExplain: View = activity.findViewById(R.id.card_explain)
@@ -86,11 +81,18 @@ class ServerTab(
     /** True while Tests and logs is open: the tab is a reading screen, its top block only the status line. */
     private var reading = false
 
+    /** The model the Run server switch starts ([ModelsPolicy.startEntry]); null while no chat model is added. */
+    private val startEntry: ModelEntry?
+        get() = ModelsPolicy.startEntry(registry.snapshot())
+
     /** The models kept loaded with their states: the registry's while the server is off, the service's status otherwise. */
     fun models(status: ServerStatusSnapshot): List<ModelLine> =
         ServerLines.kept(status, registry.snapshot().map { ModelLine.of(it) })
 
-    /** Whether a file was picked since the status now shown (a failure it may fix): its action is Try again, not Select model. */
+    /** Whether a model the switch can start is added. */
+    val hasModel: Boolean get() = startEntry != null
+
+    /** Whether a model was added since the status now shown (a failure it may fix): its action is Try again, not Add model. */
     val replacedSinceFailure: Boolean get() = replacedAfter != null && replacedAfter === ServerStatusStore.current
 
     init {
@@ -122,26 +124,11 @@ class ServerTab(
         foldBox.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = spacing.foldTop }
     }
 
-    /** Adopts the model 3.0.0 saved (if it is not in the registry yet), then listens for the controls. */
+    /** Shows the model the switch starts in the log, then listens for the controls. */
     fun restore() {
-        val prefs = activity.getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
-        val savedPath = prefs.getString(KEY_MODEL_PATH, null)
-        if (savedPath != null) {
-            prefs.edit { remove(KEY_MODEL_PATH) }
-            val file = File(savedPath)
-            if (file.exists() && registry.get(LoadedModel.idFromPath(savedPath)) == null) {
-                host.appendLog(activity.getString(R.string.log_model_restored, file.name))
-                activity.lifecycleScope.launch {
-                    try {
-                        addToRegistry(file, announce = false)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "The saved model could not be added to the list", e)
-                    }
-                }
-            }
-        }
+        startEntry?.let { host.appendLog(activity.getString(R.string.log_model_restored, it.id)) }
 
-        btnSelectModelMain.setOnClickListener { openModelPicker() }
+        btnAddModelMain.setOnClickListener { host.openModels() }
         // A click, not a checked-change listener: the switch shows what the person chose until render() shows the state.
         switchEnableServer.setOnClickListener {
             if (switchEnableServer.isChecked) requestStart() else requestStop()
@@ -159,7 +146,7 @@ class ServerTab(
 
     /**
      * The page's status light, the headline ([word], the state), the lines under it, the working dots, the switches and their
-     * second lines, the model box (row, copy figures, facts, Backend row), the notice and the explain card.
+     * second lines, the model box (row, facts, Backend row), the notice and the explain card.
      */
     fun render(c: Controls, status: ServerStatusSnapshot, word: String) {
         val kept = models(status)
@@ -189,9 +176,8 @@ class ServerTab(
         tvSwitchReason.text = activity.getString(runLineRes(c.run))
         switchAllowNetwork.isEnabled = c.networkEnabled
 
-        btnSelectModelMain.visibility = if (c.selectModelAsMain && !reading) View.VISIBLE else View.GONE
-        btnSelectModelMain.isEnabled = c.selectModel.enabled
-        renderModelBox(models(status), c.kind)
+        btnAddModelMain.visibility = if (c.addModelAsMain && !reading) View.VISIBLE else View.GONE
+        renderModelBox(kept, c.kind)
 
         renderNotice(c, status)
 
@@ -203,7 +189,6 @@ class ServerTab(
         HeroLine.MODELS -> countText(models)
         HeroLine.START_TO_USE -> activity.getString(R.string.hero_start_to_use)
         HeroLine.NO_MODEL -> activity.getString(R.string.status_no_model)
-        HeroLine.COPYING -> activity.getString(R.string.log_copying_model)
         HeroLine.STEP -> status.detail
         HeroLine.NONE_LOADED -> activity.getString(R.string.hero_none_loaded)
         HeroLine.PORT_MODELS_KEPT -> activity.getString(R.string.server_port_model_kept)
@@ -221,20 +206,19 @@ class ServerTab(
     }
 
     private fun runLineRes(line: RunLine) = when (line) {
-        RunLine.SELECT_MODEL_FIRST -> R.string.reason_select_model_first
-        RunLine.WAIT_FOR_COPY -> R.string.reason_wait_for_copy
+        RunLine.ADD_MODEL_FIRST -> R.string.reason_add_model_first
         RunLine.STARTING -> R.string.run_starting
         RunLine.RESTARTING -> R.string.run_restarting
         RunLine.PHONE_ONLY -> R.string.run_phone_only
         RunLine.PHONE_AND_NETWORK -> R.string.run_phone_and_network
     }
 
-    /** One row per model kept loaded (edge.mjs mrow): kind icon, id, "kind · size · state"; a press opens the Backend tab until the model's page exists. */
+    /** One row per model kept loaded (edge.mjs mrow): kind icon, id, "kind · size · state"; a press opens the model's page. */
     private fun renderModelBox(models: List<ModelLine>, shown: ServerStatus) {
         boxModel.visibility = if (models.isEmpty()) View.GONE else View.VISIBLE
         val rows = models.map { line ->
             val kind = activity.getString(if (line.kind == EntryKind.CHAT) R.string.kind_chat else R.string.kind_embedding)
-            listOf(line.id, line.kind.name, activity.getString(R.string.model_row_second, kind, ModelCopyFigures.size(line.sizeBytes), rowStateText(line, shown)))
+            listOf(line.id, line.kind.name, activity.getString(R.string.model_row_second, kind, ModelCopyFigures.size(line.sizeBytes), rowStateText(line, shown)), line.id)
         }
         if (rows == shownRows) return
         shownRows = rows
@@ -245,7 +229,7 @@ class ServerTab(
             row.findViewById<ImageView>(R.id.iv_model_kind).setImageResource(if (r[1] == EntryKind.CHAT.name) R.drawable.ic_kind_chat else R.drawable.ic_kind_embedding)
             row.findViewById<TextView>(R.id.tv_model_id).text = r[0]
             row.findViewById<TextView>(R.id.tv_model_state).text = r[2]
-            row.setOnClickListener { host.openBackend() }
+            row.setOnClickListener { host.openModel(r[3]) }
             boxModel.addView(row)
         }
     }
@@ -264,13 +248,13 @@ class ServerTab(
     }
 
     private fun rowStateText(line: ModelLine, shown: ServerStatus): String = when (ServerLines.rowState(line, shown)) {
-        RowState.READY_ON -> activity.getString(R.string.row_ready_on, line.backend)
-        RowState.LOADING_ON -> activity.getString(R.string.row_loading_on, line.backend)
-        RowState.WAITING -> activity.getString(R.string.row_waiting)
-        RowState.LOADS_ON_START -> activity.getString(R.string.row_loads_on_start)
-        RowState.NOT_LOADED -> activity.getString(R.string.row_not_loaded)
-        RowState.NOT_ENOUGH_MEMORY -> activity.getString(R.string.row_not_enough_memory)
-        RowState.FAILED_ON -> activity.getString(R.string.row_failed_on, line.backend)
+        ServerRowState.READY_ON -> activity.getString(R.string.row_ready_on, line.backend)
+        ServerRowState.LOADING_ON -> activity.getString(R.string.row_loading_on, line.backend)
+        ServerRowState.WAITING -> activity.getString(R.string.row_waiting)
+        ServerRowState.LOADS_ON_START -> activity.getString(R.string.row_loads_on_start)
+        ServerRowState.NOT_LOADED -> activity.getString(R.string.row_not_loaded)
+        ServerRowState.NOT_ENOUGH_MEMORY -> activity.getString(R.string.row_not_enough_memory)
+        ServerRowState.FAILED_ON -> activity.getString(R.string.row_failed_on, line.backend)
     }
 
     /**
@@ -284,7 +268,7 @@ class ServerTab(
         }
         c.failedModel?.let { failed ->
             val words = failureText(ServerLines.failureWords(c.kind, status.reason, models(status)), failed.id)
-            host.ui.showNotice(noticeError, words, NoticeKind.WARN, activity.getString(R.string.try_again), c.errorActionEnabled) { requestStart(retryOnly = true) }
+            host.ui.showNotice(noticeError, words, NoticeKind.WARN, activity.getString(R.string.try_again)) { requestStart(retryOnly = true) }
             return
         }
         // Several models, none loaded: the notice names the shared reason, or points to the rows.
@@ -293,12 +277,11 @@ class ServerTab(
         val action = c.errorAction ?: return host.ui.hideNotice(noticeError)
         host.ui.showNotice(
             noticeError, detail, NoticeKind.BAD,
-            activity.getString(if (action == ErrorAction.SELECT_MODEL) R.string.add_model else R.string.try_again),
-            c.errorActionEnabled,
+            activity.getString(if (action == ErrorAction.ADD_MODEL) R.string.add_model else R.string.try_again),
         ) {
             when (action) {
                 ErrorAction.TRY_AGAIN -> requestStart()
-                ErrorAction.SELECT_MODEL -> openModelPicker()
+                ErrorAction.ADD_MODEL -> host.openModels()
             }
         }
     }
@@ -321,8 +304,10 @@ class ServerTab(
         addressJob = null
     }
 
-    /** The model file the person picked: copied into the app's files. */
-    fun onModelPicked(uri: Uri) = copyModelFile(uri)
+    /** A model was added on the Models tab: a failure showing now has a new model to try, so its action is Try again. */
+    fun modelAdded() {
+        replacedAfter = ServerStatusStore.current
+    }
 
     /** Records an answer to an explain card ("Not now", the system's answer, or a failed launch); it is not shown again. */
     fun answerCard(card: ExplainCard) {
@@ -377,14 +362,6 @@ class ServerTab(
                 onAllow = { askBatteryExemption() }, onNotNow = { answerCard(ExplainCard.BATTERY) },
             )
         }
-    }
-
-    private fun openModelPicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        selectModelLauncher.launch(intent)
     }
 
     /** Switching the server on (or "Try again"): checks the context size, then asks the service to start. */
@@ -454,7 +431,7 @@ class ServerTab(
     private fun startInferenceService(contextTokens: Int, retryOnly: Boolean) {
         // The first chat model kept loaded takes the Backend tab's settings; every other kept model loads beside it as its entry says.
         // Try again after a failed model only loads what is not loaded: the serving model is never reloaded.
-        val chat = registry.keepLoaded().firstOrNull { it.kind == EntryKind.CHAT }.takeUnless { retryOnly }
+        val chat = startEntry.takeUnless { retryOnly }
         val intent = Intent(activity, InferenceService::class.java).apply {
             if (chat != null) {
                 putExtra(InferenceService.EXTRA_MODEL_PATH, chat.path)
@@ -478,138 +455,11 @@ class ServerTab(
         activity.startService(intent)
     }
 
-    private fun copyModelFile(uri: Uri) {
-        host.appendLog(activity.getString(R.string.log_copying_model))
-        host.startBusy(BusyTask.MODEL_COPY)
-
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val fileName = getFileName(uri) ?: "model.litertlm"
-                // Ensure it ends with a valid extension, or append .litertlm as default
-                val validFileName = if (fileName.endsWith(".litertlm") || fileName.endsWith(".bin") || fileName.endsWith(".tflite")) {
-                    fileName
-                } else {
-                    "$fileName.litertlm"
-                }
-
-                val destinationFile = File(activity.filesDir, validFileName)
-                // Copied beside the final name and moved into place only when accepted: a model already added is never overwritten.
-                val staged = File(activity.filesDir, "$validFileName$STAGING_SUFFIX")
-
-                val source = activity.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Could not open the model file")
-                source.use { input ->
-                    FileOutputStream(staged).use { output -> input.copyTo(output, COPY_BUFFER_BYTES) }
-                }
-                if (addStaged(staged, destinationFile)) {
-                    withContext(Dispatchers.Main) {
-                        // A file added while a failure shows: its action turns to Try again (until the status changes).
-                        replacedAfter = ServerStatusStore.current
-                        host.appendLog(activity.getString(R.string.log_model_copied, destinationFile.name))
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error copying file", e)
-                withContext(Dispatchers.Main) {
-                    host.appendLog(activity.getString(R.string.log_copy_failed, e.message))
-                }
-            } finally {
-                host.endBusy(BusyTask.MODEL_COPY)
-            }
-        }
-    }
-
-    /**
-     * Inspects the [staged] copy and, when it is a model the app can run and no model has its id yet, moves it to [target] and adds it.
-     * Any refusal deletes the staged file and says why; a file already in use is never touched. Returns whether the model was added.
-     */
-    private suspend fun addStaged(staged: File, target: File): Boolean = withContext(Dispatchers.IO) {
-        val id = LoadedModel.idFromPath(target.absolutePath)
-        if (registry.get(id) != null) {
-            staged.delete()
-            withContext(Dispatchers.Main) { host.ui.brief(activity.getString(R.string.model_already_added, id)) }
-            return@withContext false
-        }
-        try {
-            ModelInspector.validate(ModelInspector().inspect(staged.absolutePath))
-        } catch (e: UnsupportedModelException) {
-            Log.w(TAG, "The file is not a model the app can run", e)
-            staged.delete()
-            withContext(Dispatchers.Main) {
-                host.appendLog(activity.getString(R.string.model_file_unsupported))
-                host.ui.brief(activity.getString(R.string.model_file_unsupported))
-            }
-            return@withContext false
-        }
-        if (!staged.renameTo(target)) {
-            staged.delete()
-            throw java.io.IOException("Could not move the model file into place")
-        }
-        addToRegistry(target, announce = true)
-    }
-
-    /**
-     * Adds [file] (a copy in the app's files) to the registry as a model kept loaded: its kind and inputs come from the file. A file
-     * the app cannot run is deleted and said so ([announce]); a model with this id that is another file is refused. Returns whether
-     * the model is in the registry afterwards.
-     */
-    private suspend fun addToRegistry(file: File, announce: Boolean): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val capabilities = ModelInspector().inspect(file.absolutePath)
-            ModelInspector.validate(capabilities)
-            val entry = checkNotNull(ModelRegistry.entryFor(file.absolutePath, file.length(), capabilities, backend.chosenBackend()))
-            val existing = registry.get(entry.id)
-            when {
-                existing == null -> registry.add(entry.copy(keepLoaded = true))
-                existing.path == entry.path -> registry.setKeepLoaded(entry.id, true)
-                else -> throw DuplicateModelException(entry.id)
-            }
-            withContext(Dispatchers.Main) { host.render() }
-            true
-        } catch (e: UnsupportedModelException) {
-            Log.w(TAG, "The file is not a model the app can run", e)
-            if (announce) file.delete()
-            withContext(Dispatchers.Main) {
-                host.appendLog(activity.getString(R.string.model_file_unsupported))
-                if (announce) host.ui.brief(activity.getString(R.string.model_file_unsupported))
-            }
-            false
-        } catch (e: DuplicateModelException) {
-            withContext(Dispatchers.Main) { host.ui.brief(activity.getString(R.string.model_already_added, e.id)) }
-            false
-        }
-    }
-
-    private fun getFileName(uri: Uri): String? {
-        var result: String? = null
-        if (uri.scheme == "content") {
-            val cursor = activity.contentResolver.query(uri, null, null, null, null)
-            cursor?.use {
-                if (it.moveToFirst()) {
-                    val index = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index != -1) {
-                        result = it.getString(index)
-                    }
-                }
-            }
-        }
-        if (result == null) {
-            result = uri.path
-            val cut = result?.lastIndexOf('/')
-            if (cut != null && cut != -1) {
-                result = result?.substring(cut + 1)
-            }
-        }
-        return result
-    }
-
     /** The top block's and the panel's spacing above the fold, on the open screen or the reading screen. */
     private data class Spacing(val blockTop: Int, val blockBottom: Int, val panelTop: Int, val foldTop: Int)
 
     companion object {
         private const val TAG = "ServerTab"
-        private const val COPY_BUFFER_BYTES = 1 shl 16
-        private const val STAGING_SUFFIX = ".part"
-        private const val KEY_MODEL_PATH = "model_path"
         private const val KEY_ANSWERED_NOTIFICATIONS = "explain_notifications_answered"
         private const val KEY_ANSWERED_BATTERY = "explain_battery_answered"
     }

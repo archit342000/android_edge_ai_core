@@ -98,4 +98,47 @@ class ChatRequestValidatorTest {
         val message = "stop must be a string or up to 4 strings of 1 to 64 characters"
         for (bad in listOf("\"\"", "[\"a\",\"b\",\"c\",\"d\",\"e\"]", "\"${"x".repeat(65)}\"", "5", "[1]", "{}", "[\"\"]")) assertEquals(bad, message, stop(bad))
     }
+
+    private fun withParts(vararg partJson: String) = request(
+        messages = listOf(com.google.gson.Gson().fromJson("""{"role":"user","content":[${partJson.joinToString(",")}]}""", ChatMessage::class.java))
+    )
+
+    private val wav = """{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}"""
+
+    @Test
+    fun anInputAudioPartIsAccepted() {
+        accepted(withParts(wav))
+        accepted(withParts("""{"type":"input_audio","input_audio":{"data":"aGk=","format":"mp3"}}"""))
+    }
+
+    @Test
+    fun theRemovedAudioUrlPartIs400() {
+        // 4.0.0 break: audio_url was removed, input_audio replaces it
+        val message = ChatRequestValidator.validate(withParts("""{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,AAAA"}}"""))
+        assertEquals(ChatRequestValidator.MESSAGE_AUDIO_URL_REMOVED, message)
+    }
+
+    @Test
+    fun aMalformedInputAudioPartIs400() {
+        for (part in listOf(
+            """{"type":"input_audio"}""",
+            """{"type":"input_audio","input_audio":"AAAA"}""",
+            """{"type":"input_audio","input_audio":{"format":"wav"}}""",
+            """{"type":"input_audio","input_audio":{"data":"","format":"wav"}}""",
+            """{"type":"input_audio","input_audio":{"data":"AAAA"}}""",
+            """{"type":"input_audio","input_audio":{"data":"AAAA","format":"ogg"}}""",
+            """{"type":"input_audio","input_audio":{"data":"AAA","format":"wav"}}""",
+            """{"type":"input_audio","input_audio":{"data":"AA*A","format":"wav"}}"""
+        )) {
+            assertEquals(part, ChatRequestValidator.MESSAGE_AUDIO_PART, ChatRequestValidator.validate(withParts(part)))
+        }
+    }
+
+    @Test
+    fun audioOverTheCapIs400BeforeAnyDecoding() {
+        val big = "A".repeat((MessageParts.MAX_MEDIA_BYTES / 3 * 4 + 8).toInt())
+        // the payload is also malformed (a `*`): the cap message wins because the cap is checked before decoding
+        val part = """{"type":"input_audio","input_audio":{"data":"${big}*AAA","format":"wav"}}"""
+        assertEquals(ChatRequestValidator.MESSAGE_AUDIO_TOO_LARGE, ChatRequestValidator.validate(withParts(part)))
+    }
 }

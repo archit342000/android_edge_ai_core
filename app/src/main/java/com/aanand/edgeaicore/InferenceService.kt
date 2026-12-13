@@ -64,8 +64,14 @@ class InferenceService : Service() {
         // A new instance holds no engine: states a former instance left behind are not loaded models.
         registry.resetStates()
         registry.addListener(modelListener)
-        // Until a request chooses its model, the one-model API is served by the first ready chat model.
-        openAIServer = OpenAIServer(chatSource = { host.primaryChat() ?: idleChat }, isValidToken = tokenManager::isValidToken)
+        // Chat requests choose their model by id; health and load read the models that are ready; the model list shows every ready model.
+        openAIServer = OpenAIServer(
+            chatSource = { host.primaryChat() ?: idleChat },
+            router = ModelRouter.of(host),
+            modelsSource = host::readyModels,
+            readyModels = { registry.snapshot().filter { it.state == EntryState.READY }.map { it.id } },
+            isValidToken = tokenManager::isValidToken
+        )
         createNotificationChannel()
     }
 
@@ -92,8 +98,6 @@ class InferenceService : Service() {
         if (action == ACTION_PROBE_CONTEXT) return handleProbe(intent, startId)
 
         if (action == ACTION_UNLOAD_MODEL) return handleModelCommand(intent, startId)
-
-        if (action == ACTION_DEBUG_EMBED) return handleDebugEmbed(intent, startId)
 
         val prefs = getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE)
         // 3.0.0 kept one saved model in these prefs; it becomes one registry entry, once.
@@ -368,17 +372,6 @@ class InferenceService : Service() {
         if (ServerStatusStore.publishIfStill(this, current.reason, current.reason, current.detail, current.context, lines)) broadcastStatus()
     }
 
-    /** 3.0.0's saved model as a chat entry: its facts (inputs) are refreshed from the file when it loads. */
-    private fun legacyEntry(legacy: LegacySavedModel): ModelEntry {
-        val file = java.io.File(legacy.path)
-        return ModelEntry(
-            id = LoadedModel.idFromPath(legacy.path), kind = EntryKind.CHAT, path = legacy.path, sizeBytes = file.length(),
-            backend = legacy.backend ?: ModelEntry.DEFAULT_BACKEND, keepLoaded = true,
-            maxNumTokens = legacy.maxNumTokens.takeIf { it > 0 }, speculative = legacy.speculative,
-            visionBackend = legacy.vision, audioBackend = legacy.audio
-        )
-    }
-
     /** The 3.0.0 saved-model keys are gone once the registry holds the model. */
     private fun clearLegacyKeys(prefs: SharedPreferences) {
         if (!prefs.contains(KEY_SAVED_MODEL_PATH) && !prefs.contains(KEY_SAVED_BACKEND)) return
@@ -424,35 +417,6 @@ class InferenceService : Service() {
                     leaveForeground()
                     stopSelfResult(startId)
                 }
-            }
-        }
-        return START_STICKY
-    }
-
-    /**
-     * Debug builds only: embeds a fixed short text on one embedding model and logs how many values came back and how long it
-     * took, so a device check can prove an embedding call completes while a chat generation runs before the embeddings route
-     * exists. A release build ignores it. The text and the vector are never logged.
-     */
-    private fun handleDebugEmbed(intent: Intent?, startId: Int): Int {
-        satisfyForegroundStart()
-        val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-        val id = intent?.getStringExtra(EXTRA_MODEL_ID)
-        val manager = id?.let { host.embeddingManager(it) }
-        if (!debuggable || manager == null || !host.anyReady()) {
-            Log.w(TAG, "Ignoring a debug embedding call")
-            if (!host.anyInUse()) stopSelfResult(startId)
-            return START_STICKY
-        }
-        serviceScope.launch {
-            val startedAt = System.nanoTime()
-            try {
-                val vector = manager.embed(listOf(DEBUG_EMBED_TEXT)).single()
-                Log.i(TAG, "Debug embed: ${vector.size} values in ${(System.nanoTime() - startedAt) / 1_000_000} ms")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Debug embed failed: ${e.javaClass.simpleName}")
             }
         }
         return START_STICKY
@@ -716,16 +680,6 @@ class InferenceService : Service() {
         }
     }
 
-    /** 3.0.0's single saved model, if its keys are still there (read once, for the migration into the registry). */
-    private fun savedModel(prefs: SharedPreferences): LegacySavedModel? {
-        val path = prefs.getString(KEY_SAVED_MODEL_PATH, null) ?: return null
-        return LegacySavedModel(
-            path, prefs.getString(KEY_SAVED_BACKEND, null), prefs.getInt(KEY_SAVED_MAX_NUM_TOKENS, 0),
-            prefs.getString(KEY_SAVED_SPECULATIVE, null), prefs.getString(KEY_SAVED_VISION_BACKEND, null),
-            prefs.getString(KEY_SAVED_AUDIO_BACKEND, null)
-        )
-    }
-
     /**
      * Stores the status in [ServerStatusStore] and, if this instance is still the one allowed to report, tells the activity.
      * Returns whether it was stored; a report from a stopped or replaced instance is dropped.
@@ -815,6 +769,38 @@ class InferenceService : Service() {
     }
 
     companion object {
+        /** 3.0.0's saved model as a chat entry: its facts (inputs) are refreshed from the file when it loads. */
+        private fun legacyEntry(legacy: LegacySavedModel): ModelEntry {
+            val file = java.io.File(legacy.path)
+            return ModelEntry(
+                id = LoadedModel.idFromPath(legacy.path), kind = EntryKind.CHAT, path = legacy.path, sizeBytes = file.length(),
+                backend = legacy.backend ?: ModelEntry.DEFAULT_BACKEND, keepLoaded = true,
+                maxNumTokens = legacy.maxNumTokens.takeIf { it > 0 }, speculative = legacy.speculative,
+                visionBackend = legacy.vision, audioBackend = legacy.audio
+            )
+        }
+
+        /** 3.0.0's single saved model, if its keys are still there (read once, for the migration into the registry). */
+        private fun savedModel(prefs: SharedPreferences): LegacySavedModel? {
+            val path = prefs.getString(KEY_SAVED_MODEL_PATH, null) ?: return null
+            return LegacySavedModel(
+                path, prefs.getString(KEY_SAVED_BACKEND, null), prefs.getInt(KEY_SAVED_MAX_NUM_TOKENS, 0),
+                prefs.getString(KEY_SAVED_SPECULATIVE, null), prefs.getString(KEY_SAVED_VISION_BACKEND, null),
+                prefs.getString(KEY_SAVED_AUDIO_BACKEND, null)
+            )
+        }
+
+        /**
+         * Moves 3.0.0's one saved model into the registry, once (the service does it on a start, the Models tab when the app opens, so
+         * an upgrade lists the model before the server has run). [uiPath] is the model path the 3.0.0 UI kept: used when the
+         * service never saved one (a file picked and never started). A file that is gone is not migrated.
+         */
+        internal fun migrateLegacyModel(context: Context, registry: ModelRegistry, uiPath: String?) {
+            val prefs = context.getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE)
+            val saved = savedModel(prefs) ?: uiPath?.let { LegacySavedModel(it, null, 0, null, null, null) }
+            registry.migrateLegacy(saved?.takeIf { java.io.File(it.path).exists() }) { legacyEntry(it) }
+        }
+
         private const val TAG = "InferenceService"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "STOP"
@@ -844,10 +830,6 @@ class InferenceService : Service() {
         const val ACTION_UNLOAD_MODEL = "com.aanand.edgeaicore.UNLOAD_MODEL"
 
         const val EXTRA_MODEL_ID = "MODEL_ID"
-
-        /** Debug builds only: one embedding call on the model [EXTRA_MODEL_ID], logged as "Debug embed: n values in t ms". */
-        const val ACTION_DEBUG_EMBED = "com.aanand.edgeaicore.DEBUG_EMBED"
-        private const val DEBUG_EMBED_TEXT = "Edge AI Core embedding check"
 
         /** On a start with [EXTRA_MODEL_PATH]: add the model beside the loaded ones instead of replacing the chat model. */
         const val EXTRA_KEEP_OTHER_MODELS = "KEEP_OTHER_MODELS"

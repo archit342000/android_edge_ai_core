@@ -147,9 +147,9 @@
                 android:textIsSelectable="true"
                 android:visibility="gone" />
 
-            <!-- With no model, Select model is the one Main button of the top block. -->
+            <!-- With no model, Add model is the one Main button of the top block; it opens the Models tab. -->
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_select_model_main"
+                android:id="@+id/btn_add_model_main"
                 style="@style/Widget.Console.Button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

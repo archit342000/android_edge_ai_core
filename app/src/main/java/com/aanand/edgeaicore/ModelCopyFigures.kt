@@ -2,11 +2,7 @@ package com.aanand.edgeaicore
 
 import java.util.Locale
 
-/**
- * The sizes a model is shown with: a file's size ("3.6 GB") and how far a copy is ("2.1 of 3.6 GB"). Plain Kotlin. Units are
- * 1000s, as a model's download page shows them (a 484,622,336-byte file is "485 MB"); the Models list and the model page
- * (AEAC-62, AEAC-63) are to use these functions too.
- */
+/** The sizes the model row shows, counted in 1000s as a download page counts them (design ruling, AEAC-62): a file's size ("3.6 GB") and how far a copy is ("2.1 of 3.6 GB"). Plain Kotlin. */
 object ModelCopyFigures {
     private const val KB = 1000.0
     private const val MB = KB * 1000

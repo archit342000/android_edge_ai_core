@@ -9,8 +9,6 @@ enum class HeroLine {
     START_TO_USE,
     /** "No models yet. Add one to start the server." */
     NO_MODEL,
-    /** "Copying the model…" */
-    COPYING,
     /** The service's own step ("Loading gemma…", "Restarting to apply the network setting…"). */
     STEP,
     /** "No model could load": the start failed and every kept model failed. */
@@ -33,10 +31,10 @@ data class ModelCount(val line: CountLine, val ready: Int, val loading: Int, val
 enum class FailureWords { ONE_MEMORY, ONE_OTHER, SOME_MEMORY, SOME_OTHER, SOME_DIFFER, NONE_MEMORY, NONE_OTHER, NONE_DIFFER }
 
 /** Where a model's row on the Server tab says it stands; [ServerTab] maps each to its words. */
-enum class RowState { READY_ON, LOADING_ON, WAITING, LOADS_ON_START, NOT_LOADED, NOT_ENOUGH_MEMORY, FAILED_ON }
+enum class ServerRowState { READY_ON, LOADING_ON, WAITING, LOADS_ON_START, NOT_LOADED, NOT_ENOUGH_MEMORY, FAILED_ON }
 
 /** The second line of the Run server row. */
-enum class RunLine { SELECT_MODEL_FIRST, WAIT_FOR_COPY, STARTING, RESTARTING, PHONE_ONLY, PHONE_AND_NETWORK }
+enum class RunLine { ADD_MODEL_FIRST, STARTING, RESTARTING, PHONE_ONLY, PHONE_AND_NETWORK }
 
 /** Decides the Server tab's lines and the network switch's rules from the state. Plain Kotlin, no Android calls. */
 object ServerLines {
@@ -85,14 +83,14 @@ object ServerLines {
     }
 
     /** Where [line]'s row says it stands while the server shows [shown]. */
-    fun rowState(line: ModelLine, shown: ServerStatus): RowState = when (line.state) {
-        EntryState.READY -> RowState.READY_ON
-        EntryState.LOADING -> RowState.LOADING_ON
-        EntryState.FAILED -> if (line.neededBytes != null) RowState.NOT_ENOUGH_MEMORY else RowState.FAILED_ON
+    fun rowState(line: ModelLine, shown: ServerStatus): ServerRowState = when (line.state) {
+        EntryState.READY -> ServerRowState.READY_ON
+        EntryState.LOADING -> ServerRowState.LOADING_ON
+        EntryState.FAILED -> if (line.neededBytes != null) ServerRowState.NOT_ENOUGH_MEMORY else ServerRowState.FAILED_ON
         EntryState.UNLOADED -> when (shown) {
-            ServerStatus.STARTING -> RowState.WAITING
-            ServerStatus.READY -> RowState.NOT_LOADED
-            else -> RowState.LOADS_ON_START
+            ServerStatus.STARTING -> ServerRowState.WAITING
+            ServerStatus.READY -> ServerRowState.NOT_LOADED
+            else -> ServerRowState.LOADS_ON_START
         }
     }
 
@@ -106,9 +104,8 @@ object ServerLines {
      * are the kept models ([kept]).
      */
     fun hero(
-        shown: ServerStatus, status: ServerStatusSnapshot, modelSelected: Boolean, copying: Boolean, models: List<ModelLine> = emptyList(),
+        shown: ServerStatus, status: ServerStatusSnapshot, modelSelected: Boolean, models: List<ModelLine> = emptyList(),
     ): HeroLine = when {
-        copying && (shown == ServerStatus.OFF || shown == ServerStatus.ERROR) -> HeroLine.COPYING
         shown != status.kind -> HeroLine.NONE
         status.reason == StatusReason.PORT_IN_USE && (status.context != null || models.any { it.state == EntryState.READY }) -> HeroLine.PORT_MODELS_KEPT
         // Port in use with nothing loaded (the bind failed before the load): the notice says it, the line has nothing to add.
@@ -121,10 +118,9 @@ object ServerLines {
 
     /** The second line of the Run server row. */
     fun run(
-        shown: ServerStatus, status: ServerStatusSnapshot, modelSelected: Boolean, copying: Boolean, allowNetwork: Boolean,
+        shown: ServerStatus, status: ServerStatusSnapshot, modelSelected: Boolean, allowNetwork: Boolean,
     ): RunLine = when {
-        copying && shown != ServerStatus.READY -> RunLine.WAIT_FOR_COPY
-        !modelSelected && (shown == ServerStatus.OFF || shown == ServerStatus.ERROR) -> RunLine.SELECT_MODEL_FIRST
+        !modelSelected && (shown == ServerStatus.OFF || shown == ServerStatus.ERROR) -> RunLine.ADD_MODEL_FIRST
         shown == ServerStatus.STARTING ->
             if (status.reason == StatusReason.RESTARTING_FOR_NETWORK) RunLine.RESTARTING else RunLine.STARTING
         shown == ServerStatus.READY && allowNetwork -> RunLine.PHONE_AND_NETWORK

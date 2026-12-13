@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** The copying lines went with the Server tab's copying state (AEAC-62, following the screen `server-off`: copying is on the Models tab). */
 class ServerLinesTest {
     private val reading = ContextReading("gemma", 4096, false, 2048, 2048)
 
@@ -13,9 +14,9 @@ class ServerLinesTest {
     private val ready2 = listOf(m("a", EntryState.READY), m("b", EntryState.READY))
 
     private fun line(
-        shown: ServerStatus, reason: StatusReason, context: ContextReading? = null, model: Boolean = true, copying: Boolean = false,
+        shown: ServerStatus, reason: StatusReason, context: ContextReading? = null, model: Boolean = true,
         models: List<ModelLine> = emptyList(),
-    ) = ServerLines.hero(shown, ServerStatusSnapshot(reason, "detail", context), model, copying, models)
+    ) = ServerLines.hero(shown, ServerStatusSnapshot(reason, "detail", context), model, models)
 
     /** Follows `server`: the count replaces "Running on GPU" and the single model; `server-failed` and `server-port` say it for several models. */
     @Test
@@ -45,13 +46,13 @@ class ServerLinesTest {
 
     @Test
     fun aRowSaysWhereItsModelStands() {
-        assertEquals(RowState.READY_ON, ServerLines.rowState(m("a", EntryState.READY), ServerStatus.READY))
-        assertEquals(RowState.LOADING_ON, ServerLines.rowState(m("a", EntryState.LOADING), ServerStatus.STARTING))
-        assertEquals(RowState.WAITING, ServerLines.rowState(m("a", EntryState.UNLOADED), ServerStatus.STARTING))
-        assertEquals(RowState.LOADS_ON_START, ServerLines.rowState(m("a", EntryState.UNLOADED), ServerStatus.OFF))
-        assertEquals(RowState.NOT_LOADED, ServerLines.rowState(m("a", EntryState.UNLOADED), ServerStatus.READY))
-        assertEquals(RowState.NOT_ENOUGH_MEMORY, ServerLines.rowState(m("a", EntryState.FAILED, needed = 9L), ServerStatus.ERROR))
-        assertEquals(RowState.FAILED_ON, ServerLines.rowState(m("a", EntryState.FAILED), ServerStatus.ERROR))
+        assertEquals(ServerRowState.READY_ON, ServerLines.rowState(m("a", EntryState.READY), ServerStatus.READY))
+        assertEquals(ServerRowState.LOADING_ON, ServerLines.rowState(m("a", EntryState.LOADING), ServerStatus.STARTING))
+        assertEquals(ServerRowState.WAITING, ServerLines.rowState(m("a", EntryState.UNLOADED), ServerStatus.STARTING))
+        assertEquals(ServerRowState.LOADS_ON_START, ServerLines.rowState(m("a", EntryState.UNLOADED), ServerStatus.OFF))
+        assertEquals(ServerRowState.NOT_LOADED, ServerLines.rowState(m("a", EntryState.UNLOADED), ServerStatus.READY))
+        assertEquals(ServerRowState.NOT_ENOUGH_MEMORY, ServerLines.rowState(m("a", EntryState.FAILED, needed = 9L), ServerStatus.ERROR))
+        assertEquals(ServerRowState.FAILED_ON, ServerLines.rowState(m("a", EntryState.FAILED), ServerStatus.ERROR))
     }
 
     @Test
@@ -98,10 +99,9 @@ class ServerLinesTest {
 
     @Test
     fun theRunLineSaysWhyOrWhatTheServerIsFor() {
-        fun run(shown: ServerStatus, reason: StatusReason, model: Boolean = true, copying: Boolean = false, net: Boolean = false) =
-            ServerLines.run(shown, ServerStatusSnapshot(reason, "d"), model, copying, net)
-        assertEquals(RunLine.SELECT_MODEL_FIRST, run(ServerStatus.OFF, StatusReason.NO_MODEL, model = false))
-        assertEquals(RunLine.WAIT_FOR_COPY, run(ServerStatus.OFF, StatusReason.STOPPED, copying = true))
+        fun run(shown: ServerStatus, reason: StatusReason, model: Boolean = true, net: Boolean = false) =
+            ServerLines.run(shown, ServerStatusSnapshot(reason, "d"), model, net)
+        assertEquals(RunLine.ADD_MODEL_FIRST, run(ServerStatus.OFF, StatusReason.NO_MODEL, model = false))
         assertEquals(RunLine.STARTING, run(ServerStatus.STARTING, StatusReason.LOADING_MODEL))
         assertEquals(RunLine.RESTARTING, run(ServerStatus.STARTING, StatusReason.RESTARTING_FOR_NETWORK))
         assertEquals(RunLine.PHONE_AND_NETWORK, run(ServerStatus.READY, StatusReason.RUNNING, net = true))

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One kind's rows as a short boxed list (rule book 7.8, edge.mjs box()). Inflated by ModelsTab. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Widget.Console.Rows.Boxed"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content" />
