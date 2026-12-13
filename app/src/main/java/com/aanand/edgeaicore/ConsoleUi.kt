@@ -28,6 +28,15 @@ import dev.architanand.console.views.R as ConsoleR
 import kotlin.math.ceil
 
 /**
+ * The window's own dim is off (ThemeOverlay.Console.BottomSheetDialog): the full-window container of a bottom sheet takes the
+ * library's scrim colour instead. Call it after `setContentView`. The confirming sheet and the drop-down's sheet share it.
+ */
+internal fun BottomSheetDialog.tintScrim() {
+    findViewById<View>(com.google.android.material.R.id.container)
+        ?.setBackgroundColor(ContextCompat.getColor(context, ConsoleR.color.console_scrim))
+}
+
+/**
  * The Console at Rest pieces `MainActivity` and its tabs show from code: the brief message, the confirming sheet, the
  * explain card, the notice strip, the busy spinner on buttons and the working movements (pulsing status light, working
  * dots). With the system's animations off, looping movements draw their first frame and stay still. Main thread only.
@@ -131,9 +140,7 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
             }
         }
         dialog.setContentView(sheet)
-        // The window's own dim is off (ThemeOverlay.Console.BottomSheetDialog): the full-window container takes the scrim colour.
-        dialog.findViewById<View>(com.google.android.material.R.id.container)
-            ?.setBackgroundColor(ContextCompat.getColor(dialog.context, ConsoleR.color.console_scrim))
+        dialog.tintScrim()
         dialog.setOnDismissListener { if (this.sheet === dialog) this.sheet = null }
         this.sheet?.dismiss()
         this.sheet = dialog
@@ -254,10 +261,12 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
      * Shows or clears the busy state of [button]: a small spinner before [busyLabel], or its own [label]. A busy button keeps its
      * resting look (rule book 7.1) rather than the switched-off one: it is enabled but cannot be pressed. Call it after setting
      * the button's `isEnabled` for this render; not busy, it only gives the button back its presses and leaves `isEnabled` alone.
+     * With [offLook] a busy button takes the switched-off look instead (the well, muted words and a muted spinner), as the confirm
+     * row's red verb does while its action runs (`ConfirmRowView`; the hand-off's `busyBtn`).
      */
-    fun setBusy(button: MaterialButton, busy: Boolean, label: CharSequence, busyLabel: CharSequence) {
+    fun setBusy(button: MaterialButton, busy: Boolean, label: CharSequence, busyLabel: CharSequence, offLook: Boolean = false) {
         if (busy) {
-            button.isEnabled = true
+            button.isEnabled = !offLook
             button.isClickable = false
             if (button.icon !is SpinnerDrawable) {
                 val spinner = SpinnerDrawable(button.currentTextColor)
