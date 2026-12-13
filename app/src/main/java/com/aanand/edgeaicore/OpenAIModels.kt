@@ -176,11 +176,20 @@ data class SuccessResponse(
 )
 
 /**
- * Body of the health routes: `backend` is the backend the engine actually runs on.
+ * Body of the health routes: the server answers while at least one model is ready. It names no backend (4.0.0: the backend
+ * of each model is in its `/v1/models` entry).
  */
 data class HealthResponse(
-    val status: String,
-    val backend: String?
+    val status: String
+)
+
+/**
+ * Body of `/v1/load`: [load] is the number of requests held across all models, [models] the number held for each ready model
+ * (id to count, in registry order; a ready model with nothing held reads 0).
+ */
+data class LoadResponse(
+    val load: Int,
+    val models: Map<String, Int>
 )
 
 /**
