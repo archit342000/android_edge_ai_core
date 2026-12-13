@@ -55,7 +55,7 @@ class CourierLink(
             CourierPolicy.Action.KEEP -> Unit
             CourierPolicy.Action.STOP -> {
                 stopSource()
-                publishIdle(CourierPolicy.idleStatus(on, keys))
+                publishIdle(idleOrFinal(on, keys))
             }
             CourierPolicy.Action.START ->
                 // A start that failed for good (the keys cannot be opened) is not retried at every model change.
@@ -70,7 +70,21 @@ class CourierLink(
     /** The service is going away: stops the link and shows it off. */
     fun shutdown() {
         stopSource()
-        publishIdle(CourierStatusSnapshot.OFF)
+        // A refused or removed phone stays shown (and is not retried by the next service instance) while it is still on and paired.
+        publishIdle(idleOrFinal(setting(), factory.hasKeys(), whenIdle = CourierStatusSnapshot.OFF))
+    }
+
+    /**
+     * A final state (removed, refused) survives an automatic stop (the models went, the server stopped): only the person
+     * acting ends it (the setting turned off, the keys forgotten, or an apply from the app's own screen). Otherwise [whenIdle].
+     */
+    private fun idleOrFinal(
+        on: Boolean,
+        keys: Boolean,
+        whenIdle: CourierStatusSnapshot = CourierPolicy.idleStatus(on, keys),
+    ): CourierStatusSnapshot {
+        val current = CourierStatusStore.current
+        return if (on && keys && current.reason.isFinal) current else whenIdle
     }
 
     /** The device's network changed: a link waiting for its next try connects at once. */

@@ -58,6 +58,11 @@ class LoopbackForwarderTest {
         return LoopbackForwarder({ token.get() }, baseUrl = "http://$host:$port")
     }
 
+    /**
+     * REFLECTION DEPENDENCY: `CancelHandle`'s constructor and `cancel()` are `internal` in the Courier library (its link makes and
+     * fires them), so a test outside the library cannot call them. The test builds one by reflection and fires it by the mangled
+     * name `cancel$...`. If the library renames or changes either, this test fails at once; the emulator run covers the real link.
+     */
     private fun newCancel(): CancelHandle =
         CancelHandle::class.java.getDeclaredConstructor(Function0::class.java).newInstance({ }) as CancelHandle
 

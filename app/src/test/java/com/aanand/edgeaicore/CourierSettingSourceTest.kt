@@ -48,6 +48,19 @@ class CourierSettingSourceTest {
     }
 
     @Test
+    fun theForwarderNeverFollowsARedirectOrUsesAProxy() {
+        val text = File(main, "CourierForwarder.kt").readText()
+        for (needle in listOf("followRedirects(false)", "followSslRedirects(false)", "proxy(Proxy.NO_PROXY)")) assertTrue(needle, text.contains(needle))
+    }
+
+    @Test
+    fun courierStopsBeforeTheServerOnStopAndOnDestroy() {
+        val service = File(main, "InferenceService.kt").readText()
+        assertTrue(service.indexOf("courier.shutdown()\n                stopServer()") > 0)
+        assertTrue(service.indexOf("if (courierMade) courier.shutdown()\n            if (serverMade) stopServer()") > 0)
+    }
+
+    @Test
     fun theApplyActionCarriesNoValue() {
         val service = File(main, "InferenceService.kt").readText()
         val body = service.substringAfter("private fun onApplyCourier").substringBefore("/** Re-checks")

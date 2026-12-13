@@ -173,6 +173,40 @@ class CourierLinkTest {
     }
 
     @Test
+    fun aRefusedPhoneIsNotRetriedWhenTheModelIsUnloadedAndLoadedAgain() {
+        link.apply(true, true)
+        report(0, SourceState.Refused("bad_signature"))
+        // the model is unloaded: an automatic stop keeps the final state
+        link.apply(true, false)
+        assertFalse(link.running)
+        assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
+        assertEquals("bad_signature", CourierStatusStore.current.code)
+        // loaded again: no second link, still refused
+        link.apply(true, true)
+        assertEquals(1, factory.handles.size)
+        assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
+        // the service going away and a new instance starting (shutdown, then apply) changes nothing either
+        link.shutdown()
+        assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
+        link.apply(true, true)
+        assertEquals(1, factory.handles.size)
+        // the person acting ends it
+        link.apply(true, true, fromPerson = true)
+        assertEquals(2, factory.handles.size)
+    }
+
+    @Test
+    fun aRemovedPhoneStaysRemovedAcrossAnAutomaticStopButTheSettingOffClearsIt() {
+        link.apply(true, true)
+        report(0, SourceState.Removed)
+        link.apply(false, false)
+        assertEquals(CourierReason.REMOVED, CourierStatusStore.current.reason)
+        setting = false
+        link.apply(true, true)
+        assertEquals(CourierReason.OFF, CourierStatusStore.current.reason)
+    }
+
+    @Test
     fun keysThatCannotBeOpenedShowRefusedWithAFixedCodeAndAreNotRetriedAutomatically() {
         factory.failWith = java.io.IOException("secret detail that must not be shown")
         link.apply(true, true)

@@ -31,6 +31,18 @@ class CourierManifestTest {
     }
 
     @Test
+    fun theCourierSettingIsLeftOutOfBackups() {
+        for (name in listOf("backup_rules.xml", "data_extraction_rules.xml")) {
+            val text = File("src/main/res/xml/$name").readText()
+            assertTrue("$name must exclude the Courier prefs", text.contains("""path="edge_ai_core_courier.xml""""))
+        }
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("@xml/backup_rules") && manifest.contains("@xml/data_extraction_rules"))
+        // the file name the rules exclude is the one CourierSetting writes
+        assertTrue(File("src/main/java/com/aanand/edgeaicore/CourierSetting.kt").readText().contains("\"edge_ai_core_courier\""))
+    }
+
+    @Test
     fun theServiceStillIsNotExportedInRelease() {
         // AEAC-69: the link adds no component, so the service export rule is unchanged.
         assertEquals(1, names("mergedManifestRelease", "service").count { it.endsWith(".InferenceService") })

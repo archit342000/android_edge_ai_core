@@ -110,7 +110,7 @@ request builds a new conversation from `messages[:-1]`. A conversation that fail
 | Service restart state | SharedPreferences `inference_service_prefs` (crash guard, probe marker, stopped marker) |
 | API tokens | SharedPreferences `edge_ai_core_tokens_v2` + encrypted `filesDir/auth_tokens_backup.json` |
 | Network setting | SharedPreferences `edge_ai_core_network` |
-| Courier setting | SharedPreferences `edge_ai_core_courier` (off by default; read only by the service) |
+| Courier setting | SharedPreferences `edge_ai_core_courier` (off by default; read only by the service; excluded from backup and device transfer by `backup_rules.xml` and `data_extraction_rules.xml`, so a restore never brings back "on") |
 | Courier keys, replay memory, roster | `noBackupFilesDir/courier-source.bin` (sealed under an Android Keystore key; excluded from backup by definition, as the Keystore key does not survive a restore), `courier-replay.txt`, `courier-roster.json` |
 | Conversations | `filesDir/conversations/` |
 | What's New entries | `app/src/main/assets/changelog.json` |

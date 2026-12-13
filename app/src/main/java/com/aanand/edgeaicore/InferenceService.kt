@@ -100,8 +100,9 @@ class InferenceService : Service() {
             satisfyForegroundStart()
             // The listener stops on its own queue, after any bind queued before it; the main thread does not wait.
             LISTENER.dispatch(EmptyCoroutineContext, Runnable {
-                stopServer()
+                // Courier first: no request may reach a server that is going down
                 courier.shutdown()
+                stopServer()
             })
             ServerStatusStore.stop()
             // Off until the person runs the server again: a start with no model extras does not bring the kept models back.
@@ -612,7 +613,12 @@ class InferenceService : Service() {
     private fun onCourierStatus(before: CourierReason, now: CourierStatusSnapshot) {
         sendBroadcast(Intent(ACTION_COURIER_UPDATE).setPackage(packageName))
         // The notification's line follows the reason, not the counters.
-        if (before != now.reason && inForeground && ServerStatusStore.current.kind != ServerStatus.OFF) updateNotificationLine()
+        // Posted to the service scope, never run on the link's thread.
+        if (before != now.reason) {
+            serviceScope.launch {
+                if (inForeground && ServerStatusStore.current.kind != ServerStatus.OFF) updateNotificationLine()
+            }
+        }
     }
 
     /**
@@ -772,8 +778,8 @@ class InferenceService : Service() {
         val hostMade = ::host.isInitialized
         val courierMade = ::courier.isInitialized
         LISTENER.dispatch(EmptyCoroutineContext, Runnable {
-            if (serverMade) stopServer()
             if (courierMade) courier.shutdown()
+            if (serverMade) stopServer()
             if (hostMade) runBlocking { host.closeAll(ENGINE_CLOSE_WAIT_MS) }
         })
         super.onDestroy()
