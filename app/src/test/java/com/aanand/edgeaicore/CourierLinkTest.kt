@@ -54,11 +54,12 @@ class CourierLinkTest {
     private var link = newLink()
 
     private val retries = mutableListOf<Long>()
+    private val cancelledRetries = mutableListOf<Int>()
     private var now = 1_000_000L
 
     private fun newLink() = CourierLink(
         { setting }, factory, network, hold, switchOff = { setting = false },
-        scheduleRetry = { delay -> retries += delay }, clock = { now },
+        scheduleRetry = { delay -> retries += delay; val id = retries.size - 1; { cancelledRetries += id } }, clock = { now },
     ) { before, after -> seen += before to after.reason }
 
     @Before @After
@@ -272,6 +273,49 @@ class CourierLinkTest {
         link.apply(true, false)
         factory.failWith = java.io.IOException("disk busy")
         link.apply(true, true)
+        assertEquals(1_000L, retries.last())
+    }
+
+    @Test
+    fun aPendingRetryIsCancelledWhenTheLinkStopsOrStarts() {
+        factory.failWith = java.io.IOException("disk busy")
+        link.apply(true, true)
+        assertEquals(emptyList<Int>(), cancelledRetries)
+        // the models went: the waiting retry is cancelled, so no retry time stays shown that will not happen
+        link.apply(true, false)
+        assertEquals(listOf(0), cancelledRetries)
+        assertEquals(CourierReason.WAITING_FOR_SERVER, CourierStatusStore.current.reason)
+        // a retry pending, then a model-change apply starts the link: that retry is cancelled too
+        link.apply(true, true)
+        assertEquals(2, retries.size)
+        factory.failWith = null
+        link.apply(true, true)
+        assertEquals(listOf(0, 1), cancelledRetries)
+        assertTrue(link.running)
+    }
+
+    @Test
+    fun onlyOneRetryIsPendingAtATime() {
+        factory.failWith = java.io.IOException("x")
+        link.apply(true, true)
+        link.apply(true, true)
+        link.apply(true, true)
+        // each new start cancels the one before it
+        assertEquals(listOf(0, 1), cancelledRetries)
+        assertEquals(3, retries.size)
+    }
+
+    @Test
+    fun theBackoffStartsOverWhenThePersonSwitchesCourierOffAndOn() {
+        factory.failWith = java.io.IOException("x")
+        link.apply(true, true)
+        link.apply(true, true)
+        link.apply(true, true)
+        assertEquals(listOf(1_000L, 2_000L, 4_000L), retries)
+        setting = false
+        link.apply(true, true, fromPerson = true)
+        setting = true
+        link.apply(true, true, fromPerson = true)
         assertEquals(1_000L, retries.last())
     }
 

@@ -51,8 +51,11 @@ class CourierLink(
     private val factory: CourierSourceFactory,
     private val network: NetworkWatcher,
     private val holdStore: CourierHoldStore,
-    /** Asks for another [apply] after the delay (a transient start failure). The service posts it to its own scope. */
-    private val scheduleRetry: (delayMs: Long) -> Unit = {},
+    /**
+     * Asks for another [apply] after the delay (a transient start failure) and returns what cancels that ask. The service posts it to
+     * its own scope. The link keeps one at most and cancels it when it stops or starts, so a retry time shown is a real one.
+     */
+    private val scheduleRetry: (delayMs: Long) -> (() -> Unit) = { {} },
     private val clock: () -> Long = System::currentTimeMillis,
     /** Writes the setting OFF (never on). Must return at once: it runs on the library's thread. */
     private val switchOff: () -> Unit,
@@ -68,6 +71,9 @@ class CourierLink(
     /** The next wait after a transient start failure: doubles from 1 s to 30 s, back to 1 s after a start that worked. */
     private var retryDelayMs = RETRY_FIRST_MS
 
+    /** Cancels the one pending retry, or null when none is waiting. */
+    private var cancelRetry: (() -> Unit)? = null
+
     val running: Boolean get() = synchronized(lock) { handle != null }
 
     /**
@@ -79,6 +85,8 @@ class CourierLink(
         val on = setting()
         val keys = factory.hasKeys()
         val held = holdStore.get()
+        // the person switched Courier off: the next switch-on starts the backoff over
+        if (!on) retryDelayMs = RETRY_FIRST_MS
         when (CourierPolicy.next(on, keys, listenerUp, modelReady, running, fromPerson, held != null)) {
             CourierPolicy.Action.KEEP -> Unit
             CourierPolicy.Action.STOP -> {
@@ -104,7 +112,13 @@ class CourierLink(
         synchronized(lock) { handle }?.onNetworkAvailable()
     }
 
+    private fun cancelPendingRetry() {
+        val cancel = synchronized(lock) { cancelRetry.also { cancelRetry = null } }
+        cancel?.invoke()
+    }
+
     private fun startSource() {
+        cancelPendingRetry()
         val mine: Int
         synchronized(lock) {
             generation++
@@ -127,11 +141,13 @@ class CourierLink(
             val wait = retryDelayMs
             retryDelayMs = minOf(wait * 2, RETRY_MAX_MS)
             publishIdle(CourierStatusSnapshot(CourierReason.WAITING_TO_RETRY, retryAtMs = clock() + wait, code = CODE_START_FAILED))
-            scheduleRetry(wait)
+            val cancel = scheduleRetry(wait)
+            synchronized(lock) { cancelRetry = cancel }
         }
     }
 
     private fun stopSource() {
+        cancelPendingRetry()
         val old: CourierSourceHandle?
         synchronized(lock) {
             old = handle

@@ -103,7 +103,11 @@ class InferenceService : Service() {
             network = ConnectivityNetworkWatcher(this),
             holdStore = PrefsCourierHoldStore(this),
             switchOff = { CourierSetting.switchOffFromService(this) },
-            scheduleRetry = { delayMs -> serviceScope.launch { delay(delayMs); evaluateCourier() } },
+            scheduleRetry = { delayMs ->
+                val job = serviceScope.launch { delay(delayMs); evaluateCourier() }
+                val cancel: () -> Unit = { job.cancel() }
+                cancel
+            },
             onStatus = courierReactions::onStatus,
         )
         createNotificationChannel()
