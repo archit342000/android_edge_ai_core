@@ -1,0 +1,72 @@
+package com.aanand.edgeaicore
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * AEAC-72's rules for the Courier page, read from the sources as the repo's other guard tests do: the scanned text is parsed and
+ * dropped (never a field, never logged, never saved in instance state), the service is asked with no extras, and the page adds no
+ * permission and no second scanner.
+ */
+class CourierPageSourceTest {
+    private val main = File("src/main/java/com/aanand/edgeaicore")
+    private val page = File(main, "CourierPage.kt").readText()
+
+    @Test
+    fun theScannedTextIsReadOnceAndNeverKept() {
+        assertEquals("rawValue is read in one place", 1, Regex("rawValue").findAll(page).count())
+        assertTrue(page.contains("onScanned(barcode.rawValue)"))
+        // the text is a parameter of onScanned only: no field, no log line and no saved state names it
+        assertFalse(Regex("""(var|val)\s+\w*(scanned|rawText|barcodeText)\w*""", RegexOption.IGNORE_CASE).containsMatchIn(page))
+        assertFalse(page.contains("onSaveInstanceState"))
+        assertFalse(File(main, "CourierKeeper.kt").readText().contains("onSaveInstanceState"))
+        val activity = File(main, "MainActivity.kt").readText()
+        val saved = activity.substringAfter("override fun onSaveInstanceState").substringBefore("    /**")
+        // only the page that is open is saved (a flag), nothing of a pairing
+        assertFalse(saved.contains("pendingBundle") || saved.contains("summary") || saved.contains("fingerprint"))
+        for (line in page.lines().filter { it.contains("Log.") }) {
+            assertFalse(line, line.contains("text") || line.contains("rawValue") || line.contains("bundle"))
+        }
+    }
+
+    @Test
+    fun theFileHookThatStandsInForTheScannerIsInertInReleaseBuilds() {
+        val hook = page.substringAfter("fun debugScanFromFile").substringBefore("/** The page was left")
+        assertTrue(hook.indexOf("FLAG_DEBUGGABLE") in 0 until hook.indexOf("readText"))
+        assertTrue(hook.contains("file.delete()"))
+    }
+
+    @Test
+    fun theServiceIsAskedByTheActionAloneWithNoExtra() {
+        val body = page.substringAfter("private fun applyService").substringBefore("private fun couldNotReachService")
+        assertTrue(body.contains("InferenceService.ACTION_APPLY_COURIER"))
+        assertFalse(body.contains("putExtra"))
+    }
+
+    @Test
+    fun theOnlyScannerIsGoogleCodeScannerForQrCodesAlone() {
+        assertTrue(page.contains("GmsBarcodeScanning"))
+        assertTrue(page.contains("setBarcodeFormats(Barcode.FORMAT_QR_CODE)"))
+        val gradle = File("build.gradle.kts").readText()
+        assertTrue(gradle.contains("com.google.android.gms:play-services-code-scanner:16.1.0"))
+        assertFalse(gradle.contains("zxing"))
+        assertFalse(File("src/main/AndroidManifest.xml").readText().contains("CAMERA"))
+    }
+
+    @Test
+    fun theDependencyIsDocumentedWithItsReason() {
+        val docs = File("../docs/standards/dependencies.md").readText()
+        assertTrue(docs.contains("play-services-code-scanner:16.1.0"))
+        assertTrue(docs.contains("Google Play services"))
+        assertTrue(docs.contains("no camera permission"))
+    }
+
+    @Test
+    fun theKeysAreSealedByTheLibrarysKeystoreStore() {
+        assertTrue(File(main, "CourierAndroid.kt").readText().contains("AndroidSourceKeyStore.create(context)"))
+        assertTrue(page.contains("AndroidCourierKeys.store(activity)"))
+    }
+}

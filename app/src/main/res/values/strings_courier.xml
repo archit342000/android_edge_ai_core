@@ -1,0 +1,106 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Strings of the Courier page and its row (CourierPage, CourierPagePolicy). Every word is as drawn (hand-off screens courier-*), docs/apps/edge.md. -->
+
+    <string name="courier_title">Courier</string>
+    <string name="courier_command_pair">courier-admin source pair-phone</string>
+    <string name="courier_command_remove">courier-admin source remove</string>
+
+    <!-- The row in the Server tab's box: the state is its second line -->
+    <string name="courier_row_not_paired">Not paired</string>
+    <string name="courier_row_off">Off</string>
+    <string name="courier_row_connecting">Connecting…</string>
+    <string name="courier_row_connected">Connected since %1$s</string>
+    <string name="courier_row_waiting_no_network">Waiting to retry, no network</string>
+    <string name="courier_row_waiting">Waiting to retry</string>
+    <string name="courier_row_waiting_server">Waiting for the server</string>
+    <string name="courier_row_removed">Removed on the laptop</string>
+    <string name="courier_row_refused">Refused by the gateway</string>
+
+    <!-- The state line -->
+    <string name="courier_state_off">Off</string>
+    <string name="courier_state_connecting">Connecting</string>
+    <string name="courier_state_connected">Connected</string>
+    <string name="courier_state_waiting">Waiting to retry</string>
+    <string name="courier_state_waiting_server">Waiting for the server</string>
+    <string name="courier_state_removed">Removed</string>
+    <string name="courier_state_refused">Refused</string>
+    <string name="courier_aside_since">since %1$s</string>
+    <string name="courier_aside_next_try">next try in %1$d s</string>
+
+    <!-- Not paired -->
+    <string name="courier_what">Courier lets your own apps reach this phone’s models from anywhere, through your gateway. Everything is sealed, and the phone connects only while Courier is on.</string>
+    <string name="courier_pair">Pair with a QR code</string>
+    <string name="courier_pair_busy">Opening the scanner…</string>
+    <string name="courier_pair_hint">First run %1$s on your laptop. It shows the code once. Pairing needs Google Play services.</string>
+
+    <!-- The switch and its second line -->
+    <string name="courier_switch">Courier</string>
+    <string name="courier_line_offline">One connection to your gateway. Your apps can then use this phone’s models from anywhere.</string>
+    <string name="courier_line_connecting">Opening the connection to your gateway…</string>
+    <string name="courier_line_online">Switch off to close the connection. Nothing leaves this phone while Courier is off.</string>
+    <string name="courier_line_waiting_server">Courier connects again when a model is ready.</string>
+    <string name="courier_line_pair_first">Pair this phone first.</string>
+    <string name="courier_line_start_server">Start the server first.</string>
+    <string name="courier_line_add_model">Add a model first.</string>
+    <string name="courier_line_wait_model">Wait for a model to be ready.</string>
+    <string name="courier_line_removed">Removed on the laptop.</string>
+    <string name="courier_line_refused">Refused by the gateway.</string>
+    <!-- Not drawn: the keys cannot be opened (the Keystore key is gone), shown as a refusal with its own words -->
+    <string name="courier_line_keys_unreadable">Keys can’t be opened.</string>
+
+    <!-- Notices -->
+    <string name="courier_notice_no_network">No network. Courier connects again as soon as there is one.</string>
+    <string name="courier_notice_unreachable">Couldn’t reach your gateway. Courier will keep trying.</string>
+    <string name="courier_notice_removed">This phone was removed on the laptop, so Courier is off. To use it again, run courier-admin source pair-phone and scan the new code.</string>
+    <string name="courier_notice_refused">The gateway refused this phone’s credentials, so Courier is off. Pair this phone again to get new ones.</string>
+    <string name="courier_notice_keys_unreadable">This phone can’t open its Courier keys, so Courier is off. Pair this phone again to get new ones.</string>
+    <string name="courier_notice_not_a_code">That isn’t a Courier code. Run courier-admin source pair-phone on your laptop and scan the code it shows.</string>
+    <string name="courier_notice_no_scanner">Couldn’t open the scanner. It needs Google Play services, and this phone’s are missing or turned off.</string>
+    <string name="courier_notice_other_setup">That code is for a different Courier setup. This phone keeps its current keys. To pair it with the other one, forget these keys first.</string>
+    <string name="courier_notice_compare_lead">Compare before you answer.</string>
+    <string name="courier_notice_compare_rest">The laptop is waiting. Answer %1$s there only if every digit below is the same. If one differs, answer %2$s there and forget these keys.</string>
+    <string name="courier_answer_yes">y</string>
+    <string name="courier_answer_no">n</string>
+
+    <!-- Notice actions -->
+    <string name="courier_action_try_now">Try now</string>
+    <string name="courier_action_pair_again">Pair again</string>
+    <string name="courier_action_scan_again">Scan again</string>
+    <string name="courier_action_forget_these">Forget these keys</string>
+
+    <!-- Battery card (the Server tab's own card is unchanged) -->
+    <string name="courier_battery_title">Keep Courier connected in the background?</string>
+    <string name="courier_battery_body">Courier needs the phone to stay awake in the background. Without it, Android may close the connection to save battery.</string>
+    <string name="courier_battery_allow">Allow in background</string>
+
+    <!-- Facts of the state -->
+    <string name="courier_fact_requests">Requests served</string>
+    <string name="courier_fact_models">Models offered</string>
+    <string name="courier_fact_last_connected">Last connected</string>
+    <string name="courier_models_offered">%1$d, %2$s</string>
+    <string name="courier_models_none">None</string>
+    <string name="courier_kinds_chat">chat</string>
+    <string name="courier_kinds_embedding">embedding</string>
+    <string name="courier_kinds_both">chat and embedding</string>
+
+    <!-- Keys on this phone, Forget, and the questions asked in place -->
+    <string name="courier_section_keys">Keys on this phone</string>
+    <string name="courier_key_source">Source</string>
+    <string name="courier_key_hostname">Hostname</string>
+    <string name="courier_key_fingerprint">Fingerprint</string>
+    <string name="courier_forget_title">Forget this phone’s Courier keys</string>
+    <string name="courier_forget_line">Deletes the keys and turns Courier off.</string>
+    <string name="courier_forget_question">Forget this phone’s Courier keys? Courier switches off, and this phone can’t reach your gateway until you pair it again. Also run %1$s on the laptop.</string>
+    <string name="courier_forget_verb">Forget keys</string>
+    <string name="courier_forget_busy">Forgetting…</string>
+    <string name="courier_replace_question">Replace this phone’s Courier keys with the new ones? Courier switches off until you turn it on again.</string>
+    <string name="courier_replace_verb">Replace</string>
+    <string name="courier_replace_busy">Replacing…</string>
+
+    <!-- Brief messages -->
+    <string name="courier_brief_forgotten">Courier keys forgotten</string>
+    <!-- Not drawn: a keys file that could not be written or deleted -->
+    <string name="courier_brief_save_failed">Couldn’t save the keys. Try again.</string>
+    <string name="courier_brief_forget_failed">Couldn’t forget the keys. Try again.</string>
+    <string name="courier_brief_unreachable">Couldn’t reach the service.</string>
+</resources>

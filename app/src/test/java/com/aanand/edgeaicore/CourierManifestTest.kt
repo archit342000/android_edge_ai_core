@@ -31,6 +31,14 @@ class CourierManifestTest {
     }
 
     @Test
+    fun noCameraPermissionIsAsked() {
+        // The pairing scanner is Google's own screen (AEAC-72): the app never opens the camera, so neither build asks for it.
+        for (property in listOf("mergedManifestDebug", "mergedManifestRelease")) {
+            assertFalse(names(property, "uses-permission").any { it.contains("CAMERA") })
+        }
+    }
+
+    @Test
     fun theCourierSettingIsLeftOutOfBackups() {
         for (name in listOf("backup_rules.xml", "data_extraction_rules.xml")) {
             val text = File("src/main/res/xml/$name").readText()

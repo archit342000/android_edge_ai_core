@@ -32,6 +32,13 @@
 - New transitive libraries, pinned by Courier and listed here with the reason: **OkHttp 5.4.0** (the loopback forwarder and the gateway socket), **okio 3.18.2** (OkHttp), **tink-android 1.24.0** (the envelope's HPKE and signatures; the Android build of Tink, as the library requires), kotlinx-coroutines stays at the pin below.
 - To take a newer Courier: update the checkout, change `courier.commit`, run `./gradlew testDebugUnitTest lintDebug`.
 
+## The QR scanner
+
+- `com.google.android.gms:play-services-code-scanner:16.1.0` (QR format only) scans the code `courier-admin source pair-phone` shows (AEAC-72). It is Google's own scanner screen: the app asks for **no camera permission** and never sees the camera.
+  The cost is a dependency on **Google Play services**: a phone without it, or with it off, cannot pair, and the Courier page says so ("Couldn't open the scanner. It needs Google Play services...").
+  There is no other scanner and no fall-back (the design session's ruling, 2026-12-13). Nothing else in the app uses Play services.
+- To upgrade: read the release notes, then try the scan on a phone with Play services.
+
 ## Rules
 
 - Pin exact versions. No `+` or dynamic versions.

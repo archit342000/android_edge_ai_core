@@ -6,18 +6,25 @@ import org.junit.Test
 class FramePolicyTest {
     @Test
     fun theNavigationPieceIsSolidOnTheOpenServerOnly() {
-        assertEquals(listOf(true, false, false, false), Page.entries.map { FramePolicy.navSolid(it) })
+        assertEquals(listOf(true, false, false, false, false), Page.entries.map { FramePolicy.navSolid(it) })
     }
 
     @Test
     fun theHeaderIsBareOnTheOpenServerOnly() {
-        assertEquals(listOf(true, false, false, false), Page.entries.map { FramePolicy.headerBare(it) })
+        assertEquals(listOf(true, false, false, false, false), Page.entries.map { FramePolicy.headerBare(it) })
     }
 
     @Test
     fun theHeaderShowsTheStatusOnlyOnBackendAndTokensAtComputerWidth() {
-        assertEquals(listOf(false, false, true, true), Page.entries.map { FramePolicy.headerShowsStatus(computerFrame = true, page = it) })
-        assertEquals(listOf(false, false, false, false), Page.entries.map { FramePolicy.headerShowsStatus(computerFrame = false, page = it) })
+        assertEquals(listOf(false, false, false, true, true), Page.entries.map { FramePolicy.headerShowsStatus(computerFrame = true, page = it) })
+        assertEquals(listOf(false, false, false, false, false), Page.entries.map { FramePolicy.headerShowsStatus(computerFrame = false, page = it) })
+    }
+
+    @Test
+    fun courierPageIsAReadingPageWithItsOwnStateLineAndNoStatusInTheHeader() {
+        assertEquals(false, FramePolicy.navSolid(Page.COURIER))
+        assertEquals(false, FramePolicy.headerBare(Page.COURIER))
+        assertEquals(false, FramePolicy.headerShowsStatus(computerFrame = true, page = Page.COURIER))
     }
 
     @Test

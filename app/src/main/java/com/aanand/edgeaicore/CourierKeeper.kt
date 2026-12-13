@@ -1,0 +1,83 @@
+package com.aanand.edgeaicore
+
+import android.util.Log
+import dev.architanand.courier.SourceBundle
+import dev.architanand.courier.SourceKeyStore
+import dev.architanand.courier.SourceKeys
+import dev.architanand.courier.StateException
+import java.io.IOException
+
+/** What the phone holds. */
+sealed interface StoredKeys {
+    data object None : StoredKeys
+    class Present(val keys: SourceKeys) : StoredKeys
+
+    /** A record exists but cannot be opened (the Keystore key is gone): pair again. */
+    data object Unreadable : StoredKeys
+}
+
+/**
+ * The only code that saves, replaces or forgets the Courier keys, and the only writer of [CourierSetting] besides the switch
+ * (AEAC-72). Each change ends by asking the service to apply it ([applyLink], the plain in-app action with no extras). Plain
+ * Kotlin over the library's [SourceKeyStore], so it is tested with a fake; the app gives it the Keystore-sealed store.
+ */
+class CourierKeeper(
+    private val store: SourceKeyStore,
+    private val setSetting: (Boolean) -> Unit,
+    private val applyLink: () -> Unit,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) {
+    /** The saved keys, opened. */
+    fun stored(): StoredKeys {
+        val record = try {
+            store.load()
+        } catch (e: StateException) {
+            Log.w(TAG, "The saved Courier keys cannot be opened")
+            return StoredKeys.Unreadable
+        } catch (e: IOException) {
+            Log.w(TAG, "The saved Courier keys cannot be read")
+            return StoredKeys.Unreadable
+        } ?: return StoredKeys.None
+        return try {
+            StoredKeys.Present(SourceKeys.decode(record))
+        } catch (e: StateException) {
+            Log.w(TAG, "The saved Courier keys are malformed")
+            StoredKeys.Unreadable
+        }
+    }
+
+    /** What the scanned [text] means for the keys now saved. The text is not kept. */
+    fun decide(text: String): PairDecision = CourierPairing.decide(text, (stored() as? StoredKeys.Present)?.keys)
+
+    /** First pairing (or pairing again over keys that cannot be opened): saved, Courier off and ready to be switched on. */
+    @Throws(IOException::class)
+    fun saveNew(bundle: SourceBundle) {
+        store.save(SourceKeys.from(bundle).encode(nowMs()))
+        setSetting(false)
+        applyLink()
+    }
+
+    /** A re-enrolment, after the person confirmed: the old key stays valid for 24 hours (the library), Courier is off until switched on. */
+    @Throws(IOException::class)
+    fun replace(bundle: SourceBundle) {
+        val current = (stored() as? StoredKeys.Present)?.keys ?: throw IOException("no keys to replace")
+        store.save(current.rotatedTo(bundle, nowMs()).encode(nowMs()))
+        setSetting(false)
+        applyLink()
+    }
+
+    /** Stops the link (setting off, then applied), deletes the sealed record and its Keystore key. The laptop is not told. */
+    @Throws(IOException::class)
+    fun forget() {
+        setSetting(false)
+        try {
+            store.delete()
+        } finally {
+            applyLink()
+        }
+    }
+
+    private companion object {
+        const val TAG = "CourierKeeper"
+    }
+}

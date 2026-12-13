@@ -126,15 +126,16 @@ class ConsoleTokensTest {
 
     @Test
     fun theHelperLinesOfEveryTabTakeTheBodyLineHeight() {
-        // (The Server page's count follows `server`: the model row and the facts moved out, the row's state line is in row_server_model.)
+        // (The Server page's count follows `server`: the model row and the facts moved out, the row's state line is in row_server_model; Courier's row adds one. Courier's page has its hint, switch line, three key labels and Forget line, and the aside of its state line.)
         // Small helper lines are 1.6 tall wherever a tab has them; nav labels and the status line's aside keep the plain small text.
-        for ((file, lines) in mapOf("page_tokens.xml" to 3, "page_server.xml" to 2, "fold_diagnostics_body.xml" to 4)) {
+        for ((file, lines) in mapOf("page_tokens.xml" to 3, "page_server.xml" to 3, "fold_diagnostics_body.xml" to 4, "page_courier.xml" to 6)) {
             val page = File(RES_DIR, "layout/$file").readText()
             val plain = Regex("TextAppearance\\.Console\\.Small\"").findAll(page).count()
-            assertEquals("$file: plain Small lines (only the status line's aside may be one)", if (file == "page_server.xml") 1 else 0, plain)
+            assertEquals("$file: plain Small lines (only the status line's aside may be one)", if (file == "page_server.xml" || file == "page_courier.xml") 1 else 0, plain)
             assertTrue("$file: helper lines at 1.6", Regex("TextAppearance\\.Console\\.Small\\.Lines").findAll(page).count() == lines)
         }
         assertTrue(File(RES_DIR, "layout/page_server.xml").readText().contains("android:id=\"@+id/tv_status_aside\""))
+        assertTrue(File(RES_DIR, "layout/page_courier.xml").readText().contains("android:id=\"@+id/tv_courier_aside\""))
     }
 
     @Test

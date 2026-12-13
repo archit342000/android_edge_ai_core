@@ -58,6 +58,8 @@
             <include layout="@layout/page_model" />
 
             <include layout="@layout/page_tokens" />
+
+            <include layout="@layout/page_courier" />
         </FrameLayout>
 
         <com.google.android.material.bottomnavigation.BottomNavigationView

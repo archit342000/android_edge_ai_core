@@ -1,0 +1,376 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Courier (edge.mjs CP, hand-off screens courier-*): a reading page under the Server tab with Back in the top bar. Top to bottom: what Courier is
+     (not paired), the state line, the notices, the battery card, the question asked in place, Pair (not paired), the Courier switch, the facts
+     of the state, Keys on this phone and Forget. CourierPage shows each part; every child is 12 apart. -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/page_courier"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:fillViewport="true"
+    android:visibility="gone">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:id="@+id/courier_panel"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            android:background="@drawable/page_panel"
+            android:elevation="@dimen/page_panel_elevation"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:divider="@drawable/gap_12"
+            android:orientation="vertical"
+            android:showDividers="middle"
+            android:paddingStart="@dimen/page_padding"
+            android:paddingEnd="@dimen/page_padding"
+            android:paddingTop="@dimen/console_space_16"
+            android:paddingBottom="@dimen/console_space_48">
+
+            <!-- Not paired: what Courier is, in the muted colour. -->
+            <TextView
+                android:id="@+id/tv_courier_what"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/courier_what"
+                android:textAppearance="@style/TextAppearance.Console.Body"
+                android:textColor="@color/console_muted" />
+
+            <!-- Paired: the state line, light and word with the working dots, and its time or reason at the end. -->
+            <LinearLayout
+                android:id="@+id/courier_state_line"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/iv_courier_light"
+                    android:layout_width="@dimen/status_light_box"
+                    android:layout_height="@dimen/status_light_box"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/status_light" />
+
+                <TextView
+                    android:id="@+id/tv_courier_state"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/status_light_word_gap"
+                    android:textAppearance="@style/TextAppearance.Console.Label" />
+
+                <LinearLayout
+                    android:id="@+id/courier_working_dots"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/status_line_gap"
+                    android:importantForAccessibility="no"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/working_dot" />
+
+                    <ImageView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/working_dot_gap"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/working_dot" />
+
+                    <ImageView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/working_dot_gap"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/working_dot" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_courier_aside"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/console_space_12"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:gravity="end"
+                    android:maxLines="1"
+                    android:textAppearance="@style/TextAppearance.Console.Small" />
+            </LinearLayout>
+
+            <!-- A refused scan, or the comparison reminder after a pairing. -->
+            <include
+                android:id="@+id/notice_courier_scan"
+                layout="@layout/view_notice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <!-- What the state needs: why it waits, or that the phone was removed or refused. -->
+            <include
+                android:id="@+id/notice_courier_state"
+                layout="@layout/view_notice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <!-- The existing explain card, with Courier's own question and reason. -->
+            <include
+                android:id="@+id/card_courier_battery"
+                layout="@layout/view_explain_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <!-- Replacing keys asks here, in place. -->
+            <FrameLayout
+                android:id="@+id/confirm_replace_host"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone">
+
+                <com.aanand.edgeaicore.ConfirmRowView
+                    android:id="@+id/confirm_replace"
+                    style="@style/Widget.Console.ConfirmRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </FrameLayout>
+
+            <!-- Not paired: the page's one Main button, and what has to happen on the laptop first. -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_courier_pair"
+                style="@style/Widget.Console.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/courier_pair"
+                app:icon="@drawable/ic_link" />
+
+            <TextView
+                android:id="@+id/tv_courier_pair_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+
+            <!-- The Courier switch and its line (7.3). -->
+            <LinearLayout
+                android:id="@+id/box_courier_switch"
+                style="@style/Widget.Console.Rows.Boxed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="@dimen/rows_padding_horizontal"
+                    android:paddingTop="@dimen/rows_padding_vertical"
+                    android:paddingEnd="@dimen/rows_padding_horizontal"
+                    android:paddingBottom="@dimen/rows_padding_vertical">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/console_space_12"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:labelFor="@id/switch_courier"
+                            android:text="@string/courier_switch"
+                            android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                        <TextView
+                            android:id="@+id/tv_courier_line"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+                    </LinearLayout>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switch_courier"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:enabled="false" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- The facts that belong to the state (7.8): the label in grey, the value beside it; filled from row_fact.xml. -->
+            <LinearLayout
+                android:id="@+id/box_courier_facts"
+                style="@style/Widget.Console.Rows.Boxed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/courier_facts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="@dimen/console_space_16"
+                    android:paddingTop="@dimen/console_space_12"
+                    android:paddingEnd="@dimen/console_space_16"
+                    android:paddingBottom="@dimen/console_space_12" />
+            </LinearLayout>
+
+            <!-- Keys on this phone: three facts, each a label over its value in the mono face. Never the keys themselves. -->
+            <LinearLayout
+                android:id="@+id/courier_keys"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/courier_section_keys"
+                    android:textAppearance="@style/TextAppearance.Console.Label" />
+
+                <LinearLayout
+                    style="@style/Widget.Console.Rows.Boxed"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/console_space_12">
+
+                    <LinearLayout
+                        style="@style/Widget.Console.Rows.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/courier_key_source"
+                            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+
+                        <TextView
+                            android:id="@+id/tv_courier_source"
+                            style="@style/Widget.Console.KeyValue"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        style="@style/Widget.Console.Rows.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/courier_key_hostname"
+                            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+
+                        <TextView
+                            android:id="@+id/tv_courier_hostname"
+                            style="@style/Widget.Console.KeyValue"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        style="@style/Widget.Console.Rows.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/courier_key_fingerprint"
+                            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+
+                        <TextView
+                            android:id="@+id/tv_courier_fingerprint"
+                            style="@style/Widget.Console.KeyValue"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textSize="@dimen/courier_fingerprint_text"
+                            app:lineHeight="@dimen/courier_fingerprint_line_height" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Forget: a row that asks first in place (7.8); the question is the ConfirmRowView below it. -->
+                <LinearLayout
+                    android:id="@+id/box_courier_forget"
+                    style="@style/Widget.Console.Rows.Boxed"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/console_space_12">
+
+                    <LinearLayout
+                        android:id="@+id/row_courier_forget"
+                        style="@style/Widget.Console.FoldHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="@dimen/row_two_line_min_height"
+                        android:paddingTop="@dimen/row_padding_vertical"
+                        android:paddingBottom="@dimen/row_padding_vertical">
+
+                        <ImageView
+                            android:layout_width="@dimen/row_icon_size"
+                            android:layout_height="@dimen/row_icon_size"
+                            android:layout_marginEnd="@dimen/console_space_12"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_trash"
+                            app:tint="@color/console_muted" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/console_space_12"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/courier_forget_title"
+                                android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/courier_forget_line"
+                                android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="@dimen/model_chevron_size"
+                            android:layout_height="@dimen/model_chevron_size"
+                            android:importantForAccessibility="no"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_chevron"
+                            app:tint="@color/console_muted" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <FrameLayout
+                    android:id="@+id/confirm_forget_host"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/console_space_12">
+
+                    <com.aanand.edgeaicore.ConfirmRowView
+                        android:id="@+id/confirm_forget"
+                        style="@style/Widget.Console.ConfirmRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</androidx.core.widget.NestedScrollView>

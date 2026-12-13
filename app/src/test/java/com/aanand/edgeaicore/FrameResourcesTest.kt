@@ -74,7 +74,7 @@ class FrameResourcesTest {
         assertEquals("512dp", dimen("server_measure"))
         // Settings are never wider than 40rem (rule book 2.3): the reading column, for Tokens, Models, a model's page and Server with Tests and logs open.
         assertEquals("640dp", dimen("settings_measure"))
-        for (page in listOf("page_server", "page_tokens", "page_model", "page_models")) {
+        for (page in listOf("page_server", "page_tokens", "page_model", "page_models", "page_courier")) {
             assertFalse(page, File(RES_DIR, "layout/$page.xml").readText().contains("layout_constraintWidth_max"))
         }
         // The column's width is read from these dimens in code.
@@ -83,16 +83,16 @@ class FrameResourcesTest {
         assertTrue(File("src/main/java/com/aanand/edgeaicore/MainActivity.kt").readText().contains("R.dimen.settings_measure"))
         // Each reading panel is centred in the 640 dp column by ReadingColumn (the page's side padding is the least it ever has), on both frames.
         val main = File("src/main/java/com/aanand/edgeaicore/MainActivity.kt").readText()
-        for (panel in listOf("models_panel", "model_panel", "tokens_panel")) {
+        for (panel in listOf("models_panel", "model_panel", "tokens_panel", "courier_panel")) {
             assertTrue(panel, main.contains("R.id.$panel"))
             assertTrue(panel, File(RES_DIR, "layout/page_${panel.removeSuffix("_panel")}.xml").readText().contains("@+id/$panel"))
         }
-        // The loop that gives each of the three panels its column (the ids also appear in fillToBottom, so the list itself is checked).
-        assertTrue(main.contains("listOf(R.id.models_panel, R.id.model_panel, R.id.tokens_panel)"))
+        // The loop that gives each of the four panels its column (the ids also appear in fillToBottom, so the list itself is checked).
+        assertTrue(main.contains("listOf(R.id.models_panel, R.id.model_panel, R.id.tokens_panel, R.id.courier_panel)"))
         assertTrue(main.contains("ReadingColumn.attach"))
         for (frame in listOf("layout-w600dp", "layout-w1024dp")) {
             val text = File(RES_DIR, "$frame/activity_main.xml").readText()
-            for (page in listOf("page_server", "page_models", "page_model", "page_tokens")) assertTrue("$frame $page", text.contains("@layout/$page"))
+            for (page in listOf("page_server", "page_models", "page_model", "page_tokens", "page_courier")) assertTrue("$frame $page", text.contains("@layout/$page"))
         }
     }
 

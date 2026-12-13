@@ -246,4 +246,9 @@
     <!-- Small helper lines take the body factor (tokens.json text.body.lineHeight 1.6): 13sp x 1.6 -->
     <dimen name="line_height_small">20.8sp</dimen>
     <dimen name="line_height_code">21.45sp</dimen>
+
+    <!-- Courier page, Keys on this phone (edge.mjs ckeys): the values in the mono face at 14, the fingerprint at 15 on two lines (line height 1.55). -->
+    <dimen name="courier_key_text">14sp</dimen>
+    <dimen name="courier_fingerprint_text">15sp</dimen>
+    <dimen name="courier_fingerprint_line_height">23.25sp</dimen>
 </resources>

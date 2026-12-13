@@ -7,6 +7,7 @@ import android.util.Log
 import courier.Model
 import dev.architanand.courier.FileReplayStore
 import dev.architanand.courier.RelaySource
+import dev.architanand.courier.SourceKeyStore
 import dev.architanand.courier.SourceKeys
 import dev.architanand.courier.SourceListener
 import dev.architanand.courier.SourceOptions
@@ -63,6 +64,14 @@ class AndroidCourierSourceFactory(
         const val REPLAY_FILE = "courier-replay.txt"
         const val ROSTER_FILE = "courier-roster.json"
     }
+}
+
+/** The Keystore-sealed key record the pairing screens use: the same file the service's [AndroidCourierSourceFactory] reads. */
+object AndroidCourierKeys {
+    fun store(context: Context): SourceKeyStore = AndroidSourceKeyStore.create(context)
+
+    /** Cheap: a record exists (no decryption). */
+    fun hasKeys(context: Context): Boolean = File(context.noBackupFilesDir, AndroidSourceKeyStore.FILE_NAME).isFile
 }
 
 /** Watches the default network while the link runs and says when one is available (`ACCESS_NETWORK_STATE`). */

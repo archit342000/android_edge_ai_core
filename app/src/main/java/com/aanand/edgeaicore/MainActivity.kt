@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var pageModels: android.view.View
     private lateinit var pageModel: android.view.View
     private lateinit var pageTokens: android.view.View
+    private lateinit var pageCourier: android.view.View
 
     // Console at Rest UI. Control state is decided by ControlsPolicy and applied only from render().
     private lateinit var sphere: DotSphereView
@@ -67,11 +68,15 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** The tab a model's page was opened from (Models, or Server for its model rows): where Back goes. */
     private var modelOrigin = R.id.nav_models
 
+    /** Courier's page is open under the Server tab (Back returns to it). */
+    private var courierOpen = false
+
     private lateinit var serverTab: ServerTab
     private lateinit var testsAndLogs: TestsAndLogs
     private lateinit var modelsTab: ModelsTab
     private lateinit var modelPage: ModelPage
     private lateinit var tokensTab: TokensTab
+    private lateinit var courierPage: CourierPage
 
     override val activity: AppCompatActivity get() = this
 
@@ -95,6 +100,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 serverTab.clearPendingAction()
                 render()
             }
+            if (intent.action == InferenceService.ACTION_COURIER_UPDATE) render()
             if (intent.action == InferenceService.ACTION_PROBE_UPDATE) {
                 testsAndLogs.logProbeResult()
                 render()
@@ -137,7 +143,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private val batteryExemptionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        serverTab.answerCard(ExplainCard.BATTERY)
+        // Courier's card and the Server tab's card ask for the same exemption; the answer goes to the one that asked.
+        if (!courierPage.onBatteryResult()) serverTab.answerCard(ExplainCard.BATTERY)
     }
 
     override fun onResume() {
@@ -145,6 +152,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val filter = IntentFilter().apply {
             addAction(InferenceService.ACTION_STATUS_UPDATE)
             addAction(InferenceService.ACTION_PROBE_UPDATE)
+            addAction(InferenceService.ACTION_COURIER_UPDATE)
         }
         ContextCompat.registerReceiver(this, statusReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         // A status reached while the activity was in the background did not arrive as a broadcast; read it now.
@@ -152,6 +160,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         testsAndLogs.logProbeResult()
         // The network may have changed while the app was away.
         serverTab.refreshNetworkAddress()
+        courierPage.refreshKeys()
+        courierPage.debugScanFromFile()
         ModelRegistry.getInstance(this).addListener(registryListener)
         render()
         sphere.start()
@@ -176,6 +186,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PAGE, currentPage)
+        outState.putBoolean(STATE_COURIER, courierOpen)
         outState.putString(STATE_MODEL, settingsOf)
         outState.putInt(STATE_MODEL_ORIGIN, modelOrigin)
         outState.putBoolean(STATE_FOLD_OPEN, testsAndLogs.isFoldOpen)
@@ -189,7 +200,7 @@ class MainActivity : AppCompatActivity(), TabHost {
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (ServingNotification.opensServer(intent.action)) showPage(R.id.nav_server)
+        if (ServingNotification.opensServer(intent.action)) openTab(R.id.nav_server)
     }
 
     /** The sphere leans toward a touch and stays there when it ends; the touch goes on to the views as usual. */
@@ -227,6 +238,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         modelsTab = ModelsTab(this, addModelLauncher)
         tokensTab = TokensTab(this, backupTokensLauncher, restoreTokensLauncher)
         serverTab = ServerTab(this, modelPage, notificationPermissionLauncher, batteryExemptionLauncher)
+        courierPage = CourierPage(this, batteryExemptionLauncher)
         testsAndLogs = TestsAndLogs(this, tokensTab, selectImageLauncher, requestPermissionLauncher, ::onFoldOpenChanged)
 
         // Navigation UI
@@ -238,6 +250,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         pageModels = findViewById(R.id.page_models)
         pageModel = findViewById(R.id.page_model)
         pageTokens = findViewById(R.id.page_tokens)
+        pageCourier = findViewById(R.id.page_courier)
         bottomNav?.setOnItemSelectedListener { openTab(it.itemId) }
         navRail?.setOnItemSelectedListener { openTab(it.itemId) }
         navPanel?.setNavigationItemSelectedListener { openTab(it.itemId) }
@@ -265,13 +278,14 @@ class MainActivity : AppCompatActivity(), TabHost {
             updateSphereStrength()
         }
         val readingColumn = resources.getDimensionPixelSize(R.dimen.settings_measure)
-        for (panel in listOf(R.id.models_panel, R.id.model_panel, R.id.tokens_panel)) {
+        for (panel in listOf(R.id.models_panel, R.id.model_panel, R.id.tokens_panel, R.id.courier_panel)) {
             ReadingColumn.attach(findViewById(panel)) { readingColumn }
         }
         fillToBottom(pageServer, R.id.server_column)
         fillToBottom(pageModels, R.id.models_panel)
         fillToBottom(pageModel, R.id.model_panel)
         fillToBottom(pageTokens, R.id.tokens_panel)
+        fillToBottom(pageCourier, R.id.courier_panel)
         setUpEdgeToEdge()
         attachFrosts()
 
@@ -279,11 +293,13 @@ class MainActivity : AppCompatActivity(), TabHost {
         tokensTab.restore(savedInstanceState?.getString(STATE_TOKEN_FAILURE))
         modelsTab.restore()
         serverTab.restore()
+        courierPage.restore()
         testsAndLogs.restore()
         testsAndLogs.restoreState(savedInstanceState)
 
         testsAndLogs.setFoldOpen(savedInstanceState?.getBoolean(STATE_FOLD_OPEN) == true, animate = false)
         // A model's page is restored after a turn or a night switch, when the model is still there.
+        courierOpen = savedInstanceState?.getBoolean(STATE_COURIER) == true
         settingsOf = savedInstanceState?.getString(STATE_MODEL)?.takeIf { ModelRegistry.getInstance(this).get(it) != null }
         modelOrigin = savedInstanceState?.getInt(STATE_MODEL_ORIGIN, R.id.nav_models) ?: R.id.nav_models
         showPage(savedInstanceState?.getInt(STATE_PAGE, R.id.nav_server) ?: R.id.nav_server, animate = false)
@@ -316,6 +332,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         modelsTab.render()
         modelPage.render(status)
         tokensTab.render(c)
+        courierPage.render(c.kind)
     }
 
     /** Marks [task] busy and redraws. Main thread. */
@@ -347,10 +364,24 @@ class MainActivity : AppCompatActivity(), TabHost {
         openTab(R.id.nav_models)
     }
 
+    override fun openCourier() {
+        courierOpen = true
+        showPage(R.id.nav_server)
+        render()
+    }
+
+    /** Leaves Courier's page for the Server tab (Back, a tab press, the notification). */
+    private fun closeCourier() {
+        if (!courierOpen) return
+        courierOpen = false
+        courierPage.leave()
+    }
+
     override fun modelAdded() = serverTab.modelAdded()
 
     /** A tab was chosen: the Models tab shows its list, not the page of the model last opened. */
     private fun openTab(itemId: Int): Boolean {
+        closeCourier()
         modelPage.leave()
         settingsOf = null
         return showPage(itemId)
@@ -369,27 +400,29 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** Shows one page: its visibility, the top bar title, the selected navigation item, Back and the sphere's strength. */
     private fun showPage(itemId: Int, animate: Boolean = true): Boolean {
         val openModel = settingsOf.takeIf { itemId == R.id.nav_models }
+        val onCourier = courierOpen && itemId == R.id.nav_server
         val (page, title) = when (itemId) {
-            R.id.nav_server -> pageServer to getString(R.string.nav_server)
+            R.id.nav_server -> if (onCourier) pageCourier to getString(R.string.courier_title) else pageServer to getString(R.string.nav_server)
             R.id.nav_models -> if (openModel != null) pageModel to openModel else pageModels to getString(R.string.nav_models)
             R.id.nav_tokens -> pageTokens to getString(R.string.nav_tokens)
             else -> return false
         }
         val changed = currentPage != itemId || page.visibility != View.VISIBLE
         currentPage = itemId
-        for (p in listOf(pageServer, pageModels, pageModel, pageTokens)) p.visibility = if (p === page) View.VISIBLE else View.GONE
+        for (p in listOf(pageServer, pageModels, pageModel, pageTokens, pageCourier)) p.visibility = if (p === page) View.VISIBLE else View.GONE
         toolbar.title = title
         if (openModel != null) modelPage.show(openModel)
-        // A model's page has Back in its top bar, to the list it was opened from.
-        toolbar.navigationIcon = if (openModel != null) ContextCompat.getDrawable(this, R.drawable.ic_back) else null
-        toolbar.navigationContentDescription = if (openModel != null) getString(R.string.nav_back) else null
+        // A model's page, and Courier's, have Back in the top bar: to the list they were opened from, and to Server.
+        val hasBack = openModel != null || onCourier
+        toolbar.navigationIcon = if (hasBack) ContextCompat.getDrawable(this, R.drawable.ic_back) else null
+        toolbar.navigationContentDescription = if (hasBack) getString(R.string.nav_back) else null
         toolbar.setNavigationOnClickListener { goBack() }
         showTopBarFor(itemId)
         applyFrame(itemId)
         bottomNav?.menu?.findItem(itemId)?.isChecked = true
         navRail?.menu?.findItem(itemId)?.isChecked = true
         navPanel?.setCheckedItem(itemId)
-        backToServer.isEnabled = itemId != R.id.nav_server
+        backToServer.isEnabled = itemId != R.id.nav_server || onCourier
         updateSphereStrength()
         // A change of tab wakes a resting sphere (rule book 3.1).
         if (changed) sphere.wake()
@@ -406,7 +439,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun showTopBarFor(itemId: Int) {
         // The wide frames keep their own bars (the frame story): only the phone's top bar changes.
         if (findViewById<View?>(R.id.frame_row) != null) return
-        val bare = itemId == R.id.nav_server && !testsAndLogs.isFoldOpen
+        val bare = itemId == R.id.nav_server && !testsAndLogs.isFoldOpen && !courierOpen
         findViewById<View>(R.id.toolbar_rule).visibility = if (bare) View.GONE else View.VISIBLE
         for (i in 0 until toolbar.childCount) {
             val title = toolbar.getChildAt(i) as? TextView ?: continue
@@ -425,7 +458,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val page = when (itemId) {
             R.id.nav_models -> Page.MODELS
             R.id.nav_tokens -> Page.TOKENS
-            else -> if (testsAndLogs.isFoldOpen) Page.SERVER_READING else Page.SERVER
+            else -> if (courierOpen) Page.COURIER else if (testsAndLogs.isFoldOpen) Page.SERVER_READING else Page.SERVER
         }
         val navPiece: View = navRail ?: navPanel ?: return
         navPiece.setBackgroundResource(if (FramePolicy.navSolid(page)) R.drawable.nav_solid_background else R.drawable.float_background)
@@ -472,7 +505,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** Open at the top of Server with Tests and logs shut; reading strength once its headline has scrolled away, and on every other page. */
     private fun updateSphereStrength() {
-        sphere.setOpen(currentPage == R.id.nav_server && !serverScrolledPastOpen && !testsAndLogs.isFoldOpen)
+        sphere.setOpen(currentPage == R.id.nav_server && !courierOpen && !serverScrolledPastOpen && !testsAndLogs.isFoldOpen)
     }
 
     /**
@@ -577,6 +610,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         internal const val PREFS_NAME = "litertlm_prefs"
         private const val STATE_PAGE = "page"
         private const val STATE_FOLD_OPEN = "fold_open"
+        private const val STATE_COURIER = "courier_open"
         private const val STATE_MODEL = "model_page"
         private const val STATE_MODEL_ORIGIN = "model_origin"
         /** The Tokens tab's failed backup or restore, so its notice outlives a re-creation. */

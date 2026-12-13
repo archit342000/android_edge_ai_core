@@ -61,4 +61,16 @@ class CourierStatusTest {
         assertFalse(text.contains("secret", ignoreCase = true))
         assertTrue(text.contains("REFUSED"))
     }
+
+    @Test
+    fun theLastTimeConnectedIsRememberedUntilReset() {
+        assertNull(CourierStatusStore.lastConnectedMs)
+        CourierStatusStore.publish(CourierStatusSnapshot.of(SourceState.Connected(500), counters))
+        CourierStatusStore.publish(CourierStatusSnapshot.of(SourceState.Waiting(900, "socket_closed"), counters))
+        assertEquals(500L, CourierStatusStore.lastConnectedMs)
+        CourierStatusStore.publish(CourierStatusSnapshot.of(SourceState.Connected(800), counters))
+        assertEquals(800L, CourierStatusStore.lastConnectedMs)
+        CourierStatusStore.reset()
+        assertNull(CourierStatusStore.lastConnectedMs)
+    }
 }

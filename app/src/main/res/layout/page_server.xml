@@ -292,6 +292,42 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                     </LinearLayout>
+
+                    <!-- Courier (AEAC-72, edge.mjs courierRow): the third row of the box, no icon; the state is its second line and
+                         the arrow opens Courier's own page. In every state of this tab. -->
+                    <LinearLayout
+                        android:id="@+id/row_courier"
+                        style="@style/Widget.Console.FoldHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="@dimen/row_two_line_min_height">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/courier_title"
+                                android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+                            <TextView
+                                android:id="@+id/tv_courier_row_line"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_chevron"
+                            app:tint="@color/console_muted" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 
