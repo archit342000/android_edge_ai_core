@@ -32,7 +32,7 @@ sealed interface AddRefusal {
     data object CannotRun : AddRefusal
 }
 
-/** The phone's memory as the facts box shows it. */
+/** The phone's memory as the facts box shows it: what is available now (`MemAvailable`) and the total. */
 data class PhoneMemory(val freeBytes: Long, val totalBytes: Long)
 
 /**
@@ -141,7 +141,7 @@ object ModelsPolicy {
     fun refusalFor(rawName: String?, takenIds: Collection<String>): AddRefusal? =
         idOf(rawName).takeIf { it in takenIds }?.let { AddRefusal.AlreadyAdded(it) }
 
-    /** The facts line's two figures: "4.2 GB" free of "7.6 GB" (null when the phone gave no total). */
+    /** The facts line's two figures: "4.2 GB" available now, of "7.6 GB" (null when the phone gave no total). */
     fun memoryFigures(memory: PhoneMemory): Pair<String, String>? =
         if (memory.totalBytes <= 0) null else ModelCopyFigures.size(memory.freeBytes.coerceIn(0, memory.totalBytes)) to ModelCopyFigures.size(memory.totalBytes)
 }

@@ -1,6 +1,5 @@
 package com.aanand.edgeaicore
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.Intent
@@ -80,9 +79,8 @@ class ModelsTab(
 
     /** Reads the phone's free and total memory (when the tab shows). */
     fun refreshMemory() {
-        val info = ActivityManager.MemoryInfo()
-        activity.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
-        memory = PhoneMemory(info.availMem, info.totalMem)
+        val reader = MemoryReader.of(activity)
+        memory = PhoneMemory(reader.availableBytes(), reader.totalBytes())
         render()
     }
 

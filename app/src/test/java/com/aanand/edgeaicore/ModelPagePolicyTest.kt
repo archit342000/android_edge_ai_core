@@ -116,7 +116,7 @@ class ModelPagePolicyTest {
         val refused = chatEntry("small", keep = true).copy(
             state = EntryState.FAILED, failureReason = "Not enough memory", refusedFreeBytes = 600_000_000L, refusedNeededBytes = 1_200_000_000L,
         )
-        val look = ModelPagePolicy.keepLoaded(refused, freeNowBytes = 600_000_000L)
+        val look = ModelPagePolicy.keepLoaded(refused, roomNowBytes = 600_000_000L)
         assertFalse(look.checked)
         assertTrue(look.offLook)
         assertEquals(KeepLine.NotEnoughMemory(600_000_000L, 1_200_000_000L), look.line)
@@ -127,7 +127,7 @@ class ModelPagePolicyTest {
         val refused = chatEntry("small", keep = true).copy(
             state = EntryState.FAILED, failureReason = "Not enough memory", refusedFreeBytes = 600_000_000L, refusedNeededBytes = 1_200_000_000L,
         )
-        val look = ModelPagePolicy.keepLoaded(refused, freeNowBytes = 8 * gib)
+        val look = ModelPagePolicy.keepLoaded(refused, roomNowBytes = 8 * gib)
         assertFalse(look.offLook)
         assertTrue(look.line is KeepLine.Failed)
     }
@@ -136,7 +136,7 @@ class ModelPagePolicyTest {
     fun theMemoryLineWordsGiveBothFiguresInThousands() {
         val words = StringResources.get("strings_models.xml", "keep_line_no_memory")
         assertEquals(
-            "Not enough memory: 600 MB free, and it needs about 1.2 GB. Unload another model first.",
+            "Not enough memory: this phone has room for about 600 MB, and it needs about 1.2 GB. Unload another model first.",
             words.replace("%1\$s", ModelCopyFigures.size(600_000_000L)).replace("%2\$s", ModelCopyFigures.size(1_200_000_000L)),
         )
     }
