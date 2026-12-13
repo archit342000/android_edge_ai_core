@@ -18,9 +18,9 @@ beyond the device only when the person turns on "Allow other devices" (default o
 ## Network
 
 - New server code must not widen exposure. A change to the bind address or port updates `docs/standards/api.md` and the README.
-- The server binds `127.0.0.1` unless `NetworkSetting` ("Allow other devices", default off) is on. The setting is read from the app's own prefs file, never from an intent: `InferenceService` is exported, so an extra would let any app widen the bind.
+- The server binds `127.0.0.1` unless `NetworkSetting` ("Allow other devices", default off) is on. The setting is read from the app's own prefs file, never from an intent: `InferenceService` is exported in debug builds, so an extra would let the shell or any app widen the bind.
 - `usesCleartextTraffic="true"` exists for the local HTTP server; do not add other cleartext endpoints.
-- The app makes no outbound calls. Adding one needs the owner's agreement (`AGENTS.md` rule 6).
+- The app makes no outbound calls, with one exception: the Courier link. It is a single outbound WebSocket to the owner's own Courier gateway (`courier.architanand.dev`), sealed end to end. It is opt-in, off by default, and switched on only in the app, never by an intent. It carries only sealed requests that the owner's own paired apps sent, and their sealed answers. The owner allowed it on 2026-12-13. Q: "Edge AI Core has a 'no outbound connections' rule. Courier needs one exception: a single sealed connection from the phone to your own gateway, off until you switch it on in the app. Do you allow it?" A: "Yep". Any other outbound call needs the owner's agreement (`AGENTS.md` rule 6).
 
 ## Input and output
 
@@ -39,7 +39,8 @@ beyond the device only when the person turns on "Allow other devices" (default o
 ## Android components
 
 - Export a component only when another app must reach it, and protect it with a permission when possible.
-  `InferenceService` is currently exported with no permission (known trap); do not add more such components.
+  `InferenceService` is exported in debug builds only (a manifest placeholder, so `scripts/device.sh` can start it from the adb shell) and is not exported in release; do not add more exported components.
+- The Courier setting, like `NetworkSetting`, is read from the app's own prefs only, never from an intent extra.
 - Request only the runtime permissions a feature needs, at its point of use (`docs/standards/android.md`). New permissions need a stated reason in the PR.
 - Broadcasts stay inside the app: `broadcastStatus` sets `setPackage(packageName)`; keep that for any new broadcast.
 

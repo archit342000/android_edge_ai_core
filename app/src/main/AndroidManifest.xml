@@ -40,7 +40,7 @@
         <service
             android:name=".InferenceService"
             android:enabled="true"
-            android:exported="true"
+            android:exported="${inferenceServiceExported}"
             android:foregroundServiceType="dataSync">
         </service>
     </application>

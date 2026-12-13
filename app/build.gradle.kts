@@ -52,8 +52,11 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             manifestPlaceholders["appLabel"] = "Edge AI Core (debug)"
+            // Only a debug build lets the adb shell start the service (scripts/device.sh); docs/pitfalls.md item 10.
+            manifestPlaceholders["inferenceServiceExported"] = "true"
         }
         release {
+            manifestPlaceholders["inferenceServiceExported"] = "false"
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
@@ -108,6 +111,10 @@ tasks.withType<Test>().configureEach {
     inputs.dir(consoleComposeSrc).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("consoleViewsRes", consoleViewsRes.path)
     systemProperty("consoleComposeSrc", consoleComposeSrc.path)
+    // ServiceExportTest reads both merged manifests, so they are built first.
+    dependsOn("processDebugMainManifest", "processReleaseMainManifest")
+    systemProperty("mergedManifestDebug", layout.buildDirectory.file("intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml").get().asFile.path)
+    systemProperty("mergedManifestRelease", layout.buildDirectory.file("intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml").get().asFile.path)
 }
 
 configurations.all {
