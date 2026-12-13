@@ -51,6 +51,8 @@ class AndroidCourierSourceFactory(
             keys = pruned
         }
         val options = SourceOptions(
+            // null in release; a debug build may point the link at the emulator harness (CourierGatewayOverride)
+            gatewayOverride = CourierGatewayOverride.read(context),
             replayStore = FileReplayStore(File(context.noBackupFilesDir, REPLAY_FILE)),
             // fixed one-line messages: state changes and refusal names, never a key, a secret or a payload
             log = { Log.i(TAG, it) },
