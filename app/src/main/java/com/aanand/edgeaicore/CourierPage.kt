@@ -28,16 +28,10 @@ import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.mlkit.common.MlKitException
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import dev.architanand.courier.SourceBundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
 import dev.architanand.console.views.R as ConsoleR
 import java.text.NumberFormat
 import java.time.ZoneId
@@ -58,11 +52,7 @@ class CourierPage(
     private val batteryLauncher: ActivityResultLauncher<Intent>,
 ) {
     private val activity = host.activity
-    private val keeper = CourierKeeper(
-        store = AndroidCourierKeys.store(activity),
-        setSetting = { CourierSetting.set(activity, it) },
-        applyLink = ::applyService,
-    )
+    private val pairer = CourierPairer.of(activity)
 
     private val page: View = activity.findViewById(R.id.page_courier)
     private val rowCourier: View = activity.findViewById(R.id.row_courier)
@@ -95,15 +85,12 @@ class CourierPage(
     private val mono: Typeface? = ResourcesCompat.getFont(activity, R.font.jetbrains_mono_regular)
 
     private var summary: CourierKeysSummary? = null
-    private var scanning = false
-    private var refusal: ScanRefusal? = null
-    private var comparing = false
     private var awaitingBattery = false
-
-    /** The parsed bundle of a re-enrolment while its question is asking; cleared when it is answered or the page is left. */
-    private var pendingBundle: SourceBundle? = null
     private var shownFacts: List<Pair<String, String>> = emptyList()
     private var wasPaired = false
+
+    /** The scanner and the keys' work report here from other threads: redraw on the main one. The visit keeps only a weak reference. */
+    private val visitChanged = Runnable { activity.runOnUiThread { host.render() } }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -113,8 +100,10 @@ class CourierPage(
 
     /** Wires the controls. Call once, with the page's views bound. */
     fun restore() {
+        CourierVisit.listen(visitChanged)
+        tvState.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         rowCourier.setOnClickListener { host.openCourier() }
-        btnPair.setOnClickListener { startScan() }
+        btnPair.setOnClickListener { pairer.scan() }
         // A click, not a checked-change listener: the switch shows what the person chose until render() shows the state.
         switchCourier.setOnClickListener { setCourier(switchCourier.isChecked) }
         rowForget.setOnClickListener { askForget() }
@@ -131,7 +120,7 @@ class CourierPage(
         }
         activity.lifecycleScope.launch {
             summary = withContext(Dispatchers.IO) {
-                (keeper.stored() as? StoredKeys.Present)?.keys?.let { CourierKeysSummary(it.sourceId, it.hostname, it.fingerprint) }
+                (pairer.stored() as? StoredKeys.Present)?.keys?.let { CourierKeysSummary(it.sourceId, it.hostname, it.fingerprint) }
             }
             host.render()
         }
@@ -144,17 +133,12 @@ class CourierPage(
     fun debugScanFromFile() {
         if (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         val file = File(activity.filesDir, DEBUG_SCAN_FILE)
-        if (!file.isFile) return
-        val text = file.readText()
-        file.delete()
-        onScanned(text)
+        if (file.isFile) pairer.debugScan(file)
     }
 
     /** The page was left (Back, a tab, the notification): what belongs to this visit goes. */
     fun leave() {
-        refusal = null
-        comparing = false
-        pendingBundle = null
+        CourierVisit.leave()
         confirmReplace.keep()
         confirmForget.keep()
         page.removeCallbacks(tick)
@@ -173,7 +157,7 @@ class CourierPage(
         if (paired && !wasPaired && summary == null) refreshKeys()
         if (!paired && wasPaired) {
             summary = null
-            comparing = false
+            CourierVisit.comparing = false
         }
         wasPaired = paired
         val prefs = activity.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
@@ -189,13 +173,14 @@ class CourierPage(
             batteryMissing = !(activity.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(activity.packageName),
             batteryAnswered = prefs.getBoolean(KEY_ANSWERED_BATTERY, false),
             batteryAwaiting = awaitingBattery,
-            scanning = scanning,
-            refusal = refusal,
-            comparing = comparing,
+            scanning = CourierVisit.scanning,
+            refusal = CourierVisit.refusal,
+            comparing = CourierVisit.comparing,
             nowMs = now,
             lastConnectedMs = CourierStatusStore.lastConnectedMs,
         )
         val look = CourierPagePolicy.look(state)
+        settle()
         tvRowLine.text = rowLineText(look.rowLine, state, now)
         if (page.visibility != View.VISIBLE) {
             page.removeCallbacks(tick)
@@ -281,7 +266,7 @@ class CourierPage(
 
     private fun onAction(action: CourierAction) = when (action) {
         CourierAction.TRY_NOW -> applyService()
-        CourierAction.PAIR_AGAIN, CourierAction.SCAN_AGAIN, CourierAction.TRY_AGAIN -> startScan()
+        CourierAction.PAIR_AGAIN, CourierAction.SCAN_AGAIN, CourierAction.TRY_AGAIN -> pairer.scan()
         CourierAction.FORGET_THESE_KEYS -> askForget()
     }
 
@@ -355,81 +340,31 @@ class CourierPage(
         )
     }
 
-    // ---------------------------------------------------------------- scanning and pairing
+    // ---------------------------------------------------------------- work that ended off the main thread
 
-    private fun startScan() {
-        if (scanning) return
-        scanning = true
-        refusal = null
-        host.render()
-        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-        GmsBarcodeScanning.getClient(activity, options).startScan()
-            .addOnSuccessListener { barcode ->
-                scanning = false
-                onScanned(barcode.rawValue)
-            }
-            .addOnCanceledListener {
-                scanning = false
-                host.render()
-            }
-            .addOnFailureListener { e ->
-                scanning = false
-                val cancelled = e is MlKitException && e.errorCode == MlKitException.CODE_SCANNER_CANCELLED
-                // A fixed class name only: the failure holds nothing of a code, but nothing about it is shown.
-                if (!cancelled) Log.w(TAG, "The scanner could not open: ${e.javaClass.simpleName}")
-                refusal = CourierPairing.refusalFor(cancelled)
-                host.render()
-            }
-    }
-
-    /** What the scanner read. The text lives in this call only: parsed, then dropped. */
-    private fun onScanned(text: String?) {
-        when (val decision = keeper.decide(text.orEmpty())) {
-            is PairDecision.SaveNew -> save { keeper.saveNew(decision.bundle) }
-            is PairDecision.AskReplace -> askReplace(decision.bundle)
-            PairDecision.NotACourierCode -> refuse(ScanRefusal.NOT_A_COURIER_CODE)
-            PairDecision.OtherSetup -> refuse(ScanRefusal.OTHER_SETUP)
+    /** On the main thread, on every redraw: the questions and messages that the pairing work left for this page. */
+    private fun settle() {
+        CourierVisit.takeBrief()?.let { host.ui.brief(activity.getString(it.words), if (it.done) BriefKind.DONE else BriefKind.INFO) }
+        // a replace or a forget that has ended: its question goes back to resting
+        if (CourierVisit.working == null) {
+            if (confirmReplace.state == ConfirmRowState.BUSY) confirmReplace.finish()
+            if (confirmForget.state == ConfirmRowState.BUSY) confirmForget.finish()
         }
+        // a re-enrolment waits for its answer (also after the page was recreated)
+        if (CourierVisit.pendingBundle != null && CourierVisit.working == null && confirmReplace.state == ConfirmRowState.REST) askReplace()
     }
 
-    private fun refuse(why: ScanRefusal) {
-        refusal = why
-        host.render()
-    }
-
-    private fun save(write: () -> Unit) {
-        try {
-            write()
-        } catch (e: IOException) {
-            Log.e(TAG, "Could not save the Courier keys: ${e.javaClass.simpleName}")
-            host.ui.brief(activity.getString(R.string.courier_brief_save_failed))
-            return host.render()
-        }
-        refusal = null
-        comparing = true
-        pendingBundle = null
-        refreshKeys()
-    }
-
-    private fun askReplace(bundle: SourceBundle) {
-        pendingBundle = bundle
+    private fun askReplace() {
         confirmReplaceHost.visibility = View.VISIBLE
         confirmReplace.ask(
             host.ui, activity.getString(R.string.courier_replace_question), activity.getString(R.string.courier_replace_verb),
             activity.getString(R.string.courier_replace_busy),
-            onVerb = {
-                val next = pendingBundle
-                pendingBundle = null
-                if (next != null) save { keeper.replace(next) }
-                confirmReplace.finish()
-                host.render()
-            },
+            onVerb = { pairer.replace() },
             onKeep = {
-                pendingBundle = null
+                pairer.keep()
                 host.render()
             },
         )
-        host.render()
     }
 
     // ---------------------------------------------------------------- the switch, Try now and the service
@@ -440,20 +375,9 @@ class CourierPage(
         host.render()
     }
 
-    /** Asks the service to read the stored setting and the keys again: a plain in-app action with no extras (as ACTION_SET_NETWORK). */
+    /** Asks the service to read the stored setting and the keys again; says so when it cannot be reached. */
     private fun applyService() {
-        try {
-            activity.startService(Intent(activity, InferenceService::class.java).apply { action = InferenceService.ACTION_APPLY_COURIER })
-        } catch (e: IllegalStateException) {
-            couldNotReachService(e)
-        } catch (e: SecurityException) {
-            couldNotReachService(e)
-        }
-    }
-
-    private fun couldNotReachService(e: Exception) {
-        Log.e(TAG, "Could not reach the inference service", e)
-        host.ui.brief(activity.getString(R.string.courier_brief_unreachable))
+        if (!applyCourierService(activity)) host.ui.brief(activity.getString(R.string.courier_brief_unreachable))
     }
 
     // ---------------------------------------------------------------- forgetting
@@ -464,32 +388,10 @@ class CourierPage(
         confirmForget.ask(
             host.ui, withMono(activity.getString(R.string.courier_forget_question, command), command),
             activity.getString(R.string.courier_forget_verb), activity.getString(R.string.courier_forget_busy),
-            onVerb = { forget() },
+            onVerb = { pairer.forget() },
             onKeep = { host.render() },
         )
         host.render()
-    }
-
-    private fun forget() {
-        activity.lifecycleScope.launch {
-            val failed = try {
-                withContext(Dispatchers.IO) { keeper.forget() }
-                false
-            } catch (e: IOException) {
-                Log.e(TAG, "Could not delete the Courier keys: ${e.javaClass.simpleName}")
-                true
-            }
-            confirmForget.finish()
-            if (failed) {
-                host.ui.brief(activity.getString(R.string.courier_brief_forget_failed))
-            } else {
-                summary = null
-                comparing = false
-                refusal = null
-                host.ui.brief(activity.getString(R.string.courier_brief_forgotten), BriefKind.DONE)
-            }
-            host.render()
-        }
     }
 
     // ---------------------------------------------------------------- the battery card

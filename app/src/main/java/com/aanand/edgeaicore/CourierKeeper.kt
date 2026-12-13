@@ -24,7 +24,8 @@ sealed interface StoredKeys {
 class CourierKeeper(
     private val store: SourceKeyStore,
     private val setSetting: (Boolean) -> Unit,
-    private val applyLink: () -> Unit,
+    /** Asks the service to apply; false when it could not be reached. */
+    private val applyLink: () -> Boolean,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     /** The saved keys, opened. */
@@ -49,32 +50,37 @@ class CourierKeeper(
     /** What the scanned [text] means for the keys now saved. The text is not kept. */
     fun decide(text: String): PairDecision = CourierPairing.decide(text, (stored() as? StoredKeys.Present)?.keys)
 
-    /** First pairing (or pairing again over keys that cannot be opened): saved, Courier off and ready to be switched on. */
+    /** First pairing (or pairing again over keys that cannot be opened): saved, Courier off and ready to be switched on. True if the service was told. */
     @Throws(IOException::class)
-    fun saveNew(bundle: SourceBundle) {
+    fun saveNew(bundle: SourceBundle): Boolean {
         store.save(SourceKeys.from(bundle).encode(nowMs()))
         setSetting(false)
-        applyLink()
+        return applyLink()
     }
 
     /** A re-enrolment, after the person confirmed: the old key stays valid for 24 hours (the library), Courier is off until switched on. */
     @Throws(IOException::class)
-    fun replace(bundle: SourceBundle) {
+    fun replace(bundle: SourceBundle): Boolean {
         val current = (stored() as? StoredKeys.Present)?.keys ?: throw IOException("no keys to replace")
         store.save(current.rotatedTo(bundle, nowMs()).encode(nowMs()))
         setSetting(false)
-        applyLink()
+        return applyLink()
     }
 
-    /** Stops the link (setting off, then applied), deletes the sealed record and its Keystore key. The laptop is not told. */
+    /**
+     * Stops the link (setting off, then applied), deletes the sealed record and its Keystore key. The laptop is not told. Returns
+     * whether the service was told to stop; false means a running link carries on until the next apply.
+     */
     @Throws(IOException::class)
-    fun forget() {
+    fun forget(): Boolean {
         setSetting(false)
+        var told = false
         try {
             store.delete()
         } finally {
-            applyLink()
+            told = applyLink()
         }
+        return told
     }
 
     private companion object {

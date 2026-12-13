@@ -41,7 +41,8 @@ class CourierKeeperTest {
     private val events = mutableListOf<String>()
     private val store = FakeStore()
     private var setting = true
-    private val keeper = CourierKeeper(store, { setting = it; events += "setting=$it" }, { events += "apply" }, nowMs = { 1_000L })
+    private var serviceReachable = true
+    private val keeper = CourierKeeper(store, { setting = it; events += "setting=$it" }, { events += "apply"; serviceReachable }, nowMs = { 1_000L })
 
     private fun bundle(text: String = CourierTestBundles.text()) = SourceBundle.parse(text)
 
@@ -134,6 +135,17 @@ class CourierKeeperTest {
         // the setting is off before the service looks, and the service is asked last
         assertEquals(listOf("setting=false", "apply"), events)
         assertEquals(StoredKeys.None, keeper.stored())
+    }
+
+    @Test
+    fun forgettingSaysWhetherTheServiceWasToldToStop() {
+        keeper.saveNew(bundle())
+        assertTrue(keeper.forget())
+        keeper.saveNew(bundle())
+        serviceReachable = false
+        // the keys are gone and the setting is off, but a running link was not told: the page must not claim more
+        assertFalse(keeper.forget())
+        assertNull(store.record)
     }
 
     @Test

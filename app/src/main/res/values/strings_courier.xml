@@ -101,6 +101,7 @@
     <string name="courier_brief_forgotten">Courier keys forgotten</string>
     <!-- Not drawn: a keys file that could not be written or deleted -->
     <string name="courier_brief_save_failed">Couldn’t save the keys. Try again.</string>
+    <string name="courier_brief_forgotten_not_told">Courier keys forgotten. The service could not be told to stop; switch the server off to be sure.</string>
     <string name="courier_brief_forget_failed">Couldn’t forget the keys. Try again.</string>
     <string name="courier_brief_unreachable">Couldn’t reach the service.</string>
 </resources>

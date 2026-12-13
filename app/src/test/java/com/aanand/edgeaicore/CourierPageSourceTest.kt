@@ -14,20 +14,22 @@ import java.io.File
 class CourierPageSourceTest {
     private val main = File("src/main/java/com/aanand/edgeaicore")
     private val page = File(main, "CourierPage.kt").readText()
+    private val pairer = File(main, "CourierPairer.kt").readText()
 
     @Test
     fun theScannedTextIsReadOnceAndNeverKept() {
-        assertEquals("rawValue is read in one place", 1, Regex("rawValue").findAll(page).count())
-        assertTrue(page.contains("onScanned(barcode.rawValue)"))
+        assertEquals("rawValue is read in one place", 1, Regex("rawValue").findAll(pairer).count() + Regex("rawValue").findAll(page).count())
+        assertTrue(pairer.contains("onScanned(barcode.rawValue)"))
         // the text is a parameter of onScanned only: no field, no log line and no saved state names it
         assertFalse(Regex("""(var|val)\s+\w*(scanned|rawText|barcodeText)\w*""", RegexOption.IGNORE_CASE).containsMatchIn(page))
         assertFalse(page.contains("onSaveInstanceState"))
+        assertFalse(pairer.contains("onSaveInstanceState"))
         assertFalse(File(main, "CourierKeeper.kt").readText().contains("onSaveInstanceState"))
         val activity = File(main, "MainActivity.kt").readText()
         val saved = activity.substringAfter("override fun onSaveInstanceState").substringBefore("    /**")
         // only the page that is open is saved (a flag), nothing of a pairing
         assertFalse(saved.contains("pendingBundle") || saved.contains("summary") || saved.contains("fingerprint"))
-        for (line in page.lines().filter { it.contains("Log.") }) {
+        for (line in (page.lines() + pairer.lines()).filter { it.contains("Log.") }) {
             assertFalse(line, line.contains("text") || line.contains("rawValue") || line.contains("bundle"))
         }
     }
@@ -35,25 +37,46 @@ class CourierPageSourceTest {
     @Test
     fun theFileHookThatStandsInForTheScannerIsInertInReleaseBuilds() {
         val hook = page.substringAfter("fun debugScanFromFile").substringBefore("/** The page was left")
-        assertTrue(hook.indexOf("FLAG_DEBUGGABLE") in 0 until hook.indexOf("readText"))
-        assertTrue(hook.contains("file.delete()"))
+        assertTrue(hook.indexOf("FLAG_DEBUGGABLE") in 0 until hook.indexOf("pairer.debugScan"))
+        assertTrue(pairer.substringAfter("fun debugScan").contains("file.delete()"))
     }
 
     @Test
     fun theServiceIsAskedByTheActionAloneWithNoExtra() {
-        val body = page.substringAfter("private fun applyService").substringBefore("private fun couldNotReachService")
+        val body = pairer.substringAfter("fun applyCourierService").substringBefore("class CourierPairer")
         assertTrue(body.contains("InferenceService.ACTION_APPLY_COURIER"))
         assertFalse(body.contains("putExtra"))
     }
 
     @Test
     fun theOnlyScannerIsGoogleCodeScannerForQrCodesAlone() {
-        assertTrue(page.contains("GmsBarcodeScanning"))
-        assertTrue(page.contains("setBarcodeFormats(Barcode.FORMAT_QR_CODE)"))
+        assertTrue(pairer.contains("GmsBarcodeScanning"))
+        assertTrue(pairer.contains("setBarcodeFormats(Barcode.FORMAT_QR_CODE)"))
         val gradle = File("build.gradle.kts").readText()
         assertTrue(gradle.contains("com.google.android.gms:play-services-code-scanner:16.1.0"))
         assertFalse(gradle.contains("zxing"))
         assertFalse(File("src/main/AndroidManifest.xml").readText().contains("CAMERA"))
+    }
+
+    @Test
+    fun keystoreAndFileWorkNeverRunsOnTheMainThread() {
+        // every keeper call is inside an executor task of the pairer; the page holds no keeper and reads no file itself
+        assertFalse(Regex("CourierKeeper\\(").containsMatchIn(page))
+        assertFalse(page.contains("readText"))
+        for (call in listOf("keeper.decide(", "keeper.replace(", "keeper.forget(")) {
+            val before = pairer.substring(0, pairer.indexOf(call).also { assertTrue(call, it > 0) })
+            assertTrue(call, before.lastIndexOf("io.execute") > before.lastIndexOf("    fun "))
+        }
+        // the first pairing's save is a helper that only the io task of onScanned calls
+        assertTrue(pairer.contains("is PairDecision.SaveNew -> saveNew("))
+    }
+
+    @Test
+    fun theVisitOutlivesTheActivityAndHoldsNoActivity() {
+        assertTrue(pairer.contains("object CourierVisit"))
+        assertTrue(pairer.contains("WeakReference"))
+        assertFalse(pairer.contains("Activity"))
+        assertTrue(pairer.contains("context.applicationContext"))
     }
 
     @Test
@@ -67,6 +90,6 @@ class CourierPageSourceTest {
     @Test
     fun theKeysAreSealedByTheLibrarysKeystoreStore() {
         assertTrue(File(main, "CourierAndroid.kt").readText().contains("AndroidSourceKeyStore.create(context)"))
-        assertTrue(page.contains("AndroidCourierKeys.store(activity)"))
+        assertTrue(pairer.contains("AndroidCourierKeys.store(app)"))
     }
 }

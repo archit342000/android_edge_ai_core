@@ -37,6 +37,7 @@
 - `com.google.android.gms:play-services-code-scanner:16.1.0` (QR format only) scans the code `courier-admin source pair-phone` shows (AEAC-72). It is Google's own scanner screen: the app asks for **no camera permission** and never sees the camera.
   The cost is a dependency on **Google Play services**: a phone without it, or with it off, cannot pair, and the Courier page says so ("Couldn't open the scanner. It needs Google Play services...").
   There is no other scanner and no fall-back (the design session's ruling, 2026-12-13). Nothing else in the app uses Play services.
+- It brings, pinned by it and listed with the reason: **play-services-base 18.1.0**, **play-services-basement 18.1.0** and **play-services-tasks 18.0.2** (the Play services client and its `Task`), **com.google.mlkit:common 18.9.0**, **vision-common 17.0.0** and **barcode-scanning-common 17.0.0** (the scanner's client side; the scanning itself runs in Play services, not in the app), and **datatransport transport-api 2.2.1 / transport-backend-cct 2.3.3 / transport-runtime 2.2.6** (ML Kit's own transport library, pulled in by ML Kit common; the app calls none of it). Its manifest adds a content provider and a service for ML Kit's start-up and discovery; no permission.
 - To upgrade: read the release notes, then try the scan on a phone with Play services.
 
 ## Rules
