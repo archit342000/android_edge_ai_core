@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- .ui-notice__light: a 7px light with no halo, tinted with the notice's kind (ConsoleUi.showNotice) -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="@android:color/white" />
-    <size android:width="@dimen/console_status_light" android:height="@dimen/console_status_light" />
-</shape>
+<!-- .ui-notice__light: a 7px light with no halo, tinted with the notice's kind (ConsoleUi.showNotice). It sits on the first line of the
+     words: the inset puts it at the middle of one body line (24 tall), whatever the number of lines. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetTop="@dimen/notice_light_top">
+    <shape android:shape="oval">
+        <solid android:color="@android:color/white" />
+        <size android:width="@dimen/console_status_light" android:height="@dimen/console_status_light" />
+    </shape>
+</inset>

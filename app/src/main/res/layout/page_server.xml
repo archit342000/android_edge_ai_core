@@ -300,7 +300,9 @@
                         style="@style/Widget.Console.FoldHeader"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="@dimen/row_two_line_min_height">
+                        android:minHeight="@dimen/row_two_line_min_height"
+                        android:paddingStart="@dimen/rows_padding_horizontal"
+                        android:paddingEnd="@dimen/rows_padding_horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
