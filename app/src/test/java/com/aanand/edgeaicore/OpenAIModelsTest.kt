@@ -349,4 +349,25 @@ class OpenAIModelsTest {
         val unknown = ErrorDetail.unknownUrl("POST", "/v1/models")
         assertEquals(ErrorDetail("Unknown request URL: POST /v1/models", "invalid_request_error", "unknown_url", null), unknown)
     }
+
+    @Test
+    fun anEmbeddingResponseSerialisesInOpenAisKeyOrderWithZeroUsage() {
+        val response = EmbeddingResponse(
+            data = listOf(EmbeddingData(index = 0, embedding = floatArrayOf(0.5f, -1f)), EmbeddingData(index = 1, embedding = "AACAPw==")),
+            model = "m"
+        )
+        assertEquals(
+            """{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.5,-1.0]},{"object":"embedding","index":1,"embedding":"AACAPw=="}],"model":"m","usage":{"prompt_tokens":0,"total_tokens":0}}""",
+            OpenAIServer.embeddingGson.toJson(response.toJsonTree())
+        )
+    }
+
+    @Test
+    fun anEmbeddingRequestKeepsEveryFieldAsJsonAndIgnoresUnknownOnes() {
+        val request = Gson().fromJson("""{"model":"m","input":["a"],"encoding_format":"base64","dimensions":256,"user":"u","other":1}""", EmbeddingRequest::class.java)
+        assertEquals("m", request.modelId)
+        assertTrue(request.input!!.isJsonArray)
+        assertEquals("base64", request.encoding_format!!.asString)
+        assertEquals(256, request.dimensions!!.asInt)
+    }
 }

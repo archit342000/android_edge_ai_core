@@ -22,6 +22,7 @@ import io.ktor.server.request.path
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
 import io.ktor.server.response.respondTextWriter
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -411,6 +412,105 @@ class OpenAIServer(
                     }
                 }
 
+                // Embeddings: the model's own lock and held-request cap (EmbeddingModelManager) apply, not the chat counter
+                post("/embeddings") {
+                    val token = extractToken(call.request.header("Authorization"))
+                    if (!isValidToken(token)) {
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
+                        return@post
+                    }
+                    try {
+                        val request = receiveEmbeddingRequest(call)
+                        val route = router.resolveEmbedding(request.modelId)
+                        if (route is ModelRouter.Route.Refused) {
+                            if (route.retryAfter) call.response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
+                            call.respond(route.status, ErrorResponse(route.error))
+                            return@post
+                        }
+                        val embedding = route as ModelRouter.Route.Embedding
+                        val fullDimension = embedding.manager.dimension ?: embedding.entry.dimension
+                        val outcome = EmbeddingRequestValidator.validate(request, fullDimension)
+                        val job = outcome.job
+                        if (job == null) {
+                            call.respond(HttpStatusCode.BadRequest, ErrorResponse(outcome.error ?: ErrorDetail.INVALID_REQUEST_BODY))
+                            return@post
+                        }
+                        // The full length is no cut: the engine is only asked to cut to a shorter vector.
+                        val options = EmbeddingRequestOptions(
+                            normalize = true,
+                            outputSize = job.dimensions?.takeIf { fullDimension == null || it < fullDimension }
+                        )
+                        var vectors: List<FloatArray>? = null
+                        var failure: Exception? = null
+                        val clientGone = java.util.concurrent.atomic.AtomicBoolean(false)
+                        // The call is a child job so a client that leaves while it waits for the model's lock leaves the queue.
+                        coroutineScope {
+                            val work = launch {
+                                try {
+                                    vectors = embedding.manager.embed(job.texts, options)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    failure = e
+                                }
+                            }
+                            val watcher = onClientGone(call) {
+                                clientGone.set(true)
+                                work.cancel()
+                            }
+                            try {
+                                work.join()
+                            } finally {
+                                watcher?.dispose()
+                            }
+                        }
+                        if (clientGone.get()) {
+                            Log.i(TAG, CLIENT_GONE_LOG)
+                            return@post
+                        }
+                        val error = failure
+                        if (error != null) {
+                            val (status, detail) = embeddingFailure(error)
+                            if (detail == ErrorDetail.SERVER_BUSY) call.response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
+                            call.respond(status, ErrorResponse(detail))
+                            return@post
+                        }
+                        val expectedLength = options.outputSize ?: fullDimension
+                        val result = vectors
+                        if (result == null || result.size != job.texts.size ||
+                            result.any { it.isEmpty() || (expectedLength != null && it.size != expectedLength) }
+                        ) {
+                            Log.e(TAG, "The embedding engine returned vectors of an unexpected number or length")
+                            call.respond(HttpStatusCode.InternalServerError, ErrorResponse(ErrorDetail.INFERENCE_FAILED))
+                            return@post
+                        }
+                        // A NaN or infinity cannot be written as JSON (Gson would write it as a bare word): an engine failure.
+                        if (result.any { vector -> vector.any { !it.isFinite() } }) {
+                            Log.e(TAG, "An embedding held a value JSON cannot carry")
+                            call.respond(HttpStatusCode.InternalServerError, ErrorResponse(ErrorDetail.INFERENCE_FAILED))
+                            return@post
+                        }
+                        val body = embeddingGson.toJson(
+                            EmbeddingResponse(
+                                data = result.mapIndexed { index, vector ->
+                                    EmbeddingData(index = index, embedding = if (job.base64) EmbeddingEncoding.toBase64(vector) else vector)
+                                },
+                                model = embedding.entry.id
+                            ).toJsonTree()
+                        )
+                        call.respondText(body, ContentType.Application.Json)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: InvalidRequestBodyException) {
+                        Log.w(TAG, "Rejected request body: ${e.causeClass}")
+                        call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorDetail.INVALID_REQUEST_BODY))
+                    } catch (e: Exception) {
+                        // Anything unforeseen outside the engine call: the fixed message, the class in the log
+                        Log.e(TAG, "Embeddings request failed: ${e.javaClass.simpleName}")
+                        call.respond(HttpStatusCode.InternalServerError, ErrorResponse(ErrorDetail.INFERENCE_FAILED))
+                    }
+                }
+
                 // List Models
                 get("/models") {
                     val token = extractToken(call.request.header("Authorization"))
@@ -538,6 +638,38 @@ class OpenAIServer(
         }
     }
 
+    /** The body could not be read as an embeddings request; carries only the class name of the cause. */
+    private suspend fun receiveEmbeddingRequest(call: ApplicationCall): EmbeddingRequest {
+        try {
+            val request: EmbeddingRequest? = call.receive<EmbeddingRequest>()
+            if (request == null) throw InvalidRequestBodyException("MissingBody")
+            val model = request.model
+            if (model != null && !model.isJsonNull && !(model.isJsonPrimitive && model.asJsonPrimitive.isString)) {
+                throw InvalidRequestBodyException("ModelNotAString")
+            }
+            return request
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: InvalidRequestBodyException) {
+            throw e
+        } catch (e: Exception) {
+            throw InvalidRequestBodyException(e.javaClass.simpleName)
+        }
+    }
+
+    /** The status and catalogue entry for a failed embedding call; the exception's own text goes to the log only. */
+    private fun embeddingFailure(error: Exception): Pair<HttpStatusCode, ErrorDetail> = when (error) {
+        is EngineBusyException -> HttpStatusCode.ServiceUnavailable to ErrorDetail.SERVER_BUSY
+        is ModelNotLoadedException -> HttpStatusCode.ServiceUnavailable to ErrorDetail.MODEL_NOT_LOADED.copy(param = ErrorDetail.PARAM_MODEL)
+        is EmbeddingInputTooLongException ->
+            HttpStatusCode.BadRequest to ErrorDetail.invalidRequest(EmbeddingInputTooLongException.MESSAGE).copy(param = EmbeddingRequestValidator.PARAM_INPUT)
+        else -> {
+            // The class only: a native message could carry the input.
+            Log.e(TAG, "Embedding failed: ${error.javaClass.simpleName}")
+            HttpStatusCode.InternalServerError to ErrorDetail.INFERENCE_FAILED
+        }
+    }
+
     companion object {
         private const val TAG = "OpenAIServer"
 
@@ -561,6 +693,12 @@ class OpenAIServer(
 
         /** Serialises [ErrorResponse] for SSE events: one line, `param` kept as null. */
         internal val errorGson: Gson = GsonBuilder().registerTypeAdapter(ErrorDetail::class.java, ErrorDetailAdapter()).create()
+
+        /**
+         * Writes an embeddings response: compact, so a batch of long vectors is not padded with whitespace, and with no HTML
+         * escaping, so the `=` padding of a base64 vector stays `=` (Gson writes `\u003d` otherwise).
+         */
+        internal val embeddingGson: Gson = GsonBuilder().disableHtmlEscaping().create()
 
         /** The catalogue entry a client may see for [error], otherwise [fallback]; see [ErrorDetail.of]. */
         internal fun clientError(error: Throwable, fallback: ErrorDetail): ErrorDetail = ErrorDetail.of(error, fallback)

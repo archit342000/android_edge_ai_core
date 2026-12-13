@@ -16,7 +16,7 @@ The app's look comes from the [Console at Rest](https://github.com/archit342000/
 
 - 🧠 **Multi-Modal Support**: Optimized for Text, Vision, and Audio inference.
 - ⚡ **Hardware Acceleration**: Seamlessly switch between **CPU**, **GPU**, and **NPU** backends.
-- 🌐 **OpenAI Compatible REST API**: Standard `/v1/chat/completions` server running locally on port 8080.
+- 🌐 **OpenAI Compatible REST API**: Standard `/v1/chat/completions` and `/v1/embeddings` server running locally on port 8080.
 - 🌊 **Streaming Support**: Real-time token generation via Server-Sent Events (SSE).
 - 🔄 **Smart Session Reuse**: the KV cache of the previous turn is reused when a request extends it, so multi-turn chats only process the new message.
 - 🛡️ **Hardened Security**: Robust API Token management with single-active-token policy.
@@ -112,6 +112,22 @@ data: {"id":"...","object":"chat.completion.chunk","choices":[{"delta":{"content
 
 data: [DONE]
 ```
+
+### Embeddings
+**POST** `/v1/embeddings`
+
+OpenAI's embeddings route, for text, on an embedding model (for example EmbeddingGemma 2; `model` is its id, a chat model gets `400`):
+```bash
+curl http://localhost:8080/v1/embeddings -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"model": "embeddinggemma-2-740m", "input": ["task: search result | query: tea", "title: none | text: Green tea is..."], "dimensions": 256}'
+```
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://localhost:8080/v1", api_key=api_token)
+result = client.embeddings.create(model="embeddinggemma-2-740m", input="task: search result | query: tea")
+vector = result.data[0].embedding  # 768 numbers, unit norm
+```
+`input` is a string or 1 to 64 non-empty strings (token arrays are refused); `encoding_format` is `float` (default) or `base64` (little-endian float32; the OpenAI SDK decodes it for you); `dimensions` may be 128, 256, 512 or 768 for EmbeddingGemma 2 (the vector is cut, then scaled to length 1). Every vector has unit norm (Euclidean length 1). `usage` is always 0 (the library reports no token count). The server adds no task prefix: put it in the text. Over-long text gets `400 Input too long`; the model's busy queue gets `503` with `Retry-After`. Embedding calls and chat generation do not wait for each other. The full contract, with every error, is `docs/standards/api-embeddings.md`.
 
 ### List Models
 **GET** `/v1/models`
