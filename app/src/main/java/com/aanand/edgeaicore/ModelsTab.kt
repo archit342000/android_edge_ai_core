@@ -47,7 +47,6 @@ class ModelsTab(
     private val notice: View = activity.findViewById(R.id.notice_models)
     private val btnAdd: MaterialButton = activity.findViewById(R.id.btn_add_model)
     private val btnAddEmpty: MaterialButton = activity.findViewById(R.id.btn_add_model_empty)
-    private val tvMemory: TextView = activity.findViewById(R.id.tv_models_memory)
     private val labels = mapOf(btnAdd to btnAdd.text, btnAddEmpty to btnAddEmpty.text)
     private val inflater = LayoutInflater.from(activity)
 
@@ -61,7 +60,6 @@ class ModelsTab(
 
     /** Why the last picked file was refused; shown as the red notice until another file is picked. */
     private var refusal: AddRefusal? = null
-    private var memory: PhoneMemory? = null
     private var lastProgressPost = 0L
 
     /** Migrates 3.0.0's saved model into the list, so an upgrade shows it before the server has run, and listens for the buttons. */
@@ -74,14 +72,6 @@ class ModelsTab(
         if (!checking) activity.filesDir.listFiles { f -> f.name.endsWith(PART_SUFFIX) }?.forEach { it.delete() }
         btnAdd.setOnClickListener { openPicker() }
         btnAddEmpty.setOnClickListener { openPicker() }
-        refreshMemory()
-    }
-
-    /** Reads the phone's free and total memory (when the tab shows). */
-    fun refreshMemory() {
-        val reader = MemoryReader.of(activity)
-        memory = PhoneMemory(reader.availableBytes(), reader.totalBytes())
-        render()
     }
 
     /** Shows the list (or the dead end), the notice and the buttons from the registry and what is being added. Main thread. */
@@ -97,7 +87,6 @@ class ModelsTab(
             if (!busy) button.setIconResource(R.drawable.ic_plus)
         }
         renderNotice()
-        renderMemory()
         renderSections(sections)
     }
 
@@ -108,11 +97,6 @@ class ModelsTab(
             AddRefusal.CannotRun -> activity.getString(R.string.models_cannot_run)
         }
         host.ui.showNotice(notice, words, NoticeKind.BAD, activity.getString(R.string.models_choose_another)) { openPicker() }
-    }
-
-    private fun renderMemory() {
-        val figures = memory?.let(ModelsPolicy::memoryFigures)
-        tvMemory.text = figures?.let { activity.getString(R.string.models_memory_value, it.first, it.second) }.orEmpty()
     }
 
     private fun renderSections(sections: List<ModelSection>) {

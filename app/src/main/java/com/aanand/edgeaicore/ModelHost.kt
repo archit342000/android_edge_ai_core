@@ -35,8 +35,8 @@ class LoadHooks(
  * The loaded models: one manager per loaded entry (an [AiEngineManager] for chat, an [EmbeddingModelManager] for embedding),
  * each with its own engine and lock, so the models do not wait for each other. The [registry] holds the list and the states.
  *
- * Loading checks memory first ([MemoryPolicy]): a model that cannot fit at all is refused; one that merely may need Android to
- * close background apps loads. Never unloads another model to make room. A model that fails is
+ * Loading checks memory first ([MemoryPolicy]): a model that cannot fit at all is refused; every other load goes ahead. Never
+ * unloads another model to make room. A model that fails is
  * [EntryState.FAILED] with its reason; the others keep serving.
  */
 class ModelHost(
@@ -125,9 +125,6 @@ class ModelHost(
             if (!wasReady) {
                 val loaded = registry.snapshot().filter { it.state == EntryState.READY && it.id != id }
                 MemoryPolicy.check(memory.totalBytes(), loaded, listOf(entry))
-                if (MemoryPolicy.warns(memory.availableBytes(), memory.totalBytes(), listOf(entry))) {
-                    Log.w(TAG, "Loading $id with little memory available: Android may close background apps to make room")
-                }
             }
             when (entry.kind) {
                 EntryKind.CHAT -> loadChat(entry, cacheDir, hooks)

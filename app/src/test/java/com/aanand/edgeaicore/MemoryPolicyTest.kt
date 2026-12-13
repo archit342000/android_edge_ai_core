@@ -2,7 +2,6 @@ package com.aanand.edgeaicore
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -48,6 +47,11 @@ class MemoryPolicyTest {
     }
 
     @Test
+    fun thePhoneInTheBugReportIsNotRefused() {
+        assertFalse(MemoryPolicy.cannotFit(16_300_000_000L, listOf(textEmbedding), listOf(gemma)))
+    }
+
+    @Test
     fun aPhoneWith16GibTakesGemmaAndTheEmbedderTogetherAtAnyAvailableFigure() {
         MemoryPolicy.check(16 * gib, emptyList(), listOf(gemma, textEmbedding))
         MemoryPolicy.check(16 * gib, listOf(textEmbedding), listOf(gemma))
@@ -68,26 +72,6 @@ class MemoryPolicyTest {
     }
 
     @Test
-    fun theWarningLineIsNeedAboveAvailableLessTheMargin() {
-        for (total in listOf(8 * gib, 16 * gib)) {
-            val margin = MemoryPolicy.warnMarginBytes(total)
-            val line = MemoryPolicy.neededBytes(gemma) + margin
-            assertFalse(MemoryPolicy.warns(line, total, listOf(gemma)))
-            assertTrue(MemoryPolicy.warns(line - 1, total, listOf(gemma)))
-        }
-        assertEquals(gib, MemoryPolicy.warnMarginBytes(8 * gib))
-        assertEquals((16 * gib * 0.08).toLong(), MemoryPolicy.warnMarginBytes(16 * gib))
-    }
-
-    @Test
-    fun thePhoneInTheBugReportWarnsButIsNotRefused() {
-        val total = 16_300_000_000L
-        val available = 1_700_000_000L
-        assertFalse(MemoryPolicy.cannotFit(total, listOf(textEmbedding), listOf(gemma)))
-        assertTrue(MemoryPolicy.warns(available, total, listOf(gemma)))
-    }
-
-    @Test
     fun aRefusalCarriesTheRoomAndTheNeed() {
         try {
             MemoryPolicy.check(totalBytes = 4 * gib, loaded = emptyList(), entries = listOf(chat))
@@ -98,12 +82,4 @@ class MemoryPolicyTest {
         }
     }
 
-    @Test
-    fun memAvailableIsReadFromProcMeminfoInBytes() {
-        val text = "MemTotal:        8000000 kB\nMemFree:          100000 kB\nMemAvailable:    3145728 kB\nBuffers: 1 kB\n"
-        assertEquals(3L * gib, MemoryPolicy.parseMemAvailable(text))
-        assertNull(MemoryPolicy.parseMemAvailable("MemTotal: 1 kB\n"))
-        assertNull(MemoryPolicy.parseMemAvailable(null))
-        assertNull(MemoryPolicy.parseMemAvailable("MemAvailable: lots kB"))
-    }
 }

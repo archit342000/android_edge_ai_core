@@ -57,34 +57,6 @@
                     app:icon="@drawable/ic_plus"
                     android:text="@string/models_add" />
 
-                <!-- Facts about one thing (7.8): the label in grey, the value beside it. -->
-                <LinearLayout
-                    style="@style/Widget.Console.Rows.Boxed"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/console_space_12">
-
-                    <LinearLayout
-                        style="@style/Widget.Console.Rows.Row"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="@dimen/fact_label_width"
-                            android:layout_height="wrap_content"
-                            android:text="@string/models_memory_label"
-                            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
-
-                        <TextView
-                            android:id="@+id/tv_models_memory"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:textAppearance="@style/TextAppearance.Console" />
-                    </LinearLayout>
-                </LinearLayout>
-
                 <!-- One label and one list per kind, filled by ModelsTab. -->
                 <LinearLayout
                     android:id="@+id/models_sections"

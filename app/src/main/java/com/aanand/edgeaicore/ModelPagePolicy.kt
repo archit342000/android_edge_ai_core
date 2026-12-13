@@ -41,10 +41,9 @@ sealed interface KeepLine {
 
 /**
  * How the Keep loaded row looks: [checked] is the switch's position, [offLook] the switched-off look of rule book 7.1 (the
- * well and a paler knob, never alpha), which the row takes while a memory refusal stands. [warning] adds the line that Android
- * may close background apps to make room (memory is tight, the load still goes ahead).
+ * well and a paler knob, never alpha), which the row takes while a memory refusal stands.
  */
-data class KeepLoadedLook(val checked: Boolean, val offLook: Boolean, val line: KeepLine, val warning: Boolean = false)
+data class KeepLoadedLook(val checked: Boolean, val offLook: Boolean, val line: KeepLine)
 
 /** What a model's page shows, decided in plain Kotlin; `ModelPage` puts it into views and words. */
 object ModelPagePolicy {
@@ -99,7 +98,7 @@ object ModelPagePolicy {
      * model, the switch can be used again. Nothing else is unloaded to make room. [warn] (memory tight, see
      * [MemoryPolicy.warns]) shows only on a model that is not loaded.
      */
-    fun keepLoaded(entry: ModelEntry, roomNowBytes: Long, warn: Boolean = false): KeepLoadedLook {
+    fun keepLoaded(entry: ModelEntry, roomNowBytes: Long): KeepLoadedLook {
         val free = entry.refusedFreeBytes
         val needed = entry.refusedNeededBytes
         if (entry.state == EntryState.FAILED && free != null && needed != null && MemoryPolicy.neededBytes(entry) > roomNowBytes) {
@@ -111,7 +110,7 @@ object ModelPagePolicy {
             EntryState.UNLOADED -> KeepLine.NotLoaded(entry.keepLoaded)
             EntryState.FAILED -> KeepLine.Failed(entry.failureReason.orEmpty())
         }
-        return KeepLoadedLook(checked = entry.keepLoaded, offLook = false, line = line, warning = warn && entry.state == EntryState.UNLOADED)
+        return KeepLoadedLook(checked = entry.keepLoaded, offLook = false, line = line)
     }
 
     /** Whether the server runs (or is starting), so turning Keep loaded on loads the model now. */

@@ -182,7 +182,7 @@ class ModelHostTest {
 
     @Test
     fun aLoadWhenMemoryIsShortIsRefusedWithBothFiguresAndNothingIsUnloaded() = runBlocking {
-        var free = plenty.availableBytes()
+        var free = plenty.totalBytes()
         val host = host { free }
         addChat(); addEmbedding()
         host.load("chat", null)
