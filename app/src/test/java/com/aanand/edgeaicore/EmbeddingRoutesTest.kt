@@ -42,8 +42,10 @@ class EmbeddingRoutesTest {
     /** Requests that run beside the test body (the test host's block is not a coroutine scope). */
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
 
-    private fun entry(id: String, kind: EntryKind = EntryKind.EMBEDDING, state: EntryState = EntryState.READY, dimension: Int? = 8) =
-        ModelEntry(id = id, kind = kind, path = "", sizeBytes = 0, dimension = dimension, state = state)
+    private fun entry(
+        id: String, kind: EntryKind = EntryKind.EMBEDDING, state: EntryState = EntryState.READY, dimension: Int? = 8,
+        inputs: InputModes = InputModes()
+    ) = ModelEntry(id = id, kind = kind, path = "", sizeBytes = 0, dimension = dimension, state = state, inputs = inputs)
 
     /** A loaded embedding manager over [engine] for an entry of [dimension] values. */
     private fun loaded(engine: ShapedEmbeddingEngine, dimension: Int = 8): EmbeddingModelManager {
@@ -92,6 +94,129 @@ class EmbeddingRoutesTest {
     private fun single(engine: ShapedEmbeddingEngine = ShapedEmbeddingEngine(), configure: EmbeddingModelManager.() -> Unit = {}): OpenAIServer {
         val manager = loaded(engine).also(configure)
         return server(listOf(entry("e")), mapOf("e" to manager))
+    }
+
+    /** A server whose embedding model `e` takes images and audio too. */
+    private fun withMedia(engine: ShapedEmbeddingEngine = ShapedEmbeddingEngine()): OpenAIServer =
+        server(listOf(entry("e", inputs = InputModes(image = true, audio = true))), mapOf("e" to loaded(engine)))
+
+    private val pngPart = """{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}"""
+    private val wavPart = """{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}"""
+
+    @Test
+    fun anImageItemGivesOneUnitVector() {
+        val engine = ShapedEmbeddingEngine()
+        run(withMedia(engine)) {
+            val response = embed("""{"model":"e","input":[[$pngPart]]}""")
+            assertEquals(HttpStatusCode.OK, response.status)
+            val data = json(response.bodyAsText())["data"].asJsonArray
+            assertEquals(1, data.size())
+            assertEquals(1.0, norm(floats(data[0])), 1e-5)
+            assertEquals(1, engine.partCalls.size)
+            // InputData.Image compares its array by identity: check the bytes themselves
+            assertArrayEquals(byteArrayOf(0, 0, 0), (engine.partCalls[0].single().single() as com.google.ai.edge.litertlm.InputData.Image).bytes)
+        }
+    }
+
+    @Test
+    fun anAudioItemGivesOneUnitVector() {
+        val engine = ShapedEmbeddingEngine()
+        run(withMedia(engine)) {
+            val data = json(embed("""{"model":"e","input":[[$wavPart]]}""").bodyAsText())["data"].asJsonArray
+            assertEquals(1, data.size())
+            assertEquals(1.0, norm(floats(data[0])), 1e-5)
+            val part = engine.partCalls.single().single().single()
+            assertTrue(part is com.google.ai.edge.litertlm.InputData.Audio)
+        }
+    }
+
+    @Test
+    fun aTextPartAndAnImagePartReachTheEngineTogetherInOrder() {
+        val engine = ShapedEmbeddingEngine()
+        run(withMedia(engine)) {
+            val response = embed("""{"model":"e","input":[[{"type":"text","text":"a cat"},$pngPart]]}""")
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals(1, json(response.bodyAsText())["data"].asJsonArray.size())
+            val call = engine.partCalls.single()
+            assertEquals(1, call.size)
+            assertEquals(2, call[0].size)
+            assertEquals(com.google.ai.edge.litertlm.InputData.Text("a cat"), call[0][0])
+            assertTrue(call[0][1] is com.google.ai.edge.litertlm.InputData.Image)
+        }
+    }
+
+    @Test
+    fun aStringItemAndAPartsItemGiveTwoVectorsInOrder() {
+        val engine = ShapedEmbeddingEngine()
+        run(withMedia(engine)) {
+            val data = json(embed("""{"model":"e","input":["a cat",[$pngPart]]}""").bodyAsText())["data"].asJsonArray
+            assertEquals(listOf(0, 1), data.map { it.asJsonObject["index"].asInt })
+            assertEquals(1.0, norm(floats(data[0])), 1e-5)
+            assertEquals(1.0, norm(floats(data[1])), 1e-5)
+            assertFalse(floats(data[0]).contentEquals(floats(data[1])))
+            // base64 applies to a parts item like any other
+            val cut = json(embed("""{"model":"e","input":[[$pngPart]],"encoding_format":"base64"}""").bodyAsText())
+            assertTrue(cut["data"].asJsonArray[0].asJsonObject["embedding"].isJsonPrimitive)
+        }
+    }
+
+    @Test
+    fun anImageOrAudioPartToATextOnlyModelIs400UnsupportedInputWithoutAnEngineCall() {
+        val engine = ShapedEmbeddingEngine()
+        run(single(engine)) {
+            for ((part, message) in listOf(pngPart to "Model does not support image input", wavPart to "Model does not support audio input")) {
+                val response = embed("""{"model":"e","input":[[$part]]}""")
+                assertEquals(HttpStatusCode.BadRequest, response.status)
+                assertError(response.bodyAsText(), "invalid_request_error", "unsupported_input", "input", message)
+            }
+            assertTrue(engine.calls.isEmpty() && engine.partCalls.isEmpty())
+        }
+    }
+
+    @Test
+    fun aMalformedDataUrlOrBase64Is400InvalidRequestOnInput() {
+        val engine = ShapedEmbeddingEngine()
+        run(withMedia(engine)) {
+            for (url in listOf("https://example.com/cat.png", "data:image/png;base64,AA*A", "data:image/png;base64,")) {
+                val response = embed("""{"model":"e","input":[[{"type":"image_url","image_url":{"url":"$url"}}]]}""")
+                assertEquals(url, HttpStatusCode.BadRequest, response.status)
+                assertError(response.bodyAsText(), "invalid_request_error", "invalid_request", "input")
+                assertFalse(response.bodyAsText().contains("example.com"))
+            }
+            assertTrue(engine.partCalls.isEmpty())
+        }
+    }
+
+    @Test
+    fun aTooLongMediaItemIsTheSameInputTooLong400() {
+        val engine = ShapedEmbeddingEngine(failure = { EmbeddingInputTooLongException() })
+        run(withMedia(engine)) {
+            val response = embed("""{"model":"e","input":[[$pngPart]]}""")
+            assertEquals(HttpStatusCode.BadRequest, response.status)
+            assertError(response.bodyAsText(), "invalid_request_error", "invalid_request", "input", "Input too long")
+        }
+    }
+
+    @Test
+    fun anItemTheEngineCannotDecodeIs400InputCouldNotBeDecoded() {
+        val engine = ShapedEmbeddingEngine(failure = { EmbeddingMediaUndecodableException(RuntimeException("Failed to decode image")) })
+        run(withMedia(engine)) {
+            val response = embed("""{"model":"e","input":[[$pngPart]]}""")
+            assertEquals(HttpStatusCode.BadRequest, response.status)
+            assertError(response.bodyAsText(), "invalid_request_error", "invalid_request", "input", "Input could not be decoded")
+            assertFalse(response.bodyAsText().contains("Failed to decode"))
+        }
+    }
+
+    @Test
+    fun aMediaEngineFailureIs500WithTheFixedMessage() {
+        val engine = ShapedEmbeddingEngine(failure = { IllegalStateException("native detail") })
+        run(withMedia(engine)) {
+            val response = embed("""{"model":"e","input":[[$wavPart]]}""")
+            assertEquals(HttpStatusCode.InternalServerError, response.status)
+            assertError(response.bodyAsText(), "server_error", "inference_failed", null, "Inference failed")
+            assertFalse(response.bodyAsText().contains("native"))
+        }
     }
 
     @Test

@@ -496,7 +496,7 @@ class TestsAndLogs(
                 val messages = listOf(
                     ChatMessage("user", gson.toJsonTree(listOf(
                         mapOf("type" to "text", "text" to activity.getString(R.string.test_prompt_audio)),
-                        mapOf("type" to "audio_url", "audio_url" to mapOf("url" to "data:audio/wav;base64,$base64Audio"))
+                        mapOf("type" to MessageParts.TYPE_AUDIO, MessageParts.TYPE_AUDIO to mapOf("data" to base64Audio, "format" to "wav"))
                     )))
                 )
 
