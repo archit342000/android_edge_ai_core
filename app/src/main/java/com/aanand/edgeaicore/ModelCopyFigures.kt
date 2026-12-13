@@ -2,11 +2,11 @@ package com.aanand.edgeaicore
 
 import java.util.Locale
 
-/** The sizes the model row shows: a file's size ("3.6 GB") and how far a copy is ("2.1 of 3.6 GB"). Plain Kotlin. */
+/** The sizes the model row shows, counted in 1000s as a download page counts them (design ruling, AEAC-62): a file's size ("3.6 GB") and how far a copy is ("2.1 of 3.6 GB"). Plain Kotlin. */
 object ModelCopyFigures {
-    private const val KB = 1024.0
-    private const val MB = KB * 1024
-    private const val GB = MB * 1024
+    private const val KB = 1000.0
+    private const val MB = KB * 1000
+    private const val GB = MB * 1000
 
     /** [bytes] as one figure with a unit: GB with one decimal from 1 GB, else whole MB (at least 1), else whole KB. */
     fun size(bytes: Long): String = when {

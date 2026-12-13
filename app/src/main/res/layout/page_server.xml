@@ -147,14 +147,14 @@
                 android:textIsSelectable="true"
                 android:visibility="gone" />
 
-            <!-- With no model, Select model is the one Main button of the top block. -->
+            <!-- With no model, Add model is the one Main button of the top block; it opens the Models tab. -->
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_select_model_main"
+                android:id="@+id/btn_add_model_main"
                 style="@style/Widget.Console.Button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/console_space_16"
-                android:text="@string/select_model"
+                android:text="@string/add_model"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -196,7 +196,7 @@
                     android:layout_marginBottom="@dimen/console_space_12"
                     android:visibility="gone" />
 
-                <!-- The model: its name and size, the copy's figures and bar, the facts while ready, and (with a failure) the Backend row. -->
+                <!-- The model: its name and size, the facts while ready, and (with a failure) the Backend row. -->
                 <LinearLayout
                     android:id="@+id/box_model"
                     android:layout_width="match_parent"
@@ -220,11 +220,12 @@
 
                         <!-- The chip before the model's name (edge.mjs modelRow: icon cpu, muted, 12 from the words). -->
                         <ImageView
+                            android:id="@+id/iv_server_model_kind"
                             android:layout_width="@dimen/row_icon_size"
                             android:layout_height="@dimen/row_icon_size"
                             android:layout_marginEnd="@dimen/console_space_12"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/ic_nav_backend"
+                            android:src="@drawable/ic_kind_chat"
                             app:tint="@color/console_muted" />
 
                         <LinearLayout
@@ -248,23 +249,7 @@
                                 android:layout_height="wrap_content"
                                 android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
                         </LinearLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_select_model"
-                            style="@style/Widget.Console.Button.Outline"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/select_model" />
                     </LinearLayout>
-
-                    <com.google.android.material.progressindicator.LinearProgressIndicator
-                        android:id="@+id/progress_model_copy"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/console_space_16"
-                        android:layout_marginEnd="@dimen/console_space_16"
-                        android:layout_marginBottom="@dimen/console_space_12"
-                        android:visibility="gone" />
 
                     <!-- Facts while ready (7.8): the label in grey, the value beside it. -->
                     <LinearLayout
@@ -365,7 +350,7 @@
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="@string/nav_backend"
+                                android:text="@string/backend_row"
                                 android:textAppearance="@style/TextAppearance.Console.Strong" />
 
                             <TextView

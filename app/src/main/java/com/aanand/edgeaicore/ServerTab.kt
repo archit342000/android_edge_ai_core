@@ -5,10 +5,8 @@ import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
-import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import android.view.View
@@ -25,30 +23,25 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.progressindicator.LinearProgressIndicator
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import dev.architanand.console.views.R as ConsoleR
 
 /**
  * The Server page: the state as the headline with its lines, the model, the Run server and network switches, the error notice, the context of the
- * running model and the notification and battery explain cards. Starts and stops the service. Applies only the
+ * running model and the notification and battery explain cards. Starts and stops the service. Models are added on the Models tab ([ModelsTab]). Applies only the
  * [Controls] [render] is handed; [MainActivity.render] decides them.
  */
 class ServerTab(
     private val host: TabHost,
     private val backend: BackendTab,
-    private val selectModelLauncher: ActivityResultLauncher<Intent>,
     private val notificationPermissionLauncher: ActivityResultLauncher<String>,
     private val batteryExemptionLauncher: ActivityResultLauncher<Intent>,
 ) {
     private val activity = host.activity
-    private val btnSelectModel: MaterialButton = activity.findViewById(R.id.btn_select_model)
     private val tvModelPath: TextView = activity.findViewById(R.id.tv_model_path)
     private val switchEnableServer: MaterialSwitch = activity.findViewById(R.id.switch_enable_server)
     private val switchAllowNetwork: MaterialSwitch = activity.findViewById(R.id.switch_allow_network)
@@ -70,7 +63,7 @@ class ServerTab(
     private val tvHeadline: TextView = activity.findViewById(R.id.tv_headline)
     private val tvServerAddress: TextView = activity.findViewById(R.id.tv_server_address)
     private val tvNetworkAddress: TextView = activity.findViewById(R.id.tv_network_address)
-    private val btnSelectModelMain: MaterialButton = activity.findViewById(R.id.btn_select_model_main)
+    private val btnAddModelMain: MaterialButton = activity.findViewById(R.id.btn_add_model_main)
     private val tvModelSize: TextView = activity.findViewById(R.id.tv_model_size)
     private val boxModel: View = activity.findViewById(R.id.box_model)
     private val rowModel: View = activity.findViewById(R.id.row_model)
@@ -81,22 +74,16 @@ class ServerTab(
     private val tvFactAllows: TextView = activity.findViewById(R.id.tv_fact_allows)
     private val tvFactRunning: TextView = activity.findViewById(R.id.tv_fact_running)
     private val rowFactRunning: View = activity.findViewById(R.id.row_fact_running)
-    private val progressModelCopy: LinearProgressIndicator = activity.findViewById(R.id.progress_model_copy)
     private val noticeError: View = activity.findViewById(R.id.notice_error)
     private val cardExplain: View = activity.findViewById(R.id.card_explain)
-    private val labels = mapOf(btnSelectModel to btnSelectModel.text)
-    private var selectedModelPath: String? = null
+    private val registry = ModelRegistry.getInstance(activity)
     private var awaitingCard: ExplainCard? = null
-    private var copyingName: String? = null
-    private var copyFigures = ""
     private var networkAddress: String? = null
     private var addressJob: Job? = null
     private var replacedAfter: ServerStatusSnapshot? = null
     // What the last start tried, so a failure names it even after the person changes the Backend tab or the file.
     private var triedFile: String? = null
     private var triedBackend: String? = null
-    private var modelName = ""
-    private var modelSize = ""
 
     /** What the person asked the service for that it has not answered yet; read by [MainActivity.render]. */
     var pendingAction = PendingAction.NONE
@@ -105,10 +92,14 @@ class ServerTab(
     /** True while Tests and logs is open: the tab is a reading screen, its top block only the status line. */
     private var reading = false
 
-    /** Whether a model file is selected. */
-    val hasModel: Boolean get() = selectedModelPath != null
+    /** The model the Run server switch starts ([ModelsPolicy.startEntry]); null while no chat model is added. */
+    private val startEntry: ModelEntry?
+        get() = ModelsPolicy.startEntry(registry.snapshot())
 
-    /** Whether a file was picked since the status now shown (a failure it may fix): its action is Try again, not Select model. */
+    /** Whether a model the switch can start is added. */
+    val hasModel: Boolean get() = startEntry != null
+
+    /** Whether a model was added since the status now shown (a failure it may fix): its action is Try again, not Add model. */
     val replacedSinceFailure: Boolean get() = replacedAfter != null && replacedAfter === ServerStatusStore.current
 
     init {
@@ -140,22 +131,15 @@ class ServerTab(
         foldBox.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = spacing.foldTop }
     }
 
-    /** Shows the saved model (logging it) and the network setting, then listens for the controls. */
+    /** Shows the model and the network setting, then listens for the controls. */
     fun restore() {
-        val prefs = activity.getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
-        val savedPath = prefs.getString(KEY_MODEL_PATH, null)
-        if (savedPath != null) {
-            val file = File(savedPath)
-            if (file.exists()) {
-                selectedModelPath = savedPath
-                showModelFile(file)
-                host.appendLog(activity.getString(R.string.log_model_restored, savedPath))
-            }
+        startEntry?.let {
+            showModelEntry(it)
+            host.appendLog(activity.getString(R.string.log_model_restored, it.id))
         }
 
-        btnSelectModel.setOnClickListener { openModelPicker() }
-        btnSelectModelMain.setOnClickListener { openModelPicker() }
-        rowBackend.setOnClickListener { host.openBackend() }
+        btnAddModelMain.setOnClickListener { host.openModels() }
+        rowBackend.setOnClickListener { startEntry?.let { host.openModel(it.id) } ?: host.openModels() }
 
         // A click, not a checked-change listener: the switch shows what the person chose until render() shows the state.
         switchEnableServer.setOnClickListener {
@@ -174,7 +158,7 @@ class ServerTab(
 
     /**
      * The page's status light, the headline ([word], the state), the lines under it, the working dots, the switches and their
-     * second lines, the model box (row, copy figures, facts, Backend row), the notice and the explain card.
+     * second lines, the model box (row, facts, Backend row), the notice and the explain card.
      */
     fun render(c: Controls, status: ServerStatusSnapshot, word: String) {
         ivStatusLight.setImageLevel(c.kind.ordinal)
@@ -203,23 +187,12 @@ class ServerTab(
         tvSwitchReason.text = activity.getString(runLineRes(c.run))
         switchAllowNetwork.isEnabled = c.networkEnabled
 
-        btnSelectModelMain.visibility = if (c.selectModelAsMain && !reading) View.VISIBLE else View.GONE
-        btnSelectModelMain.isEnabled = c.selectModel.enabled
-        btnSelectModel.isEnabled = c.selectModel.enabled
-        // While copying the row shows the name and how far it is, not a button.
-        btnSelectModel.visibility = if (c.selectModel.busy) View.GONE else View.VISIBLE
+        btnAddModelMain.visibility = if (c.addModelAsMain && !reading) View.VISIBLE else View.GONE
         boxModel.visibility = if (c.showModelBox || c.showBackendRow) View.VISIBLE else View.GONE
         rowModel.visibility = if (c.showModelBox) View.VISIBLE else View.GONE
         rowBackend.visibility = if (c.showBackendRow) View.VISIBLE else View.GONE
         tvBackendChip.text = triedBackend ?: backend.chosenBackend()
-        progressModelCopy.visibility = if (c.selectModel.busy) View.VISIBLE else View.GONE
-        if (c.selectModel.busy) {
-            tvModelPath.text = copyingName.orEmpty()
-            tvModelSize.text = copyFigures
-        } else {
-            tvModelPath.text = modelName
-            tvModelSize.text = modelSize
-        }
+        startEntry?.let(::showModelEntry)
 
         renderErrorNotice(c, status)
 
@@ -232,32 +205,32 @@ class ServerTab(
         HeroLine.RUNNING_ON -> activity.getString(R.string.hero_running_on, status.context?.runs?.backend.orEmpty())
         HeroLine.START_TO_USE -> activity.getString(R.string.hero_start_to_use)
         HeroLine.NO_MODEL -> activity.getString(R.string.status_no_model)
-        HeroLine.COPYING -> activity.getString(R.string.log_copying_model)
         HeroLine.STEP -> status.detail
         HeroLine.TRIED -> activity.getString(
-            R.string.hero_tried, triedFile ?: selectedModelPath?.let { File(it).name }.orEmpty(), triedBackend ?: backend.chosenBackend(),
+            R.string.hero_tried, triedFile ?: startEntry?.let { File(it.path).name }.orEmpty(), triedBackend ?: backend.chosenBackend(),
         )
         HeroLine.PORT_MODEL_KEPT -> activity.getString(R.string.server_port_model_kept)
     }
 
     private fun runLineRes(line: RunLine) = when (line) {
-        RunLine.SELECT_MODEL_FIRST -> R.string.reason_select_model_first
-        RunLine.WAIT_FOR_COPY -> R.string.reason_wait_for_copy
+        RunLine.ADD_MODEL_FIRST -> R.string.reason_add_model_first
         RunLine.STARTING -> R.string.run_starting
         RunLine.RESTARTING -> R.string.run_restarting
         RunLine.PHONE_ONLY -> R.string.run_phone_only
         RunLine.PHONE_AND_NETWORK -> R.string.run_phone_and_network
     }
 
-    /** The model row shows the file's name and size, never its path. */
-    private fun showModelFile(file: File) {
-        modelName = file.name
-        modelSize = if (file.exists()) ModelCopyFigures.size(file.length()) else ""
-        tvModelPath.text = modelName
-        tvModelSize.text = modelSize
+    /** The model row shows the model's id and its size, never its path. */
+    private fun showModelEntry(entry: ModelEntry) {
+        val file = File(entry.path)
+        activity.findViewById<android.widget.ImageView>(R.id.iv_server_model_kind).setImageResource(
+            if (entry.kind == EntryKind.CHAT) R.drawable.ic_kind_chat else R.drawable.ic_kind_embedding,
+        )
+        tvModelPath.text = file.name
+        tvModelSize.text = if (file.exists()) ModelCopyFigures.size(file.length()) else ""
     }
 
-    /** The error strip: a bad notice with the status detail and its one action, Try again or Select model; or the amber kept-model notice. */
+    /** The error strip: a bad notice with the status detail and its one action, Try again or Add model; or the amber kept-model notice. */
     private fun renderErrorNotice(c: Controls, status: ServerStatusSnapshot) {
         if (c.keptNotice) {
             host.ui.showNotice(noticeError, status.detail, NoticeKind.WARN)
@@ -266,12 +239,11 @@ class ServerTab(
         val action = c.errorAction ?: return host.ui.hideNotice(noticeError)
         host.ui.showNotice(
             noticeError, status.detail, NoticeKind.BAD,
-            activity.getString(if (action == ErrorAction.SELECT_MODEL) R.string.select_model else R.string.try_again),
-            c.errorActionEnabled,
+            activity.getString(if (action == ErrorAction.ADD_MODEL) R.string.add_model else R.string.try_again),
         ) {
             when (action) {
                 ErrorAction.TRY_AGAIN -> requestStart()
-                ErrorAction.SELECT_MODEL -> openModelPicker()
+                ErrorAction.ADD_MODEL -> host.openModels()
             }
         }
     }
@@ -294,8 +266,10 @@ class ServerTab(
         addressJob = null
     }
 
-    /** The model file the person picked: copied into the app's files. */
-    fun onModelPicked(uri: Uri) = copyModelFile(uri)
+    /** A model was added on the Models tab: a failure showing now has a new model to try, so its action is Try again. */
+    fun modelAdded() {
+        replacedAfter = ServerStatusStore.current
+    }
 
     /** Records an answer to an explain card ("Not now", the system's answer, or a failed launch); it is not shown again. */
     fun answerCard(card: ExplainCard) {
@@ -377,14 +351,6 @@ class ServerTab(
         }
     }
 
-    private fun openModelPicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        selectModelLauncher.launch(intent)
-    }
-
     /** Switching the server on (or "Try again"): checks the context size, then asks the service to start. */
     private fun requestStart() {
         val contextTokens = backend.contextSizeForStart()
@@ -394,7 +360,7 @@ class ServerTab(
             return
         }
         pendingAction = PendingAction.START
-        triedFile = selectedModelPath?.let { File(it).name }
+        triedFile = startEntry?.let { File(it.path).name }
         triedBackend = backend.chosenBackend()
         try {
             startInferenceService(contextTokens)
@@ -453,7 +419,9 @@ class ServerTab(
     /** Starts the service with the settings on screen; [contextTokens] is the checked context size (0 = model default). */
     private fun startInferenceService(contextTokens: Int) {
         val intent = Intent(activity, InferenceService::class.java).apply {
-            putExtra(InferenceService.EXTRA_MODEL_PATH, selectedModelPath)
+            putExtra(InferenceService.EXTRA_MODEL_PATH, startEntry?.path)
+            // The other models added on the Models tab are not replaced by this one.
+            putExtra(InferenceService.EXTRA_KEEP_OTHER_MODELS, true)
         }
         backend.fillStartIntent(intent, contextTokens)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -470,135 +438,11 @@ class ServerTab(
         activity.startService(intent)
     }
 
-    private fun copyModelFile(uri: Uri) {
-        host.appendLog(activity.getString(R.string.log_copying_model))
-        // A known size gives a progress bar with an amount; otherwise it moves without one. Set while it is hidden.
-        progressModelCopy.isIndeterminate = true
-        copyingName = null
-        copyFigures = activity.getString(R.string.busy_copying)
-        host.startBusy(BusyTask.MODEL_COPY)
-
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val size = getFileSize(uri)
-                if (size > 0) {
-                    withContext(Dispatchers.Main) {
-                        // The bar switches mode only while hidden.
-                        progressModelCopy.visibility = View.INVISIBLE
-                        progressModelCopy.isIndeterminate = false
-                        progressModelCopy.max = PROGRESS_MAX
-                        progressModelCopy.setProgressCompat(0, false)
-                        progressModelCopy.visibility = View.VISIBLE
-                    }
-                }
-                val fileName = getFileName(uri) ?: "model.litertlm"
-                withContext(Dispatchers.Main) {
-                    copyingName = fileName
-                    tvModelPath.text = fileName
-                }
-                // Ensure it ends with a valid extension, or append .litertlm as default
-                val validFileName = if (fileName.endsWith(".litertlm") || fileName.endsWith(".bin") || fileName.endsWith(".tflite")) {
-                    fileName
-                } else {
-                    "$fileName.litertlm"
-                }
-
-                val destinationFile = File(activity.filesDir, validFileName)
-
-                val source = activity.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Could not open the model file")
-                source.use { input ->
-                    FileOutputStream(destinationFile).use { output ->
-                        val buffer = ByteArray(COPY_BUFFER_BYTES)
-                        var copied = 0L
-                        var lastPost = 0L
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            copied += read
-                            val now = System.currentTimeMillis()
-                            if (size > 0 && now - lastPost >= PROGRESS_INTERVAL_MS) {
-                                lastPost = now
-                                val progress = (copied * PROGRESS_MAX / size).toInt()
-                                val figures = activity.getString(R.string.model_copying, ModelCopyFigures.progress(copied, size))
-                                activity.runOnUiThread {
-                                    progressModelCopy.setProgressCompat(progress, true)
-                                    copyFigures = figures
-                                    tvModelSize.text = figures
-                                }
-                            }
-                        }
-                    }
-                }
-
-                selectedModelPath = destinationFile.absolutePath
-
-                // Save path
-                activity.getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE).edit()
-                    .putString(KEY_MODEL_PATH, selectedModelPath)
-                    .apply()
-
-                withContext(Dispatchers.Main) {
-                    showModelFile(destinationFile)
-                    // A file picked while a failure shows: its action turns to Try again (until the status changes).
-                    replacedAfter = ServerStatusStore.current
-                    host.appendLog(activity.getString(R.string.log_model_copied, selectedModelPath))
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error copying file", e)
-                withContext(Dispatchers.Main) {
-                    host.appendLog(activity.getString(R.string.log_copy_failed, e.message))
-                }
-            } finally {
-                host.endBusy(BusyTask.MODEL_COPY)
-            }
-        }
-    }
-
-    /** The picked file's size in bytes, or -1 when the provider does not say. */
-    private fun getFileSize(uri: Uri): Long {
-        if (uri.scheme != "content") return -1
-        activity.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
-            if (it.moveToFirst()) {
-                val index = it.getColumnIndex(OpenableColumns.SIZE)
-                if (index != -1 && !it.isNull(index)) return it.getLong(index)
-            }
-        }
-        return -1
-    }
-
-    private fun getFileName(uri: Uri): String? {
-        var result: String? = null
-        if (uri.scheme == "content") {
-            val cursor = activity.contentResolver.query(uri, null, null, null, null)
-            cursor?.use {
-                if (it.moveToFirst()) {
-                    val index = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index != -1) {
-                        result = it.getString(index)
-                    }
-                }
-            }
-        }
-        if (result == null) {
-            result = uri.path
-            val cut = result?.lastIndexOf('/')
-            if (cut != null && cut != -1) {
-                result = result?.substring(cut + 1)
-            }
-        }
-        return result
-    }
-
     /** The top block's and the panel's spacing above the fold, on the open screen or the reading screen. */
     private data class Spacing(val blockTop: Int, val blockBottom: Int, val panelTop: Int, val foldTop: Int)
 
     companion object {
         private const val TAG = "ServerTab"
-        private const val COPY_BUFFER_BYTES = 1 shl 16
-        private const val PROGRESS_MAX = 1000
-        private const val PROGRESS_INTERVAL_MS = 250L
-        private const val KEY_MODEL_PATH = "model_path"
         private const val KEY_ANSWERED_NOTIFICATIONS = "explain_notifications_answered"
         private const val KEY_ANSWERED_BATTERY = "explain_battery_answered"
     }

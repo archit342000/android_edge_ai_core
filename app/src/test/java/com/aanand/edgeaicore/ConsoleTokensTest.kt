@@ -194,6 +194,7 @@ class ConsoleTokensTest {
             "sheet_handle_width" to 36.0, "sheet_handle_height" to 4.0, "sheet_handle_radius" to 2.0, // rule book Part 6
             "explain_card_padding" to 14.0, "explain_card_gap" to 10.0, "explain_button_padding" to 6.0, // edge.mjs explain()
             "drawing_size" to 44.0, // edge.mjs tokens-empty, drawing('empty', 44)
+            "models_empty_padding_top" to 40.0, "models_empty_text_max_width" to 320.0, "model_chevron_size" to 16.0, // edge.mjs models-empty: padding 40px, max-width 20rem
             "hero_line_max_width" to 336.0, // edge.mjs hero(): max-width 21rem
             "server_measure" to 512.0, // edge.mjs W(): the column's max-width 32rem
             "brand_head_height" to 44.0, "brand_head_padding" to 8.0, "brand_head_gap" to 10.0, "brand_head_margin_bottom" to 8.0, // kit.css .brand

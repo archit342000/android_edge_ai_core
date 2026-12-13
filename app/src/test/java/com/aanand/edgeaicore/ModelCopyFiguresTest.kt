@@ -4,8 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ModelCopyFiguresTest {
-    private val gb = 1024L * 1024 * 1024
-    private val mb = 1024L * 1024
+    // Counted in 1000s (design ruling): a 484,622,336-byte file is 485 MB.
+    private val gb = 1000L * 1000 * 1000
+    private val mb = 1000L * 1000
 
     @Test
     fun aLargeFileIsInGigabytesWithOneDecimal() {
@@ -15,7 +16,8 @@ class ModelCopyFiguresTest {
     @Test
     fun aSmallFileIsInWholeMegabytesOrKilobytes() {
         assertEquals("512 MB", ModelCopyFigures.size(512 * mb))
-        assertEquals("3 KB", ModelCopyFigures.size(3 * 1024L))
+        assertEquals("3 KB", ModelCopyFigures.size(3 * 1000L))
+        assertEquals("485 MB", ModelCopyFigures.size(484_622_336L))
     }
 
     @Test

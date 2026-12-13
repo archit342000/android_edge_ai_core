@@ -5,11 +5,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** The copying lines went with the Server tab's copying state (AEAC-62, following the screen `server-off`: copying is on the Models tab). */
 class ServerLinesTest {
     private val reading = ContextReading("gemma", 4096, false, 2048, 2048)
 
-    private fun line(shown: ServerStatus, reason: StatusReason, context: ContextReading? = null, model: Boolean = true, copying: Boolean = false) =
-        ServerLines.hero(shown, ServerStatusSnapshot(reason, "detail", context), model, copying)
+    private fun line(shown: ServerStatus, reason: StatusReason, context: ContextReading? = null, model: Boolean = true) =
+        ServerLines.hero(shown, ServerStatusSnapshot(reason, "detail", context), model)
 
     @Test
     fun theHeroLineFollowsTheState() {
@@ -51,10 +52,9 @@ class ServerLinesTest {
 
     @Test
     fun theRunLineSaysWhyOrWhatTheServerIsFor() {
-        fun run(shown: ServerStatus, reason: StatusReason, model: Boolean = true, copying: Boolean = false, net: Boolean = false) =
-            ServerLines.run(shown, ServerStatusSnapshot(reason, "d"), model, copying, net)
-        assertEquals(RunLine.SELECT_MODEL_FIRST, run(ServerStatus.OFF, StatusReason.NO_MODEL, model = false))
-        assertEquals(RunLine.WAIT_FOR_COPY, run(ServerStatus.OFF, StatusReason.STOPPED, copying = true))
+        fun run(shown: ServerStatus, reason: StatusReason, model: Boolean = true, net: Boolean = false) =
+            ServerLines.run(shown, ServerStatusSnapshot(reason, "d"), model, net)
+        assertEquals(RunLine.ADD_MODEL_FIRST, run(ServerStatus.OFF, StatusReason.NO_MODEL, model = false))
         assertEquals(RunLine.STARTING, run(ServerStatus.STARTING, StatusReason.LOADING_MODEL))
         assertEquals(RunLine.RESTARTING, run(ServerStatus.STARTING, StatusReason.RESTARTING_FOR_NETWORK))
         assertEquals(RunLine.PHONE_AND_NETWORK, run(ServerStatus.READY, StatusReason.RUNNING, net = true))
