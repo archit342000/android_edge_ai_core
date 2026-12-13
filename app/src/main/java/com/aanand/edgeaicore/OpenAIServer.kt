@@ -43,6 +43,8 @@ class OpenAIServer(
      * is the one-model API: the service gives the first ready chat model, and a manager with nothing loaded when there is none.
      */
     private val chatSource: () -> AiEngineManager,
+    /** Chooses the model of a chat request from its `model` field. */
+    private val router: ModelRouter,
     /** Calls the callback when the call's client goes away; null = not watched. A seam so tests can simulate a disconnect. */
     private val onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = NettyDisconnect::watch,
     private val isValidToken: (String?) -> Boolean
@@ -52,7 +54,7 @@ class OpenAIServer(
         aiEngineManager: AiEngineManager,
         onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = NettyDisconnect::watch,
         isValidToken: (String?) -> Boolean
-    ) : this({ aiEngineManager }, onClientGone, isValidToken)
+    ) : this({ aiEngineManager }, ModelRouter.single(aiEngineManager), onClientGone, isValidToken)
 
     /** Chat requests held at once (one running, the rest waiting); more are refused at once. Tests shorten these. */
     @Volatile internal var maxActiveRequests: Int = MAX_ACTIVE_CHAT_REQUESTS
@@ -113,7 +115,6 @@ class OpenAIServer(
             route("/v1") {
                 // Chat Completions
                 post("/chat/completions") {
-                    val aiEngineManager = chatSource()
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
                         call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
@@ -129,6 +130,16 @@ class OpenAIServer(
                             return@post
                         }
                         val request = receiveChatRequest(call)
+                        // The model comes first, before the stream starts: every refusal is a real HTTP error.
+                        val route = router.resolveChat(request.model)
+                        if (route is ModelRouter.Route.Refused) {
+                            if (route.retryAfter) call.response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
+                            call.respond(route.status, ErrorResponse(route.error))
+                            return@post
+                        }
+                        val chat = route as ModelRouter.Route.Chat
+                        val aiEngineManager = chat.manager
+                        val modelId = chat.entry.id
                         // Media input needs an encoder; a model without one gets a fixed 400 instead of a native failure
                         val encoders = aiEngineManager.activeEncoders
                         val unsupportedInput = when {
@@ -189,7 +200,7 @@ class OpenAIServer(
                                         val chunk = ChatCompletionChunk(
                                             id = "chatcmpl-${UUID.randomUUID()}",
                                             created = System.currentTimeMillis() / 1000,
-                                            model = request.model ?: DEFAULT_MODEL_ID,
+                                            model = modelId,
                                             choices = listOf(ChunkChoice(index = 0, delta = delta, finish_reason = finishReason))
                                         )
                                         channel.trySend("data: ${gson.toJson(chunk)}\n\n")
@@ -219,7 +230,7 @@ class OpenAIServer(
                                                             val usageChunk = ChatCompletionChunk(
                                                                 id = "chatcmpl-${UUID.randomUUID()}",
                                                                 created = System.currentTimeMillis() / 1000,
-                                                                model = request.model ?: DEFAULT_MODEL_ID,
+                                                                model = modelId,
                                                                 choices = emptyList(),
                                                                 usage = usage.toUsage()
                                                             )
@@ -313,6 +324,11 @@ class OpenAIServer(
                                 call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.SERVER_BUSY))
                                 return@post
                             }
+                            if (errorOccurred is ModelNotLoadedException) {
+                                // The model was unloaded between the route and the engine call.
+                                call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED.copy(param = ErrorDetail.PARAM_MODEL)))
+                                return@post
+                            }
                             if (errorOccurred is GenerationTimeoutException) {
                                 call.respond(HttpStatusCode.GatewayTimeout, ErrorResponse(ErrorDetail.GENERATION_TIMEOUT))
                                 return@post
@@ -334,7 +350,7 @@ class OpenAIServer(
                             val response = ChatCompletionResponse(
                                 id = "chatcmpl-${UUID.randomUUID()}",
                                 created = System.currentTimeMillis() / 1000,
-                                model = request.model ?: DEFAULT_MODEL_ID,
+                                model = modelId,
                                 choices = listOf(
                                     Choice(
                                         index = 0,
@@ -359,6 +375,10 @@ class OpenAIServer(
                         // Never the exception message: it can name internal classes or echo the input.
                         Log.w(TAG, "Rejected request body: ${e.causeClass}")
                         call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorDetail.INVALID_REQUEST_BODY))
+                    } catch (e: ModelNotLoadedException) {
+                        // The model was unloaded between the route and the engine call (a non-streaming reply; a stream has begun).
+                        Log.w(TAG, "The model was unloaded while the request ran")
+                        call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED.copy(param = ErrorDetail.PARAM_MODEL)))
                     } catch (e: Exception) {
                         Log.e(TAG, "Error processing request", e)
                         call.respond(HttpStatusCode.BadRequest, ErrorResponse(clientError(e, ErrorDetail.BAD_REQUEST)))
@@ -491,9 +511,6 @@ class OpenAIServer(
 
         /** The catalogue entry a client may see for [error], otherwise [fallback]; see [ErrorDetail.of]. */
         internal fun clientError(error: Throwable, fallback: ErrorDetail): ErrorDetail = ErrorDetail.of(error, fallback)
-
-        /** Model id echoed back when the request names none. */
-        private const val DEFAULT_MODEL_ID = "litertlm-model"
 
         /** One running chat request plus three waiting; the next is refused with 503. */
         const val MAX_ACTIVE_CHAT_REQUESTS = 4

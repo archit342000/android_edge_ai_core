@@ -214,6 +214,10 @@ data class ErrorDetail(
         const val CODE_UNSUPPORTED_INPUT = "unsupported_input"
         const val CODE_BAD_REQUEST = "bad_request"
         const val CODE_MODEL_NOT_LOADED = "model_not_loaded"
+        const val CODE_MODEL_NOT_FOUND = "model_not_found"
+
+        /** The `param` of an error about the request's `model` field. */
+        const val PARAM_MODEL = "model"
         const val CODE_SERVER_BUSY = "server_busy"
         const val CODE_GENERATION_TIMEOUT = "generation_timeout"
         const val CODE_INFERENCE_FAILED = "inference_failed"
@@ -238,8 +242,24 @@ data class ErrorDetail(
         /** 400: any other unexpected failure outside generation. */
         val BAD_REQUEST = ErrorDetail("Bad request", TYPE_INVALID_REQUEST, CODE_BAD_REQUEST)
 
-        /** 400 on a chat request, 503 on health and load: no model is loaded. */
+        /** 503 (chat with `param` `"model"`, health, load): the model is not loaded. */
         val MODEL_NOT_LOADED = ErrorDetail(ModelNotLoadedException.MESSAGE, TYPE_SERVER, CODE_MODEL_NOT_LOADED)
+
+        /** 400: a request that names no model (missing or empty `model`). */
+        val MODEL_REQUIRED = ErrorDetail("model is required", TYPE_INVALID_REQUEST, CODE_INVALID_REQUEST, PARAM_MODEL)
+
+        /**
+         * 404: the `model` names no model. This entry is the form without an id; a route sends [modelNotFound], which
+         * names the id the client sent.
+         */
+        val MODEL_NOT_FOUND = ErrorDetail("The model does not exist", TYPE_INVALID_REQUEST, CODE_MODEL_NOT_FOUND, PARAM_MODEL)
+
+        /** 404: [MODEL_NOT_FOUND] with the id the client sent (not a secret). */
+        fun modelNotFound(id: String) = MODEL_NOT_FOUND.copy(message = "The model '$id' does not exist")
+
+        /** 400: the model [id] is of a kind the endpoint does not serve (an embedding model on chat, a chat model on embeddings). */
+        fun modelWrongKind(id: String) =
+            ErrorDetail("The model '$id' does not support this endpoint", TYPE_INVALID_REQUEST, CODE_INVALID_REQUEST, PARAM_MODEL)
 
         /** 503 (with `Retry-After`) or an SSE event: too many requests held, or the queue wait ran out. */
         val SERVER_BUSY = ErrorDetail(EngineBusyException.MESSAGE, TYPE_SERVER, CODE_SERVER_BUSY)
