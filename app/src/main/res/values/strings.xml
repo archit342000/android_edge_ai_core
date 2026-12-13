@@ -25,6 +25,14 @@
     <!-- Buttons of the confirming sheet and the explain cards -->
     <string name="cancel">Cancel</string>
     <string name="not_now">Not now</string>
+    <!-- The confirm row (edge.mjs askRow): the Outline button beside the red verb -->
+    <string name="confirm_keep">Keep</string>
+    <!-- The drop-down's options (edge.mjs led()): the state at the end of an option -->
+    <string name="pick_state_ready">Ready</string>
+    <string name="pick_state_loading">Loading</string>
+    <string name="pick_state_not_loaded">Not loaded</string>
+    <!-- Said aloud after the chosen option's words -->
+    <string name="pick_option_selected">Selected</string>
 
     <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
     <string name="log_status">Status: %1$s</string>
