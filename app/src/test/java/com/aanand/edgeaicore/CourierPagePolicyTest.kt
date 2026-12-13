@@ -206,11 +206,16 @@ class CourierPagePolicyTest {
     }
 
     @Test
-    fun keysThatCannotBeOpenedAreARefusalWithTheirOwnWords() {
+    fun keysThatCannotBeOpenedAreNotARefusalAndHaveTheirOwnWord() {
         val l = look(paired(CourierStatusSnapshot.keysUnreadable(), setting = true))
-        assertEquals(CourierState.REFUSED, l.state)
+        assertEquals(CourierState.KEYS_UNREADABLE, l.state)
+        assertEquals(CourierLight.BAD, l.light)
+        assertEquals(CourierRowLine.KEYS_UNREADABLE, l.rowLine)
+        assertFalse(l.switchEnabled)
         assertEquals(CourierLine.SWITCH_KEYS_UNREADABLE, l.switchLine)
         assertEquals(CourierNotice(CourierNoticeText.KEYS_UNREADABLE, CourierNoticeKind.BAD, CourierAction.PAIR_AGAIN), l.stateNotice)
+        // a refusal by the gateway is a different state with a different word
+        assertEquals(CourierState.REFUSED, look(paired(snap(SourceState.Refused("access_denied")), setting = false)).state)
     }
 
     @Test
@@ -218,7 +223,7 @@ class CourierPagePolicyTest {
         // the service switched the setting off when it held the state: the switch is off because it is off, and cannot be pressed
         for (status in listOf(snap(SourceState.Removed), snap(SourceState.Refused("access_denied")), CourierStatusSnapshot.keysUnreadable())) {
             val l = look(paired(status, setting = false))
-            assertTrue(l.state == CourierState.REMOVED || l.state == CourierState.REFUSED)
+            assertTrue(l.state in setOf(CourierState.REMOVED, CourierState.REFUSED, CourierState.KEYS_UNREADABLE))
             assertFalse(l.switchChecked)
             assertFalse(l.switchEnabled)
             assertTrue(l.keysShown)

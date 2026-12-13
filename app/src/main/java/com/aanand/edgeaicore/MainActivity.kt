@@ -477,7 +477,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         val status = if (FramePolicy.headerShowsStatus(computerFrame, page)) View.VISIBLE else View.GONE
         ivHeaderStatusLight?.visibility = status
         tvHeaderStatusWord?.visibility = status
-        findViewById<View?>(R.id.header_tick_rule)?.visibility = status
+        findViewById<View?>(R.id.header_tick_rule)?.visibility =
+            if (FramePolicy.headerShowsTickRule(computerFrame, page)) View.VISIBLE else View.GONE
     }
 
     /** Keeps a page's reading panel reaching the bottom of the screen when its content is shorter than the page. */

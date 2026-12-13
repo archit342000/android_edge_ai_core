@@ -28,6 +28,15 @@ class FramePolicyTest {
     }
 
     @Test
+    fun theTickRuleShowsUnderEveryReadingHeaderAtComputerWidthAndNeverOnTheOpenServerOrBelow() {
+        assertEquals(
+            listOf(false, false, true, true, true),
+            Page.entries.map { FramePolicy.headerShowsTickRule(computerFrame = true, page = it) },
+        )
+        assertEquals(List(5) { false }, Page.entries.map { FramePolicy.headerShowsTickRule(computerFrame = false, page = it) })
+    }
+
+    @Test
     fun theServerColumnIsTheReadingColumnOnlyWithTestsAndLogsOpen() {
         assertEquals(FramePolicy.Measure.OPEN_SCREEN, FramePolicy.serverColumnMeasure(reading = false))
         assertEquals(FramePolicy.Measure.READING, FramePolicy.serverColumnMeasure(reading = true))

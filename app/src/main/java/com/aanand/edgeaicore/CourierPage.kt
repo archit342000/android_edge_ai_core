@@ -103,7 +103,7 @@ class CourierPage(
         CourierVisit.listen(visitChanged)
         tvState.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         rowCourier.setOnClickListener { host.openCourier() }
-        btnPair.setOnClickListener { pairer.scan() }
+        btnPair.setOnClickListener { pairer.scan(activity) }
         // A click, not a checked-change listener: the switch shows what the person chose until render() shows the state.
         switchCourier.setOnClickListener { setCourier(switchCourier.isChecked) }
         rowForget.setOnClickListener { askForget() }
@@ -267,7 +267,7 @@ class CourierPage(
 
     private fun onAction(action: CourierAction) = when (action) {
         CourierAction.TRY_NOW -> applyService()
-        CourierAction.PAIR_AGAIN, CourierAction.SCAN_AGAIN, CourierAction.TRY_AGAIN -> pairer.scan()
+        CourierAction.PAIR_AGAIN, CourierAction.SCAN_AGAIN, CourierAction.TRY_AGAIN -> pairer.scan(activity)
         CourierAction.FORGET_THESE_KEYS -> askForget()
     }
 
@@ -436,6 +436,7 @@ class CourierPage(
         CourierRowLine.WAITING_FOR_SERVER -> activity.getString(R.string.courier_row_waiting_server)
         CourierRowLine.REMOVED -> activity.getString(R.string.courier_row_removed)
         CourierRowLine.REFUSED -> activity.getString(R.string.courier_row_refused)
+        CourierRowLine.KEYS_UNREADABLE -> activity.getString(R.string.courier_row_keys_unreadable)
     }
 
     private fun stateWordRes(state: CourierState) = when (state) {
@@ -446,6 +447,7 @@ class CourierPage(
         CourierState.WAITING_FOR_SERVER -> R.string.courier_state_waiting_server
         CourierState.REMOVED -> R.string.courier_state_removed
         CourierState.REFUSED -> R.string.courier_state_refused
+        CourierState.KEYS_UNREADABLE -> R.string.courier_state_keys_unreadable
     }
 
     private fun lineRes(line: CourierLine) = when (line) {

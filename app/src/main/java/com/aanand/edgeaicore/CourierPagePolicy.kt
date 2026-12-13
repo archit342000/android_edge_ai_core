@@ -9,7 +9,8 @@ import java.util.Locale
 enum class ScanRefusal { NOT_A_COURIER_CODE, SCANNER_UNAVAILABLE, OTHER_SETUP }
 
 /** The state the page's state line names. */
-enum class CourierState { OFF, CONNECTING, CONNECTED, WAITING_TO_RETRY, WAITING_FOR_SERVER, REMOVED, REFUSED }
+/** [KEYS_UNREADABLE] is the held state of keys that cannot be opened: the gateway refused nothing, so it has its own word. */
+enum class CourierState { OFF, CONNECTING, CONNECTED, WAITING_TO_RETRY, WAITING_FOR_SERVER, REMOVED, REFUSED, KEYS_UNREADABLE }
 
 /**
  * The status light beside the state word (7.11). [WORKING] is the pulsing blue light with the three working dots (7.12).
@@ -50,7 +51,7 @@ data class CourierNotice(val text: CourierNoticeText, val kind: CourierNoticeKin
 enum class CourierFact { REQUESTS_SERVED, MODELS_OFFERED, LAST_CONNECTED }
 
 /** The second line of the Courier row in the Server tab's box. */
-enum class CourierRowLine { NOT_PAIRED, OFF, CONNECTING, CONNECTED, WAITING_NO_NETWORK, WAITING, WAITING_FOR_SERVER, REMOVED, REFUSED }
+enum class CourierRowLine { NOT_PAIRED, OFF, CONNECTING, CONNECTED, WAITING_NO_NETWORK, WAITING, WAITING_FOR_SERVER, REMOVED, REFUSED, KEYS_UNREADABLE }
 
 /** Everything the page's look depends on. Plain values only: the screen reads them from the stores, the system and the registry. */
 data class CourierPageState(
@@ -120,6 +121,7 @@ object CourierPagePolicy {
         return when {
             // a held final state beats the switch, which the service has switched off
             reason == CourierReason.REMOVED -> CourierState.REMOVED
+            reason == CourierReason.REFUSED && s.status.code == CourierStatusSnapshot.CODE_KEYS_UNREADABLE -> CourierState.KEYS_UNREADABLE
             reason == CourierReason.REFUSED -> CourierState.REFUSED
             !s.setting -> CourierState.OFF
             reason == CourierReason.CONNECTING -> CourierState.CONNECTING
@@ -141,7 +143,7 @@ object CourierPagePolicy {
     fun look(s: CourierPageState): CourierPageLook {
         if (!s.paired) return unpaired(s)
         val state = stateOf(s)
-        val final = state == CourierState.REMOVED || state == CourierState.REFUSED
+        val final = state == CourierState.REMOVED || state == CourierState.REFUSED || state == CourierState.KEYS_UNREADABLE
         val keysUnreadable = s.status.code == CourierStatusSnapshot.CODE_KEYS_UNREADABLE
         val off = cannotSwitchOn(s)
         val switchLine = when (state) {
@@ -150,14 +152,15 @@ object CourierPagePolicy {
             CourierState.CONNECTED, CourierState.WAITING_TO_RETRY -> CourierLine.SWITCH_ONLINE
             CourierState.WAITING_FOR_SERVER -> CourierLine.SWITCH_WAITING_SERVER
             CourierState.REMOVED -> CourierLine.SWITCH_REMOVED
-            CourierState.REFUSED -> if (keysUnreadable) CourierLine.SWITCH_KEYS_UNREADABLE else CourierLine.SWITCH_REFUSED
+            CourierState.REFUSED -> CourierLine.SWITCH_REFUSED
+            CourierState.KEYS_UNREADABLE -> CourierLine.SWITCH_KEYS_UNREADABLE
         }
         val notice = when (state) {
             CourierState.WAITING_TO_RETRY ->
                 CourierNotice(if (s.hasNetwork) CourierNoticeText.UNREACHABLE else CourierNoticeText.NO_NETWORK, CourierNoticeKind.WARN, CourierAction.TRY_NOW)
             CourierState.REMOVED -> CourierNotice(CourierNoticeText.REMOVED, CourierNoticeKind.BAD, CourierAction.PAIR_AGAIN)
-            CourierState.REFUSED ->
-                CourierNotice(if (keysUnreadable) CourierNoticeText.KEYS_UNREADABLE else CourierNoticeText.REFUSED, CourierNoticeKind.BAD, CourierAction.PAIR_AGAIN)
+            CourierState.REFUSED -> CourierNotice(CourierNoticeText.REFUSED, CourierNoticeKind.BAD, CourierAction.PAIR_AGAIN)
+            CourierState.KEYS_UNREADABLE -> CourierNotice(CourierNoticeText.KEYS_UNREADABLE, CourierNoticeKind.BAD, CourierAction.PAIR_AGAIN)
             else -> null
         }
         val scanNotice = when {
@@ -173,7 +176,7 @@ object CourierPagePolicy {
                 CourierState.CONNECTING -> CourierLight.WORKING
                 CourierState.CONNECTED -> CourierLight.OK
                 CourierState.WAITING_TO_RETRY, CourierState.WAITING_FOR_SERVER -> CourierLight.WARN
-                CourierState.REMOVED, CourierState.REFUSED -> CourierLight.BAD
+                CourierState.REMOVED, CourierState.REFUSED, CourierState.KEYS_UNREADABLE -> CourierLight.BAD
             },
             aside = when (state) {
                 CourierState.CONNECTED -> s.status.sinceMs?.let { CourierAside.Since(it) } ?: CourierAside.None
@@ -187,7 +190,7 @@ object CourierPagePolicy {
             switchChecked = state in ON_STATES,
             switchEnabled = when (state) {
                 CourierState.OFF -> off == null
-                CourierState.REMOVED, CourierState.REFUSED -> false
+                CourierState.REMOVED, CourierState.REFUSED, CourierState.KEYS_UNREADABLE -> false
                 else -> true
             },
             switchLine = switchLine,
@@ -238,6 +241,7 @@ object CourierPagePolicy {
         CourierState.WAITING_FOR_SERVER -> CourierRowLine.WAITING_FOR_SERVER
         CourierState.REMOVED -> CourierRowLine.REMOVED
         CourierState.REFUSED -> CourierRowLine.REFUSED
+        CourierState.KEYS_UNREADABLE -> CourierRowLine.KEYS_UNREADABLE
     }
 
     /** The row's second line for the Server tab's box; the same decision as the page's state. */

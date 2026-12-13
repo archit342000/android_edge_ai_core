@@ -31,6 +31,26 @@ class CourierWordsTest {
     }
 
     @Test
+    fun everyStateHasItsOwnWordAndKeysUnreadableIsNotRefused() {
+        val words = CourierState.entries.associateWith { s("courier_state_" + when (it) {
+            CourierState.OFF -> "off"
+            CourierState.CONNECTING -> "connecting"
+            CourierState.CONNECTED -> "connected"
+            CourierState.WAITING_TO_RETRY -> "waiting"
+            CourierState.WAITING_FOR_SERVER -> "waiting_server"
+            CourierState.REMOVED -> "removed"
+            CourierState.REFUSED -> "refused"
+            CourierState.KEYS_UNREADABLE -> "keys_unreadable"
+        }) }
+        assertEquals(CourierState.entries.size, words.values.toSet().size)
+        assertEquals("Keys unreadable", words[CourierState.KEYS_UNREADABLE])
+        assertEquals("Refused", words[CourierState.REFUSED])
+        // the row says the same as the switch line for these keys
+        assertEquals("Keys can’t be opened", s("courier_row_keys_unreadable"))
+        assertEquals("Keys can’t be opened.", s("courier_line_keys_unreadable"))
+    }
+
+    @Test
     fun theNotPairedPage() {
         assertEquals(
             "Courier lets your own apps reach this phone’s models from anywhere, through your gateway. Everything is sealed, and the phone connects only while Courier is on.",

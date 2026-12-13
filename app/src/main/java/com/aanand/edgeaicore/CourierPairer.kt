@@ -55,6 +55,8 @@ object CourierVisit {
     fun takeBrief(): CourierBrief? = brief.also { brief = null }
 
     fun leave() {
+        // a scanner that never reports back (its screen was killed) must not leave Pair busy for the rest of the process
+        scanning = false
         refusal = null
         comparing = false
         pendingBundle = null
@@ -84,19 +86,24 @@ class CourierPairer private constructor(context: Context) {
         store = AndroidCourierKeys.store(app),
         setSetting = { CourierSetting.set(app, it) },
         clearHold = { CourierSetting.clearHold(app) },
+        resetStatus = { CourierStatusStore.publish(CourierStatusSnapshot.OFF) },
         applyLink = { applyCourierService(app) },
     )
 
     /** The saved keys, opened (off the main thread). */
     fun stored(): StoredKeys = keeper.stored()
 
-    fun scan() {
+    /**
+     * Opens Google's scanner. [launcher] is the activity the person pressed Pair in: the scanner's client is made from it for this
+     * call (the scanner starts its own screen from a context it can start an activity from) and nothing here keeps it.
+     */
+    fun scan(launcher: Context) {
         if (CourierVisit.scanning) return
         CourierVisit.scanning = true
         CourierVisit.refusal = null
         CourierVisit.changed()
         val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-        GmsBarcodeScanning.getClient(app, options).startScan()
+        GmsBarcodeScanning.getClient(launcher, options).startScan()
             .addOnSuccessListener { barcode ->
                 CourierVisit.scanning = false
                 onScanned(barcode.rawValue)
@@ -147,11 +154,12 @@ class CourierPairer private constructor(context: Context) {
 
     /** The question was answered Replace. */
     fun replace() {
-        val bundle = CourierVisit.pendingBundle
+        // the question was answered after the page was left: nothing is pending, nothing is replaced
+        val bundle = CourierVisit.pendingBundle ?: return
         CourierVisit.working = CourierWork.REPLACING
         io.execute {
             try {
-                if (bundle != null) keeper.replace(bundle)
+                keeper.replace(bundle)
             } catch (e: IOException) {
                 CourierVisit.pendingBundle = null
                 CourierVisit.working = null

@@ -72,6 +72,20 @@ class CourierPageSourceTest {
     }
 
     @Test
+    fun theScannerIsMadeFromTheActivityForTheCallAloneAndLeavingEndsAScanThatNeverReported() {
+        val scan = pairer.substringAfter("fun scan(launcher: Context)").substringBefore("/** What the scanner read")
+        assertTrue(scan.contains("GmsBarcodeScanning.getClient(launcher, options)"))
+        // no field keeps the launcher, and the listeners capture nothing of it
+        assertFalse(pairer.contains("launcher ="))
+        assertFalse(Regex("(val|var) \\w*launcher", RegexOption.IGNORE_CASE).containsMatchIn(pairer))
+        assertTrue(pairer.substringAfter("fun leave()").substringBefore("}").contains("scanning = false"))
+        // ending a hold puts the in-memory status back to Off at once
+        assertTrue(pairer.contains("resetStatus = { CourierStatusStore.publish(CourierStatusSnapshot.OFF) }"))
+        // replacing with nothing pending changes nothing
+        assertTrue(pairer.substringAfter("fun replace()").contains("CourierVisit.pendingBundle ?: return"))
+    }
+
+    @Test
     fun theVisitOutlivesTheActivityAndHoldsNoActivity() {
         assertTrue(pairer.contains("object CourierVisit"))
         assertTrue(pairer.contains("WeakReference"))

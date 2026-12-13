@@ -26,6 +26,8 @@ class CourierKeeper(
     private val setSetting: (Boolean) -> Unit,
     /** Ends the held final state (removed, refused, keys unreadable); it does not switch Courier on. */
     private val clearHold: () -> Unit,
+    /** The in-memory status goes back to Off with the hold, so the page does not read Removed or Refused until the service answers. */
+    private val resetStatus: () -> Unit,
     /** Asks the service to apply; false when it could not be reached. */
     private val applyLink: () -> Boolean,
     private val nowMs: () -> Long = System::currentTimeMillis,
@@ -58,6 +60,7 @@ class CourierKeeper(
         store.save(SourceKeys.from(bundle).encode(nowMs()))
         setSetting(false)
         clearHold()
+        resetStatus()
         return applyLink()
     }
 
@@ -68,6 +71,7 @@ class CourierKeeper(
         store.save(current.rotatedTo(bundle, nowMs()).encode(nowMs()))
         setSetting(false)
         clearHold()
+        resetStatus()
         return applyLink()
     }
 
@@ -79,6 +83,7 @@ class CourierKeeper(
     fun forget(): Boolean {
         setSetting(false)
         clearHold()
+        resetStatus()
         var told = false
         try {
             store.delete()

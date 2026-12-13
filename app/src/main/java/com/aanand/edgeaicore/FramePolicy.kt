@@ -39,4 +39,11 @@ object FramePolicy {
      */
     fun headerShowsStatus(computerFrame: Boolean, page: Page): Boolean =
         computerFrame && (page == Page.MODELS || page == Page.TOKENS)
+
+    /**
+     * Whether the tick rule shows under the header at 1024 dp and wider: on every reading page. Courier's page has the rule but not the
+     * server's light and word (the page has its own state line, so a second word would say two states at once).
+     */
+    fun headerShowsTickRule(computerFrame: Boolean, page: Page): Boolean =
+        computerFrame && (headerShowsStatus(computerFrame, page) || page == Page.COURIER)
 }

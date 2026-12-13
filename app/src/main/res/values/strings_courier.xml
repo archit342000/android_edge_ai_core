@@ -15,6 +15,8 @@
     <string name="courier_row_waiting_server">Waiting for the server</string>
     <string name="courier_row_removed">Removed on the laptop</string>
     <string name="courier_row_refused">Refused by the gateway</string>
+    <!-- Not drawn: the keys cannot be opened -->
+    <string name="courier_row_keys_unreadable">Keys can’t be opened</string>
 
     <!-- The state line -->
     <string name="courier_state_off">Off</string>
@@ -24,6 +26,7 @@
     <string name="courier_state_waiting_server">Waiting for the server</string>
     <string name="courier_state_removed">Removed</string>
     <string name="courier_state_refused">Refused</string>
+    <string name="courier_state_keys_unreadable">Keys unreadable</string>
     <string name="courier_aside_since">since %1$s</string>
     <string name="courier_aside_next_try">next try in %1$d s</string>
 
