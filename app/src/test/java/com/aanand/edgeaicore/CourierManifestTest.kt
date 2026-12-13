@@ -24,6 +24,20 @@ class CourierManifestTest {
     }
 
     @Test
+    fun theGatewayOverrideExistsInDebugOnlyAndReleaseAlwaysAnswersNull() {
+        val debug = File("src/debug/java/com/aanand/edgeaicore/CourierGatewayOverride.kt").readText()
+        assertTrue(debug.contains("courier-gateway-override.txt"))
+        val release = File("src/release/java/com/aanand/edgeaicore/CourierGatewayOverride.kt").readText()
+        assertTrue(release.contains("fun read(context: Context): String? = null"))
+        assertFalse("release must not read a file or a property", Regex("File\\(|getProperty|getenv|SharedPreferences|getStringExtra").containsMatchIn(release))
+        // the shared code has no copy of it (a main-source copy would reach release)
+        assertFalse(File("src/main/java/com/aanand/edgeaicore/CourierGatewayOverride.kt").exists())
+        assertTrue(File("src/main/java/com/aanand/edgeaicore/CourierAndroid.kt").readText().contains("CourierGatewayOverride.read(context)"))
+        // the library's own rule for ws:// stays in force: nothing here widens it
+        assertFalse(debug.contains("10.0.2.2"))
+    }
+
+    @Test
     fun theNetworkStatePermissionIsDeclared() {
         for (property in listOf("mergedManifestDebug", "mergedManifestRelease")) {
             assertTrue(names(property, "uses-permission").contains("android.permission.ACCESS_NETWORK_STATE"))
