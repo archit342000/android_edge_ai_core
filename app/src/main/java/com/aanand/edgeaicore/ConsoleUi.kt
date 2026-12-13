@@ -261,12 +261,11 @@ class ConsoleUi(private val context: Context, private val briefHost: ViewGroup) 
      * Shows or clears the busy state of [button]: a small spinner before [busyLabel], or its own [label]. A busy button keeps its
      * resting look (rule book 7.1) rather than the switched-off one: it is enabled but cannot be pressed. Call it after setting
      * the button's `isEnabled` for this render; not busy, it only gives the button back its presses and leaves `isEnabled` alone.
-     * With [offLook] a busy button takes the switched-off look instead (the well, muted words and a muted spinner), as the confirm
-     * row's red verb does while its action runs (`ConfirmRowView`; the hand-off's `busyBtn`).
+     * The confirm row's red verb is busy the same way: it stays red with its spinner while its action runs.
      */
-    fun setBusy(button: MaterialButton, busy: Boolean, label: CharSequence, busyLabel: CharSequence, offLook: Boolean = false) {
+    fun setBusy(button: MaterialButton, busy: Boolean, label: CharSequence, busyLabel: CharSequence) {
         if (busy) {
-            button.isEnabled = !offLook
+            button.isEnabled = true
             button.isClickable = false
             if (button.icon !is SpinnerDrawable) {
                 val spinner = SpinnerDrawable(button.currentTextColor)
