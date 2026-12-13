@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The keyboard focus ring of a rail tab, drawn as the tab's foreground so the checked tile (a child view) cannot cover it; same ring as nav_item_background (focus_ring_width, focus_ring_offset). -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <inset android:inset="@dimen/focus_ring_offset">
+            <shape>
+                <corners android:topLeftRadius="@dimen/console_radius_small_top_left" android:topRightRadius="@dimen/console_radius_small_top_right" android:bottomRightRadius="@dimen/console_radius_small_bottom_right" android:bottomLeftRadius="@dimen/console_radius_small_bottom_left" />
+                <stroke android:width="@dimen/focus_ring_width" android:color="@color/console_accent" />
+            </shape>
+        </inset>
+    </item>
+</selector>

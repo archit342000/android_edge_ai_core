@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The title of a drop-down option: the main text colour, the blue words on the chosen one (.rowi.on .t). -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_activated="true" android:color="@color/console_accent_text" />
+    <item android:color="@color/console_fg" />
+</selector>

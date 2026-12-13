@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The three sections, shared by the bottom bar, the rail and the navigation panel: the icons the hand-off draws (a bolt, a chip, a key). -->
+<!-- The three sections, shared by the bottom bar, the rail and the navigation panel: the icons the hand-off draws (a bolt, layers, a key). -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <group android:checkableBehavior="single">
         <item
@@ -8,9 +8,9 @@
             android:icon="@drawable/ic_nav_server"
             android:title="@string/nav_server" />
         <item
-            android:id="@+id/nav_backend"
-            android:icon="@drawable/ic_nav_backend"
-            android:title="@string/nav_backend" />
+            android:id="@+id/nav_models"
+            android:icon="@drawable/ic_nav_models"
+            android:title="@string/nav_models" />
         <item
             android:id="@+id/nav_tokens"
             android:icon="@drawable/ic_nav_tokens"

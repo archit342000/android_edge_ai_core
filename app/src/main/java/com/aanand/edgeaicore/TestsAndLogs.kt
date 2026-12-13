@@ -2,6 +2,7 @@ package com.aanand.edgeaicore
 
 import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
@@ -17,21 +18,23 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButton
 import com.google.gson.Gson
-import com.google.gson.JsonPrimitive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
@@ -42,10 +45,11 @@ import java.net.URL
 import dev.architanand.console.views.R as ConsoleR
 
 /**
- * The Tests and logs fold on the Server page: the six tests, trying a context size, the microphone card or notice and the
- * user-visible log. The tests call the app's own server over HTTP like any client. Applies only the [Controls] [render]
- * is handed; [MainActivity.render] decides them. Opening or shutting the fold is reported to [onFoldOpenChanged] (the tab
- * becomes a reading screen while it is open).
+ * The Tests and logs fold on the Server page: the model to test, its tests (the chat model's six or the embedding model's six),
+ * trying a context size, the microphone card or notice and the user-visible log. The tests call the app's own server over HTTP like
+ * any client, each naming the model chosen in the drop-down ([TestsPolicy] decides which, and which tests it can take). Applies only
+ * the [Controls] [render] is handed; [MainActivity.render] decides them. Opening or shutting the fold is reported to
+ * [onFoldOpenChanged] (the tab becomes a reading screen while it is open).
  */
 class TestsAndLogs(
     private val host: TabHost,
@@ -64,22 +68,47 @@ class TestsAndLogs(
     private val btnTestMultiTurn: MaterialButton = activity.findViewById(R.id.btn_test_multiturn)
     private val btnTestHealth: MaterialButton = activity.findViewById(R.id.btn_test_health)
     private val btnTestLoad: MaterialButton = activity.findViewById(R.id.btn_test_load)
+    private val btnEmbedText: MaterialButton = activity.findViewById(R.id.btn_embed_text)
+    private val btnEmbedImage: MaterialButton = activity.findViewById(R.id.btn_embed_image)
+    private val btnEmbedAudio: MaterialButton = activity.findViewById(R.id.btn_embed_audio)
+    private val btnEmbedHealth: MaterialButton = activity.findViewById(R.id.btn_embed_health)
+    private val btnEmbedLoad: MaterialButton = activity.findViewById(R.id.btn_embed_load)
+    private val btnEmbedList: MaterialButton = activity.findViewById(R.id.btn_embed_list)
     private val btnProbeContext: MaterialButton = activity.findViewById(R.id.btn_probe_context)
     private val etProbeContext: EditText = activity.findViewById(R.id.et_probe_context)
     private val tvTestsReason: TextView = activity.findViewById(R.id.tv_tests_reason)
     private val tvProbeReason: TextView = activity.findViewById(R.id.tv_probe_reason)
     private val tvProbeSizeReason: TextView = activity.findViewById(R.id.tv_probe_size_reason)
+    private val gridChat: View = activity.findViewById(R.id.grid_chat_tests)
+    private val gridEmbedding: View = activity.findViewById(R.id.grid_embedding_tests)
+    private val groupProbe: View = activity.findViewById(R.id.group_probe)
+    private val labelTestModel: View = activity.findViewById(R.id.tv_test_model_label)
+    private val dropdownTestModel: DropdownView = activity.findViewById(R.id.dropdown_test_model)
     private val cardExplainMic: View = activity.findViewById(R.id.card_explain_mic)
     private val noticeMic: View = activity.findViewById(R.id.notice_mic)
     private val tvLogs: TextView = activity.findViewById(R.id.tv_logs)
-    private val testButtons = mapOf(
-        BusyTask.TEST_INFERENCE to btnTestInference, BusyTask.TEST_MULTI_TURN to btnTestMultiTurn,
-        BusyTask.TEST_VISION to btnTestVision, BusyTask.TEST_AUDIO to btnTestAudio,
-        BusyTask.TEST_HEALTH to btnTestHealth, BusyTask.TEST_LOAD to btnTestLoad,
-        BusyTask.PROBE_CONTEXT to btnProbeContext,
+    /** Each task's buttons: Check health and Check load have one in each grid. */
+    private val testButtons: Map<BusyTask, List<MaterialButton>> = mapOf(
+        BusyTask.TEST_INFERENCE to listOf(btnTestInference), BusyTask.TEST_MULTI_TURN to listOf(btnTestMultiTurn),
+        BusyTask.TEST_VISION to listOf(btnTestVision), BusyTask.TEST_AUDIO to listOf(btnTestAudio),
+        BusyTask.TEST_HEALTH to listOf(btnTestHealth, btnEmbedHealth), BusyTask.TEST_LOAD to listOf(btnTestLoad, btnEmbedLoad),
+        BusyTask.TEST_EMBED_TEXT to listOf(btnEmbedText), BusyTask.TEST_EMBED_IMAGE to listOf(btnEmbedImage),
+        BusyTask.TEST_EMBED_AUDIO to listOf(btnEmbedAudio), BusyTask.TEST_LIST_MODELS to listOf(btnEmbedList),
+        BusyTask.PROBE_CONTEXT to listOf(btnProbeContext),
     )
-    private val labels = testButtons.values.associateWith { it.text }
+    private val labels = testButtons.values.flatten().associateWith { it.text }
     private val gson = Gson()
+    /** Owns every request and recording this tab starts; [destroy] cancels it with the activity. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** The requests in flight, so [destroy] can close their connections (a blocking read does not see the cancel). */
+    private val connections: MutableSet<HttpURLConnection> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+    private val registry = ModelRegistry.getInstance(activity)
+    private val prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** The model the person picked for the tests (kept across restarts); null until one is picked, when [TestsPolicy.choose] decides. */
+    private var storedModelId: String? = prefs.getString(KEY_TEST_MODEL, null)
+    private var shownOptions: List<DropdownOption>? = null
+    private var shownChosenId: String? = null
 
     /** The last probe result already written to the log, so a result that arrived while paused is logged once. */
     private var loggedProbe: ContextProbeResult? = null
@@ -90,8 +119,22 @@ class TestsAndLogs(
     /** The last Try this size was pressed with a size that is not a whole number above 0; cleared by editing the box. */
     private var probeSizeInvalid = false
     private var audioFile: File? = null
-    private var isRecording = false
+    @Volatile private var isRecording = false
     private var recordingJob: Job? = null
+
+    /** A recording asked for: which model and which test it is for. Set at the tap, kept across the permission card and a turn of the screen. */
+    private data class AudioRequest(val embedding: Boolean, val model: String) {
+        val task: BusyTask get() = if (embedding) BusyTask.TEST_EMBED_AUDIO else BusyTask.TEST_AUDIO
+        val seconds: Int get() = TestsPolicy.audioSeconds(embedding)
+    }
+    private var audioRequest: AudioRequest? = null
+
+    /** The model the vision test was started on, kept while the picker is open. */
+    private var visionModel: String? = null
+
+    /** The vectors of the last Embed text and Embed image, with the model each came from, for the "alike" line. Never logged. */
+    private var textVector: Pair<String, EmbeddingReading>? = null
+    private var imageVector: Pair<String, EmbeddingReading>? = null
 
     /** Whether the fold is open (kept across recreation). */
     val isFoldOpen: Boolean get() = foldBody.isVisible
@@ -100,13 +143,26 @@ class TestsAndLogs(
         foldHeader.setOnClickListener { setFoldOpen(!foldBody.isVisible, animate = true) }
     }
 
+    /** The activity is going: ends the recording, cancels the coroutines and closes the connections of the requests still running (the server then cancels their generations). */
+    fun destroy() {
+        isRecording = false
+        scope.cancel()
+        connections.forEach { it.disconnect() }
+    }
+
+    /** The model the tests run against, as the policy sees it; [MainActivity.render] hands it to [ControlsPolicy]. */
+    fun testModel(entries: List<ModelEntry>): TestModel? = TestsPolicy.model(entries, TestsPolicy.choose(entries, storedModelId))
+
+    /** The id of the chosen model when it is of [kind], else null. */
+    private fun chosenId(kind: EntryKind): String? =
+        TestsPolicy.choose(registry.snapshot(), storedModelId)?.takeIf { it.kind == kind }?.id
+
     /** Listens for the test and probe buttons. */
     fun restore() {
-        btnTestInference.setOnClickListener {
-            runTestInference()
-        }
+        btnTestInference.setOnClickListener { chosenId(EntryKind.CHAT)?.let(::runTestInference) }
 
         btnTestVision.setOnClickListener {
+            visionModel = chosenId(EntryKind.CHAT) ?: return@setOnClickListener
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "image/*"
@@ -114,57 +170,15 @@ class TestsAndLogs(
             selectImageLauncher.launch(intent)
         }
 
-        btnTestAudio.setOnClickListener {
-            if (ContextCompat.checkSelfPermission(activity, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startAudioRecording()
-            } else {
-                // Explain first; the system prompt comes only from the card's allow button.
-                micCardShown = true
-                host.render()
-            }
-        }
+        btnTestAudio.setOnClickListener { chosenId(EntryKind.CHAT)?.let { askForAudio(AudioRequest(embedding = false, model = it)) } }
+        btnEmbedAudio.setOnClickListener { chosenId(EntryKind.EMBEDDING)?.let { askForAudio(AudioRequest(embedding = true, model = it)) } }
 
-        btnTestMultiTurn.setOnClickListener { runTestMultiTurn() }
-
-        btnTestHealth.setOnClickListener {
-            val token = tokens.getOrGenerateToken()
-            host.startBusy(BusyTask.TEST_HEALTH)
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val result = performGetRequest("${MainActivity.SERVER_ADDRESS}/v1/health", token)
-                    withContext(Dispatchers.Main) {
-                        appendLog(HealthReading.logLine(result, activity.getString(R.string.log_health), activity.getString(R.string.log_health_status)))
-                    }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) {
-                        appendLog(activity.getString(R.string.log_health_failed, e.message))
-                    }
-                } finally {
-                    host.endBusy(BusyTask.TEST_HEALTH)
-                }
-            }
-        }
-
-        btnTestLoad.setOnClickListener {
-            val token = tokens.getOrGenerateToken()
-            host.startBusy(BusyTask.TEST_LOAD)
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val result = performGetRequest("${MainActivity.SERVER_ADDRESS}/v1/load", token)
-                    val json = JSONObject(result)
-                    val load = json.optInt("load", -1)
-                    withContext(Dispatchers.Main) {
-                        appendLog(activity.getString(R.string.log_load, load))
-                    }
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main) {
-                        appendLog(activity.getString(R.string.log_load_failed, e.message))
-                    }
-                } finally {
-                    host.endBusy(BusyTask.TEST_LOAD)
-                }
-            }
-        }
+        btnTestMultiTurn.setOnClickListener { chosenId(EntryKind.CHAT)?.let(::runTestMultiTurn) }
+        btnEmbedText.setOnClickListener { chosenId(EntryKind.EMBEDDING)?.let(::runEmbedText) }
+        btnEmbedImage.setOnClickListener { chosenId(EntryKind.EMBEDDING)?.let(::runEmbedImage) }
+        btnEmbedList.setOnClickListener { runListModels() }
+        for (button in listOf(btnTestHealth, btnEmbedHealth)) button.setOnClickListener { runCheckHealth() }
+        for (button in listOf(btnTestLoad, btnEmbedLoad)) button.setOnClickListener { runCheckLoad() }
 
         btnProbeContext.setOnClickListener { startProbe() }
         etProbeContext.doAfterTextChanged {
@@ -175,10 +189,15 @@ class TestsAndLogs(
         }
     }
 
-    /** Keeps the microphone card and notice across recreation (a turn of the screen, day to night). */
+    /** Keeps the microphone card and notice, and what an audio or image test was started on, across recreation (a turn of the screen, day to night). */
     fun saveState(out: Bundle) {
         out.putBoolean(STATE_MIC_CARD, micCardShown)
         out.putBoolean(STATE_MIC_REFUSED, micRefused)
+        audioRequest?.let {
+            out.putString(STATE_AUDIO_MODEL, it.model)
+            out.putBoolean(STATE_AUDIO_EMBEDDING, it.embedding)
+        }
+        visionModel?.let { out.putString(STATE_VISION_MODEL, it) }
     }
 
     /** Brings back what [saveState] kept; call before the first render. */
@@ -186,19 +205,27 @@ class TestsAndLogs(
         if (saved == null) return
         micCardShown = saved.getBoolean(STATE_MIC_CARD)
         micRefused = saved.getBoolean(STATE_MIC_REFUSED)
+        saved.getString(STATE_AUDIO_MODEL)?.let { audioRequest = AudioRequest(saved.getBoolean(STATE_AUDIO_EMBEDDING), it) }
+        visionModel = saved.getString(STATE_VISION_MODEL)
     }
 
-    /** The test buttons with their busy labels, the reason lines, a bad size and the microphone card or notice. */
+    /** The model drop-down, the grid of the chosen model's kind, the test buttons with their busy labels, the reason lines, a bad size and the microphone card or notice. */
     fun render(c: Controls) {
-        for ((task, button) in testButtons) {
+        renderModelPick()
+        gridChat.visibility = if (c.embeddingTests) View.GONE else View.VISIBLE
+        gridEmbedding.visibility = if (c.embeddingTests) View.VISIBLE else View.GONE
+        groupProbe.visibility = if (c.probeShown) View.VISIBLE else View.GONE
+        for ((task, buttons) in testButtons) {
             val state = c.tests.getValue(task)
-            button.isEnabled = state.enabled
             val busyLabel = when {
-                task == BusyTask.TEST_AUDIO && isRecording -> R.string.busy_recording
+                (task == BusyTask.TEST_AUDIO || task == BusyTask.TEST_EMBED_AUDIO) && isRecording -> R.string.busy_recording
                 task == BusyTask.PROBE_CONTEXT -> R.string.busy_trying
                 else -> R.string.busy_running
             }
-            host.ui.setBusy(button, state.busy, labels.getValue(button), activity.getString(busyLabel))
+            for (button in buttons) {
+                button.isEnabled = state.enabled
+                host.ui.setBusy(button, state.busy, labels.getValue(button), activity.getString(busyLabel))
+            }
         }
         host.showReason(tvTestsReason, c.testsReason)
         host.showReason(tvProbeReason, c.probeReason)
@@ -207,6 +234,43 @@ class TestsAndLogs(
         renderMic()
     }
 
+    /**
+     * Binds the drop-down to every model of the registry, the chosen one resolved by [TestsPolicy.choose] (never the raw saved id, so a
+     * removed model leaves a real choice). It is rebound only when an option or the choice changed, and an open sheet is closed first,
+     * since its rows are a snapshot.
+     */
+    private fun renderModelPick() {
+        val entries = registry.snapshot()
+        val shown = entries.isNotEmpty()
+        labelTestModel.visibility = if (shown) View.VISIBLE else View.GONE
+        dropdownTestModel.visibility = if (shown) View.VISIBLE else View.GONE
+        val chosen = TestsPolicy.choose(entries, storedModelId)
+        // Chat models first, then embedding models, as the Models tab and the model list order them (stable within a kind).
+        val options = entries.sortedBy { it.kind != EntryKind.CHAT }.map { entry ->
+            val kind = activity.getString(if (entry.kind == EntryKind.CHAT) R.string.kind_chat else R.string.kind_embedding)
+            DropdownOption(
+                id = entry.id, title = entry.id,
+                detail = activity.getString(R.string.pick_detail, kind, ModelCopyFigures.size(entry.sizeBytes)),
+                short = kind,
+                icon = if (entry.kind == EntryKind.CHAT) R.drawable.ic_kind_chat else R.drawable.ic_kind_embedding,
+                state = TestsPolicy.optionState(entry.state),
+            )
+        }
+        // A microphone card asked for a model that is no longer the one to test (picked away, or removed): it goes.
+        if (micCardShown && !micAwaiting && audioRequest?.model != chosen?.id) {
+            micCardShown = false
+            audioRequest = null
+        }
+        if (options == shownOptions && chosen?.id == shownChosenId) return
+        shownOptions = options
+        shownChosenId = chosen?.id
+        dropdownTestModel.close()
+        dropdownTestModel.bind(activity.getString(R.string.label_test_model), options, chosen?.id) { picked ->
+            storedModelId = picked.id
+            prefs.edit { putString(KEY_TEST_MODEL, picked.id) }
+            host.render()
+        }
+    }
     /** Opens or shuts the fold; the chevron turns (moving only when [animate] and animations are on) and its state is spoken. */
     fun setFoldOpen(open: Boolean, animate: Boolean) {
         foldBody.visibility = if (open) View.VISIBLE else View.GONE
@@ -254,7 +318,11 @@ class TestsAndLogs(
     }
 
     /** The image the person picked for the vision test. */
-    fun onImagePicked(uri: Uri) = runTestVision(uri)
+    fun onImagePicked(uri: Uri) {
+        val model = visionModel ?: return
+        visionModel = null
+        runTestVision(uri, model)
+    }
 
     /** Android's answer to the microphone request; the caller redraws. A refusal leaves the notice in the card's place. */
     fun onMicrophoneAnswer(isGranted: Boolean) {
@@ -262,8 +330,9 @@ class TestsAndLogs(
         micCardShown = false
         micRefused = !isGranted
         if (isGranted) {
-            startAudioRecording()
+            audioRequest?.let(::startAudioRecording)
         } else {
+            audioRequest = null
             appendLog(activity.getString(R.string.log_mic_denied))
         }
     }
@@ -297,8 +366,15 @@ class TestsAndLogs(
     }
 
     private fun bindMicCard() {
+        // The card names the length of the test that asked; with no request there is nothing to say, so no card.
+        val request = audioRequest ?: run {
+            micCardShown = false
+            cardExplainMic.visibility = View.GONE
+            return
+        }
         host.ui.bindExplainCard(
-            cardExplainMic, activity.getString(R.string.explain_microphone_title), activity.getString(R.string.explain_microphone_body),
+            cardExplainMic, activity.getString(R.string.explain_microphone_title),
+            activity.getString(R.string.explain_microphone_body, request.seconds),
             activity.getString(R.string.explain_microphone_allow), !micAwaiting,
             onAllow = {
                 micAwaiting = true
@@ -307,6 +383,7 @@ class TestsAndLogs(
             },
             onNotNow = {
                 micCardShown = false
+                audioRequest = null
                 host.render()
             },
         )
@@ -333,6 +410,8 @@ class TestsAndLogs(
         }
         try {
             ContextCompat.startForegroundService(activity, intent)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Could not start the context probe", e)
             ContextProbeStore.abandon(claim)
@@ -341,12 +420,25 @@ class TestsAndLogs(
         }
     }
 
-    private fun startAudioRecording() {
+    /** A press on an audio test: record at once with the microphone allowed, else explain first (the system prompt comes only from the card's allow button). */
+    private fun askForAudio(request: AudioRequest) {
+        if (isRecording) return
+        audioRequest = request
+        if (ContextCompat.checkSelfPermission(activity, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startAudioRecording(request)
+        } else {
+            micCardShown = true
+            host.render()
+        }
+    }
+
+    private fun startAudioRecording(request: AudioRequest) {
         if (isRecording) return
         isRecording = true
+        audioRequest = request
         // The audio test stays busy through the recording and the request; every exit below ends it.
-        host.startBusy(BusyTask.TEST_AUDIO)
-        appendLog(activity.getString(R.string.log_recording))
+        host.startBusy(request.task)
+        appendLog(activity.getString(R.string.log_recording_seconds, request.seconds))
 
         try {
             val file = File(activity.cacheDir, "test_audio.wav")
@@ -356,13 +448,13 @@ class TestsAndLogs(
             if (ContextCompat.checkSelfPermission(activity, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 appendLog(activity.getString(R.string.log_mic_missing))
                 isRecording = false
-                host.endBusy(BusyTask.TEST_AUDIO)
+                host.endBusy(request.task)
                 return
             }
 
             val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT, bufferSize)
 
-            recordingJob = CoroutineScope(Dispatchers.IO).launch {
+            recordingJob = scope.launch {
                 try {
                     val data = ByteArray(bufferSize)
                     FileOutputStream(file).use { output ->
@@ -372,7 +464,7 @@ class TestsAndLogs(
                         recorder.startRecording()
                         val startTime = System.currentTimeMillis()
 
-                        while (isRecording && System.currentTimeMillis() - startTime < 5000) {
+                        while (isRecording && System.currentTimeMillis() - startTime < request.seconds * 1000L) {
                             val read = recorder.read(data, 0, data.size)
                             if (read > 0) {
                                 output.write(data, 0, read)
@@ -386,7 +478,7 @@ class TestsAndLogs(
                     addWavHeader(file)
 
                     withContext(Dispatchers.Main) {
-                        stopAudioRecording()
+                        stopAudioRecording(request)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -395,17 +487,19 @@ class TestsAndLogs(
                     withContext(Dispatchers.Main) {
                         isRecording = false
                         appendLog(activity.getString(R.string.log_recording_failed, e.message))
-                        host.endBusy(BusyTask.TEST_AUDIO)
+                        host.endBusy(request.task)
                     }
                 } finally {
                     recorder.release()
                 }
             }
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             isRecording = false
             appendLog(activity.getString(R.string.log_recording_failed, e.message))
-            host.endBusy(BusyTask.TEST_AUDIO)
+            host.endBusy(request.task)
         }
     }
 
@@ -469,35 +563,26 @@ class TestsAndLogs(
         raf.close()
     }
 
-    private fun stopAudioRecording() {
+    private fun stopAudioRecording(request: AudioRequest) {
         isRecording = false
+        audioRequest = null
         appendLog(activity.getString(R.string.log_recording_done))
-        runTestAudio()
+        if (request.embedding) runEmbedAudio(request) else runTestAudio(request)
     }
 
-    private fun runTestAudio() {
+    private fun runTestAudio(request: AudioRequest) {
         val file = audioFile ?: run {
-            host.endBusy(BusyTask.TEST_AUDIO)
+            host.endBusy(request.task)
             return
         }
         val token = tokens.getOrGenerateToken()
         host.render()
 
         appendLog(activity.getString(R.string.log_test_started, activity.getString(R.string.test_audio)))
-        CoroutineScope(Dispatchers.IO).launch {
-             try {
-                // Step 3: Encode audio
-                val bytes = file.readBytes()
-                val base64Audio = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-
-                val messages = listOf(
-                    ChatMessage("user", gson.toJsonTree(listOf(
-                        mapOf("type" to "text", "text" to activity.getString(R.string.test_prompt_audio)),
-                        mapOf("type" to "audio_url", "audio_url" to mapOf("url" to "data:audio/wav;base64,$base64Audio"))
-                    )))
-                )
-
-                val req = ChatCompletionRequest(model = "gemma-audio", messages = messages, stream = true)
+        scope.launch {
+            try {
+                val audio = android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
+                val req = TestRequests.audio(request.model, activity.getString(R.string.test_prompt_audio), audio)
 
                 withContext(Dispatchers.Main) {
                     appendLog(activity.getString(R.string.log_assistant))
@@ -510,23 +595,52 @@ class TestsAndLogs(
                 withContext(Dispatchers.Main) {
                     appendLog(activity.getString(R.string.log_test_finished, activity.getString(R.string.test_audio)))
                 }
-             } catch (e: Exception) {
-                 withContext(Dispatchers.Main) {
-                     appendLog(activity.getString(R.string.log_test_failed, activity.getString(R.string.test_audio), e.message))
-                 }
-             } finally {
-                 file.delete()
-                 host.endBusy(BusyTask.TEST_AUDIO)
-             }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    appendLog(activity.getString(R.string.log_test_failed, activity.getString(R.string.test_audio), e.message))
+                }
+            } finally {
+                file.delete()
+                host.endBusy(request.task)
+            }
         }
     }
 
-    private fun runTestVision(imageUri: Uri) {
+    /** Embed audio: the recording as one `input_audio` item. */
+    private fun runEmbedAudio(request: AudioRequest) {
+        val file = audioFile ?: run {
+            host.endBusy(request.task)
+            return
+        }
+        val token = tokens.getOrGenerateToken()
+        host.render()
+        val label = activity.getString(R.string.test_embed_audio)
+        scope.launch {
+            try {
+                val audio = android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
+                val line = embeddingRequest(TestRequests.embedAudio(request.model, audio), token) { reading, millis ->
+                    reading.logLine(activity.resources.getQuantityText(R.plurals.log_embed_part, reading.count).toString(), label, millis)
+                } ?: activity.getString(R.string.log_embed_unreadable, label)
+                withContext(Dispatchers.Main) { appendLog(line) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { appendLog(activity.getString(R.string.log_test_failed, label, e.message)) }
+            } finally {
+                file.delete()
+                host.endBusy(request.task)
+            }
+        }
+    }
+
+    private fun runTestVision(imageUri: Uri, model: String) {
         val token = tokens.getOrGenerateToken()
         host.startBusy(BusyTask.TEST_VISION)
         appendLog(activity.getString(R.string.log_test_started, activity.getString(R.string.test_vision)))
 
-        CoroutineScope(Dispatchers.IO).launch {
+        scope.launch {
             try {
                 // Encode image
                 val base64Image = getBase64EncodedImage(imageUri)
@@ -537,14 +651,8 @@ class TestsAndLogs(
                     return@launch
                 }
 
-                val messages = listOf(
-                    ChatMessage("user", gson.toJsonTree(listOf(
-                        mapOf("type" to "text", "text" to activity.getString(R.string.test_prompt_image)),
-                        mapOf("type" to "image_url", "image_url" to mapOf("url" to "data:image/jpeg;base64,$base64Image"))
-                    )))
-                )
-
-                val req = ChatCompletionRequest(model = "gemma-vision", messages = messages, stream = true)
+                val mime = activity.contentResolver.getType(imageUri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+                val req = TestRequests.vision(model, activity.getString(R.string.test_prompt_image), base64Image, mime)
 
                 withContext(Dispatchers.Main) {
                     appendLog(activity.getString(R.string.log_assistant))
@@ -557,6 +665,8 @@ class TestsAndLogs(
                 withContext(Dispatchers.Main) {
                     appendLog(activity.getString(R.string.log_test_finished, activity.getString(R.string.test_vision)))
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                  withContext(Dispatchers.Main) {
                      appendLog(activity.getString(R.string.log_test_failed, activity.getString(R.string.test_vision), e.message))
@@ -573,23 +683,23 @@ class TestsAndLogs(
                 val bytes = input.readBytes()
                 android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error encoding image", e)
             null
         }
     }
 
-    private fun runTestInference() {
+    private fun runTestInference(model: String) {
         val token = tokens.getOrGenerateToken()
         host.startBusy(BusyTask.TEST_INFERENCE)
         appendLog(activity.getString(R.string.log_test_started, activity.getString(R.string.test_inference)))
 
-        CoroutineScope(Dispatchers.IO).launch {
+        scope.launch {
             try {
                 val prompt = activity.getString(R.string.test_prompt_hello)
-                val messages = listOf(ChatMessage("user", JsonPrimitive(prompt)))
-                // Enable streaming
-                val req = ChatCompletionRequest(model = "gemma", messages = messages, stream = true)
+                val req = TestRequests.chat(model, listOf(TestRequests.userText(prompt)))
 
                 withContext(Dispatchers.Main) {
                     appendLog(activity.getString(R.string.log_user, prompt))
@@ -605,6 +715,8 @@ class TestsAndLogs(
                 withContext(Dispatchers.Main) {
                     appendLog(activity.getString(R.string.log_test_finished, activity.getString(R.string.test_inference)))
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                  withContext(Dispatchers.Main) {
                      appendLog(activity.getString(R.string.log_test_failed, activity.getString(R.string.test_inference), e.message))
@@ -615,17 +727,17 @@ class TestsAndLogs(
         }
     }
 
-    private fun runTestMultiTurn() {
+    private fun runTestMultiTurn(model: String) {
         val token = tokens.getOrGenerateToken()
         host.startBusy(BusyTask.TEST_MULTI_TURN)
         appendLog(activity.getString(R.string.log_test_started, activity.getString(R.string.test_multiturn)))
 
-        CoroutineScope(Dispatchers.IO).launch {
+        scope.launch {
             try {
                 // Turn 1
                 val firstPrompt = activity.getString(R.string.test_prompt_first)
-                val messages = mutableListOf(ChatMessage("user", JsonPrimitive(firstPrompt)))
-                var req = ChatCompletionRequest(model = "gemma", messages = messages, stream = true)
+                val messages = mutableListOf(TestRequests.userText(firstPrompt))
+                var req = TestRequests.chat(model, messages)
 
                 withContext(Dispatchers.Main) {
                     appendLog(activity.getString(R.string.log_user, firstPrompt))
@@ -637,20 +749,20 @@ class TestsAndLogs(
                     reply1 += chunk
                     activity.runOnUiThread { appendLog(chunk, newLine = false) }
                 }
-                messages.add(ChatMessage("assistant", JsonPrimitive(reply1)))
+                messages.add(ChatMessage("assistant", com.google.gson.JsonPrimitive(reply1)))
 
                 // Turn 2
                 delay(1000)
                 // Ask about the first message explicitly: "What did I just ask?" is read by
                 // small models (Gemma 4 E2B) as the current question.
                 val turn2Prompt = activity.getString(R.string.test_prompt_second)
-                messages.add(ChatMessage("user", JsonPrimitive(turn2Prompt)))
+                messages.add(TestRequests.userText(turn2Prompt))
                 withContext(Dispatchers.Main) {
                     appendLog(activity.getString(R.string.log_user, turn2Prompt))
                     appendLog(activity.getString(R.string.log_assistant))
                 }
 
-                req = ChatCompletionRequest(model = "gemma", messages = messages, stream = true)
+                req = TestRequests.chat(model, messages)
                 var reply2 = ""
                 performStreamingChatRequest(req, token) { chunk ->
                     reply2 += chunk
@@ -661,6 +773,8 @@ class TestsAndLogs(
                     appendLog(activity.getString(R.string.log_test_finished, activity.getString(R.string.test_multiturn)))
                 }
 
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { appendLog(activity.getString(R.string.log_test_failed, activity.getString(R.string.test_multiturn), e.message)) }
             } finally {
@@ -669,88 +783,288 @@ class TestsAndLogs(
         }
     }
 
+    /** Check health: the server's status and the models ready (the registry holds the count, which the server reads too). */
+    private fun runCheckHealth() {
+        val token = tokens.getOrGenerateToken()
+        host.startBusy(BusyTask.TEST_HEALTH)
+        scope.launch {
+            try {
+                val result = performGetRequest("${MainActivity.SERVER_ADDRESS}/v1/health", token)
+                withContext(Dispatchers.Main) {
+                    val ready = registry.snapshot().count { it.state == EntryState.READY }
+                    val withModels = activity.resources.getQuantityText(R.plurals.log_health, ready).toString()
+                    appendLog(HealthReading.logLine(result, ready, withModels, activity.getString(R.string.log_health_status)))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    appendLog(activity.getString(R.string.log_health_failed, e.message))
+                }
+            } finally {
+                host.endBusy(BusyTask.TEST_HEALTH)
+            }
+        }
+    }
+
+    /** Check load: the requests running in all and for each model. */
+    private fun runCheckLoad() {
+        val token = tokens.getOrGenerateToken()
+        host.startBusy(BusyTask.TEST_LOAD)
+        scope.launch {
+            try {
+                val result = performGetRequest("${MainActivity.SERVER_ADDRESS}/v1/load", token)
+                withContext(Dispatchers.Main) {
+                    appendLog(LoadReading.logLine(
+                        result, activity.getString(R.string.log_load), activity.getString(R.string.log_load_total),
+                        activity.getString(R.string.log_load_unreadable)
+                    ))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    appendLog(activity.getString(R.string.log_load_failed, e.message))
+                }
+            } finally {
+                host.endBusy(BusyTask.TEST_LOAD)
+            }
+        }
+    }
+
+    /** List models: what `GET /v1/models` answers, as "id (kind)". */
+    private fun runListModels() {
+        val token = tokens.getOrGenerateToken()
+        host.startBusy(BusyTask.TEST_LIST_MODELS)
+        scope.launch {
+            try {
+                val result = performGetRequest("${MainActivity.SERVER_ADDRESS}/v1/models", token)
+                withContext(Dispatchers.Main) {
+                    appendLog(ModelListReading.logLine(
+                        result, activity.getString(R.string.log_list_models), activity.getString(R.string.log_list_none),
+                        activity.resources.getQuantityText(R.plurals.log_list_unreadable, result.toByteArray().size).toString(),
+                    ))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { appendLog(activity.getString(R.string.log_list_failed, e.message)) }
+            } finally {
+                host.endBusy(BusyTask.TEST_LIST_MODELS)
+            }
+        }
+    }
+
+    /** Embed text: a fixed sentence; then, if Embed image already ran on this model, how alike the two are. */
+    private fun runEmbedText(model: String) {
+        val token = tokens.getOrGenerateToken()
+        host.startBusy(BusyTask.TEST_EMBED_TEXT)
+        val label = activity.getString(R.string.test_embed_text)
+        scope.launch {
+            try {
+                var reading: EmbeddingReading? = null
+                val line = embeddingRequest(TestRequests.embedText(model, activity.getString(R.string.test_embed_sentence)), token) { r, millis ->
+                    reading = r
+                    r.logLine(activity.resources.getQuantityText(R.plurals.log_embed_text, r.count).toString(), model, millis)
+                } ?: activity.getString(R.string.log_embed_unreadable, label)
+                withContext(Dispatchers.Main) {
+                    appendLog(line)
+                    reading?.let {
+                        textVector = model to it
+                        logAlike(model)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { appendLog(activity.getString(R.string.log_test_failed, label, e.message)) }
+            } finally {
+                host.endBusy(BusyTask.TEST_EMBED_TEXT)
+            }
+        }
+    }
+
+    /** Embed image: the picture the app carries (`res/raw/test_image.png`); then, if Embed text already ran on this model, how alike the two are. */
+    private fun runEmbedImage(model: String) {
+        val token = tokens.getOrGenerateToken()
+        host.startBusy(BusyTask.TEST_EMBED_IMAGE)
+        val label = activity.getString(R.string.test_embed_image)
+        scope.launch {
+            try {
+                val png = activity.resources.openRawResource(R.raw.test_image).use { it.readBytes() }
+                var reading: EmbeddingReading? = null
+                val body = TestRequests.embedImage(model, android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP))
+                val line = embeddingRequest(body, token) { r, millis ->
+                    reading = r
+                    r.logLine(activity.resources.getQuantityText(R.plurals.log_embed_part, r.count).toString(), label, millis)
+                } ?: activity.getString(R.string.log_embed_unreadable, label)
+                withContext(Dispatchers.Main) {
+                    appendLog(line)
+                    reading?.let {
+                        imageVector = model to it
+                        logAlike(model)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { appendLog(activity.getString(R.string.log_test_failed, label, e.message)) }
+            } finally {
+                host.endBusy(BusyTask.TEST_EMBED_IMAGE)
+            }
+        }
+    }
+
+    /** "Text and image alike: 0.62" once the text and the image of [model] were both embedded. Main thread. */
+    private fun logAlike(model: String) {
+        val text = textVector?.takeIf { it.first == model }?.second ?: return
+        val image = imageVector?.takeIf { it.first == model }?.second ?: return
+        val cosine = text.cosine(image) ?: return
+        appendLog(EmbeddingReading.alikeLine(activity.getString(R.string.log_alike), cosine))
+    }
+
+    /**
+     * Sends [body] to `/v1/embeddings` and turns the first vector of the answer into a line with [line] (given the reading and the
+     * time the call took); null when the answer holds no vector. Throws on an HTTP error. Off the main thread.
+     */
+    private fun embeddingRequest(body: String, token: String, line: (EmbeddingReading, Long) -> String): String? {
+        val started = System.nanoTime()
+        val answer = performPostRequest("${MainActivity.SERVER_ADDRESS}/v1/embeddings", body, token)
+        val millis = (System.nanoTime() - started) / 1_000_000
+        return EmbeddingReading.parse(answer)?.let { line(it, millis) }
+    }
+
+    /** Runs [block] on [conn] while [destroy] can still close it; the connection is closed and forgotten afterwards. */
+    private inline fun <T> tracked(conn: HttpURLConnection, block: () -> T): T {
+        connections.add(conn)
+        // A request that reached here after destroy() found the set must not outlive the activity.
+        if (!scope.isActive) conn.disconnect()
+        try {
+            return block()
+        } finally {
+            connections.remove(conn)
+            conn.disconnect()
+        }
+    }
+
+    private fun performPostRequest(urlString: String, body: String, token: String): String {
+        val conn = URL(urlString).openConnection() as HttpURLConnection
+        conn.readTimeout = READ_TIMEOUT_MS
+        tracked(conn) {
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.doOutput = true
+            OutputStreamWriter(conn.outputStream).use { it.write(body) }
+            val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_OK) return BufferedReader(InputStreamReader(conn.inputStream)).readText()
+            val errorString = try {
+                BufferedReader(InputStreamReader(conn.errorStream)).readText()
+            } catch (e: Exception) { activity.getString(R.string.log_error_unreadable) }
+            throw TestRequestFailed(code, errorString)
+        }
+    }
+
     private fun performChatRequest(req: ChatCompletionRequest, token: String): ChatCompletionResponse {
         val url = URL("${MainActivity.SERVER_ADDRESS}/v1/chat/completions")
         val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Authorization", "Bearer $token")
-        conn.doOutput = true
+        conn.readTimeout = READ_TIMEOUT_MS
+        tracked(conn) {
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.doOutput = true
 
-        val jsonInput = gson.toJson(req)
-        OutputStreamWriter(conn.outputStream).use { it.write(jsonInput) }
+            val jsonInput = gson.toJson(req)
+            OutputStreamWriter(conn.outputStream).use { it.write(jsonInput) }
 
-        val responseCode = conn.responseCode
-        if (responseCode == HttpURLConnection.HTTP_OK) {
-            val responseString = BufferedReader(InputStreamReader(conn.inputStream)).readText()
-            return gson.fromJson(responseString, ChatCompletionResponse::class.java)
-        } else {
-            val errorString = try {
-                 BufferedReader(InputStreamReader(conn.errorStream)).readText()
-            } catch (e: Exception) { activity.getString(R.string.log_error_unreadable) }
-            throw Exception("HTTP $responseCode: $errorString")
+            val responseCode = conn.responseCode
+            if (responseCode == HttpURLConnection.HTTP_OK) {
+                val responseString = BufferedReader(InputStreamReader(conn.inputStream)).readText()
+                return gson.fromJson(responseString, ChatCompletionResponse::class.java)
+            } else {
+                val errorString = try {
+                     BufferedReader(InputStreamReader(conn.errorStream)).readText()
+                } catch (e: Exception) { activity.getString(R.string.log_error_unreadable) }
+                throw Exception("HTTP $responseCode: $errorString")
+            }
         }
     }
 
     private fun performStreamingChatRequest(req: ChatCompletionRequest, token: String, onChunk: (String) -> Unit) {
         val url = URL("${MainActivity.SERVER_ADDRESS}/v1/chat/completions")
         val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Authorization", "Bearer $token")
-        conn.doOutput = true
+        conn.readTimeout = READ_TIMEOUT_MS
+        tracked(conn) {
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.doOutput = true
 
-        val jsonInput = gson.toJson(req)
-        OutputStreamWriter(conn.outputStream).use { it.write(jsonInput) }
+            val jsonInput = gson.toJson(req)
+            OutputStreamWriter(conn.outputStream).use { it.write(jsonInput) }
 
-        val responseCode = conn.responseCode
-        if (responseCode == HttpURLConnection.HTTP_OK) {
-            BufferedReader(InputStreamReader(conn.inputStream)).use { reader ->
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    val currentLine = line ?: continue
-                    if (currentLine.startsWith("data: ")) {
-                        val data = currentLine.substring(6)
-                        if (data == "[DONE]") break
+            val responseCode = conn.responseCode
+            if (responseCode == HttpURLConnection.HTTP_OK) {
+                BufferedReader(InputStreamReader(conn.inputStream)).use { reader ->
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        val currentLine = line ?: continue
+                        if (currentLine.startsWith("data: ")) {
+                            val data = currentLine.substring(6)
+                            if (data == "[DONE]") break
 
-                        try {
-                            val chunk = gson.fromJson(data, ChatCompletionChunk::class.java)
-                            val content = chunk.choices.firstOrNull()?.delta?.content
-                            if (!content.isNullOrEmpty()) {
-                                onChunk(content)
+                            try {
+                                val chunk = gson.fromJson(data, ChatCompletionChunk::class.java)
+                                val content = chunk.choices.firstOrNull()?.delta?.content
+                                if (!content.isNullOrEmpty()) {
+                                    onChunk(content)
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Error parsing chunk", e)
                             }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error parsing chunk", e)
                         }
                     }
                 }
+            } else {
+                val errorString = try {
+                     BufferedReader(InputStreamReader(conn.errorStream)).readText()
+                } catch (e: Exception) { activity.getString(R.string.log_error_unreadable) }
+                throw Exception("HTTP $responseCode: $errorString")
             }
-        } else {
-            val errorString = try {
-                 BufferedReader(InputStreamReader(conn.errorStream)).readText()
-            } catch (e: Exception) { activity.getString(R.string.log_error_unreadable) }
-            throw Exception("HTTP $responseCode: $errorString")
         }
     }
 
     private fun performGetRequest(urlString: String, token: String): String {
         val url = URL(urlString)
         val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "GET"
-        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.readTimeout = READ_TIMEOUT_MS
+        tracked(conn) {
+            conn.requestMethod = "GET"
+            conn.setRequestProperty("Authorization", "Bearer $token")
 
-        val responseCode = conn.responseCode
-        if (responseCode == HttpURLConnection.HTTP_OK) {
-            return BufferedReader(InputStreamReader(conn.inputStream)).readText()
-        } else {
-             throw Exception("HTTP $responseCode")
+            val responseCode = conn.responseCode
+            if (responseCode == HttpURLConnection.HTTP_OK) {
+                return BufferedReader(InputStreamReader(conn.inputStream)).readText()
+            } else {
+                 throw Exception("HTTP $responseCode")
+            }
         }
     }
 
     companion object {
         private const val TAG = "TestsAndLogs"
+        private const val PREFS_NAME = "tests_and_logs_prefs"
+        private const val KEY_TEST_MODEL = "test_model_id"
         private const val STATE_MIC_CARD = "mic_card_shown"
         private const val STATE_MIC_REFUSED = "mic_refused"
+        private const val STATE_AUDIO_MODEL = "audio_model"
+        private const val STATE_AUDIO_EMBEDDING = "audio_embedding"
+        private const val STATE_VISION_MODEL = "vision_model"
+        /** How long a test waits for the server to answer: Android's default would end a slow first token (an audio prompt on a CPU) early; the server's own limit for a generation is 10 minutes. */
+        private const val READ_TIMEOUT_MS = 600_000
         private const val SAMPLE_RATE = 16000
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT

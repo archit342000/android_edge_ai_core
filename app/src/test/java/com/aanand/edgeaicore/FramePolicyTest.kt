@@ -21,6 +21,19 @@ class FramePolicyTest {
     }
 
     @Test
+    fun theServerColumnIsTheReadingColumnOnlyWithTestsAndLogsOpen() {
+        assertEquals(FramePolicy.Measure.OPEN_SCREEN, FramePolicy.serverColumnMeasure(reading = false))
+        assertEquals(FramePolicy.Measure.READING, FramePolicy.serverColumnMeasure(reading = true))
+    }
+
+    @Test
+    fun aColumnIsCentredInAWiderPanelAndKeepsTheLeastPaddingInANarrowOne() {
+        assertEquals(36, FramePolicy.columnInset(width = 712, column = 640, minInset = 36))
+        assertEquals(100, FramePolicy.columnInset(width = 840, column = 640, minInset = 36))
+        assertEquals(16, FramePolicy.columnInset(width = 400, column = 640, minInset = 16))
+    }
+
+    @Test
     fun theStatusAndABareHeaderNeverMeet() {
         for (computer in listOf(true, false)) for (page in Page.entries) {
             assertEquals(false, FramePolicy.headerBare(page) && FramePolicy.headerShowsStatus(computer, page))

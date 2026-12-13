@@ -1,13 +1,13 @@
 <resources>
-    <!-- Strings of the Backend tab (BackendTab). -->
+    <!-- Strings of a model's settings (ModelPage), in the hand-off's words (edge.md: A chat model, Models a bad number, above the model's limit). -->
 
     <!-- Section labels -->
     <string name="section_engine">Engine</string>
     <string name="section_encoders">Encoders</string>
 
-    <!-- Backend tab -->
+    <!-- Engine settings -->
     <string name="backend_title">Backend</string>
-    <string name="backend_help">The chip that runs the model. Some models only work on one of them.</string>
+    <string name="backend_help">The chip that runs this model. Some models only work on one of them.</string>
     <string name="backend_cpu">CPU</string>
     <string name="backend_gpu">GPU</string>
     <string name="backend_npu">NPU</string>
@@ -23,12 +23,11 @@
     <string name="speculative_adaptive">Adaptive</string>
     <string name="encoder_vision_title">Vision encoder</string>
     <string name="encoder_audio_title">Audio encoder</string>
-    <string name="encoder_help">Where the image and sound parts of a model run. Auto follows the backend above; models without them ignore this.</string>
+    <string name="encoder_help">Where the image and sound parts of this model run. Auto follows the backend above.</string>
     <string name="encoder_auto">Auto</string>
     <string name="settings_saving">Saving</string>
     <string name="settings_saved">Saved</string>
     <string name="settings_not_saved">Not saved</string>
-    <string name="settings_note">Applies the next time the server starts.</string>
 
     <!-- The note about the running model's maximum: %1$s the model, %2$s its stated maximum, %3$s the typed size (numbers grouped) -->
     <string name="context_note_clamped">%1$s allows up to %2$s tokens, so it will run at %2$s.</string>

@@ -5,6 +5,7 @@ import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.gson.Gson
 import com.google.gson.JsonPrimitive
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -576,12 +577,14 @@ class AiEngineManagerTest {
         val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
         lateinit var job: kotlinx.coroutines.Job
         factory.engine.onCreateConversation = { job.cancel() } // the client goes away while the history is rebuilt
-        job = launch(Dispatchers.Default) {
+        // LAZY: the callback reads `job`, so the job must be assigned before it can run
+        job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
             manager.generateConversationResponseAsync(
                 state = chatState("c1"), messages = listOf(userChat("hi")),
                 onToken = {}, onComplete = { _, _, _ -> }, onErrorCallback = { errors.add(it) }
             )
         }
+        job.start()
         job.join()
 
         assertEquals(0, factory.engine.conversations[0].sent) // decoding never started
@@ -605,12 +608,13 @@ class AiEngineManagerTest {
         manager.loadModel(modelFile(), "CPU")
         lateinit var job: kotlinx.coroutines.Job
         factory.engine.onSendMessage = { job.cancel() } // the client goes away just as decoding starts
-        job = launch(Dispatchers.Default) {
+        job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
             manager.generateConversationResponseAsync(
                 state = chatState("c1"), messages = listOf(userChat("hi")),
                 onToken = {}, onComplete = { _, _, _ -> }, onErrorCallback = {}
             )
         }
+        job.start()
         job.join()
         assertTrue(factory.engine.conversations[0].cancelCount >= 1) // native decoding was told to stop
 
@@ -1393,5 +1397,30 @@ class AiEngineManagerTest {
         assertTrue(factory.engine.conversations[0].closed)
         manager.request(listOf(userChat("one"), assistantChat("calling"), userChat("two")))
         assertEquals(2, factory.engine.conversations.size) // no cache hit
+    }
+
+    @Test
+    fun anInputAudioPartBecomesAudioBytesInOrderWithTheText() {
+        val manager = newManager(FakeEngineFactory())
+        val message = Gson().fromJson(
+            """{"role":"user","content":[{"type":"text","text":"transcribe"},{"type":"input_audio","input_audio":{"data":"aGk=","format":"wav"}}]}""",
+            ChatMessage::class.java
+        )
+        val contents = manager.toLiteRTMessage(message, emptyMap()).contents.contents
+        assertEquals(2, contents.size)
+        assertEquals("transcribe", (contents[0] as com.google.ai.edge.litertlm.Content.Text).text)
+        // Content.AudioBytes compares its array by identity: compare the bytes themselves
+        assertTrue("hi".toByteArray().contentEquals((contents[1] as com.google.ai.edge.litertlm.Content.AudioBytes).bytes))
+    }
+
+    @Test
+    fun anAudioUrlPartIsNoLongerReadAsAudio() {
+        // 4.0.0 break: audio_url was removed (the request is refused before this point; here it adds no audio)
+        val manager = newManager(FakeEngineFactory())
+        val message = Gson().fromJson(
+            """{"role":"user","content":[{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,aGk="}}]}""", ChatMessage::class.java
+        )
+        val contents = manager.toLiteRTMessage(message, emptyMap()).contents.contents
+        assertTrue(contents.none { it is com.google.ai.edge.litertlm.Content.AudioBytes })
     }
 }

@@ -145,6 +145,8 @@
         <item name="titleTextColor">@color/console_fg</item>
         <item name="android:minHeight">@dimen/top_bar_height</item>
         <item name="contentInsetStart">@dimen/console_page_padding_phone</item>
+        <!-- A model page's Back sits level with the title, not at the bar's foot. -->
+        <item name="buttonGravity">center_vertical</item>
     </style>
 
     <!-- Navigation: bottom bar (phone), rail (600 to 1023), navigation panel (1024 and over). -->
@@ -155,6 +157,8 @@
 
     <style name="Widget.Console.NavIndicator.Rail" parent="Widget.Material3.NavigationRailView.ActiveIndicator">
         <item name="android:color">@color/console_accent_soft</item>
+        <item name="android:width">@dimen/rail_tile</item>
+        <item name="android:height">@dimen/rail_tile</item>
         <item name="shapeAppearance">@style/ShapeAppearance.Console.Small</item>
     </style>
 
@@ -184,7 +188,9 @@
         <item name="itemRippleColor">@color/console_well_ripple</item>
         <item name="itemActiveIndicatorStyle">@style/Widget.Console.NavIndicator.Rail</item>
         <item name="itemBackground">@drawable/nav_item_background</item>
-        <item name="itemMinHeight">@dimen/piece_touch</item>
+        <item name="itemMinHeight">@dimen/rail_tile</item>
+        <item name="itemPaddingTop">@dimen/nav_item_inset_none</item>
+        <item name="itemPaddingBottom">@dimen/nav_item_inset_none</item>
         <item name="labelVisibilityMode">unlabeled</item>
         <item name="menuGravity">top</item>
     </style>
@@ -311,6 +317,34 @@
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="enableEdgeToEdge">true</item>
+    </style>
+
+    <!-- Confirm row (7.8, "Asking first, in place"; edge.mjs askRow): the boxed row that turns into its question, then a red verb and an
+         Outline Keep of equal width. Solid, like every boxed row (the sphere's dots never show through). ConfirmRowView drives it. -->
+    <style name="Widget.Console.ConfirmRow" parent="">
+        <item name="android:background">@drawable/rows_boxed</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:clipChildren">false</item>
+        <item name="android:clipToPadding">false</item>
+        <item name="android:paddingStart">@dimen/confirm_row_padding_horizontal</item>
+        <item name="android:paddingEnd">@dimen/confirm_row_padding_horizontal</item>
+        <item name="android:paddingTop">@dimen/confirm_row_padding_vertical</item>
+        <item name="android:paddingBottom">@dimen/confirm_row_padding_vertical</item>
+    </style>
+
+    <!-- Drop-down (7.2, Part 6; edge.mjs pick()): the closed box, 48 tall, that opens a bottom sheet of options (sheet_pick.xml). DropdownView drives it. -->
+    <style name="Widget.Console.Dropdown" parent="">
+        <item name="android:background">@drawable/dropdown_box</item>
+        <item name="android:foreground">@drawable/focus_ring_control</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">@dimen/piece_touch</item>
+        <item name="android:paddingStart">@dimen/dropdown_padding_horizontal</item>
+        <item name="android:paddingEnd">@dimen/dropdown_padding_horizontal</item>
+        <item name="android:clipChildren">false</item>
+        <item name="android:clipToPadding">false</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
     </style>
 
     <!-- Progress bar (7.12): a known amount. -->

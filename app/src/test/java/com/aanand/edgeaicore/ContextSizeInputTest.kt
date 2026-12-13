@@ -77,7 +77,8 @@ class ContextSizeInputTest {
             help
         )
         assertTrue("the help names the dynamic default", help.contains(ContextSizeInput.grouped(ContextLimit.DYNAMIC_DEFAULT)))
-        assertEquals("Check the context size on the Backend tab.", string("strings_server", "context_size_check_backend"))
+        // Follows the hand-off screen backend-bad: the model has its own page now (it said "in the model’s settings").
+        assertEquals("Check the context size on the model’s page.", string("strings_server", "context_size_check_backend"))
 
         val fixed = requireNotNull(ContextSizeInput.noteFor("65536", ContextReading("Qwen3-0.6B", 4096, false, null, 4096)))
         assertEquals(

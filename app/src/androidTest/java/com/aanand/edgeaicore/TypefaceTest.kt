@@ -49,7 +49,7 @@ class TypefaceTest {
                 assertFont(activity, "the headline", activity.findViewById(R.id.tv_headline), R.font.sora_bold)
                 assertFont(activity, "the status label", activity.findViewById(R.id.tv_status_word), R.font.jetbrains_mono_regular)
                 assertFont(activity, "the address line", activity.findViewById(R.id.tv_server_address), R.font.jetbrains_mono_regular)
-                assertFont(activity, "the Select model button", activity.findViewById(R.id.btn_select_model), R.font.instrument_sans_medium)
+                assertFont(activity, "the Add model button", activity.findViewById(R.id.btn_add_model), R.font.instrument_sans_medium)
                 assertFont(activity, "the Run server label", activity.findViewById(R.id.switch_enable_server), R.font.instrument_sans_medium)
                 assertFont(activity, "the log", activity.findViewById(R.id.tv_logs), R.font.jetbrains_mono_regular)
                 assertFont(activity, "a plain line", activity.findViewById(R.id.tv_status), R.font.instrument_sans_regular)

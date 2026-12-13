@@ -126,8 +126,9 @@ class ConsoleTokensTest {
 
     @Test
     fun theHelperLinesOfEveryTabTakeTheBodyLineHeight() {
+        // (The Server page's count follows `server`: the model row and the facts moved out, the row's state line is in row_server_model.)
         // Small helper lines are 1.6 tall wherever a tab has them; nav labels and the status line's aside keep the plain small text.
-        for ((file, lines) in mapOf("page_tokens.xml" to 3, "page_server.xml" to 7, "fold_diagnostics_body.xml" to 4)) {
+        for ((file, lines) in mapOf("page_tokens.xml" to 3, "page_server.xml" to 2, "fold_diagnostics_body.xml" to 4)) {
             val page = File(RES_DIR, "layout/$file").readText()
             val plain = Regex("TextAppearance\\.Console\\.Small\"").findAll(page).count()
             assertEquals("$file: plain Small lines (only the status line's aside may be one)", if (file == "page_server.xml") 1 else 0, plain)
@@ -194,7 +195,10 @@ class ConsoleTokensTest {
             "sheet_handle_width" to 36.0, "sheet_handle_height" to 4.0, "sheet_handle_radius" to 2.0, // rule book Part 6
             "explain_card_padding" to 14.0, "explain_card_gap" to 10.0, "explain_button_padding" to 6.0, // edge.mjs explain()
             "drawing_size" to 44.0, // edge.mjs tokens-empty, drawing('empty', 44)
+            "models_empty_padding_top" to 40.0, "models_empty_text_max_width" to 320.0, "model_chevron_size" to 16.0, // edge.mjs models-empty: padding 40px, max-width 20rem
             "hero_line_max_width" to 336.0, // edge.mjs hero(): max-width 21rem
+            "rail_tile" to 48.0, // docs/apps/edge.md "Server on a tablet (rail)": each tab in the rail is 48 by 48
+            "settings_measure" to 640.0, // rule book 2.3 (a reading column, CAR-2): 40rem
             "server_measure" to 512.0, // edge.mjs W(): the column's max-width 32rem
             "brand_head_height" to 44.0, "brand_head_padding" to 8.0, "brand_head_gap" to 10.0, "brand_head_margin_bottom" to 8.0, // kit.css .brand
             "brand_mark_size" to 26.0, // kit.css navx(): mark(26); rule book 2.8 rule 9

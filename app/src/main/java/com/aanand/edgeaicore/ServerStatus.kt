@@ -31,11 +31,37 @@ enum class StatusReason(val kind: ServerStatus) {
     PROBE_KILLED(ServerStatus.ERROR),
 }
 
+/** One model's state as the server status reports it (the notification and the Server tab read these). */
+data class ModelLine(
+    val id: String, val kind: EntryKind, val state: EntryState, val reason: String? = null,
+    /** With [neededBytes]: set when a load was refused because memory is short. */
+    val freeBytes: Long? = null, val neededBytes: Long? = null,
+    /** Whether the service loads it on start (the Server tab lists only these). */
+    val keepLoaded: Boolean = false, val sizeBytes: Long = 0,
+    /** The backend it runs on (the one in use once loaded), else the one chosen. */
+    val backend: String = ModelEntry.DEFAULT_BACKEND
+) {
+    companion object {
+        /** [activeBackend] is the backend the loaded engine really runs on (it may differ from the chosen one after a GPU fallback). */
+        fun of(entry: ModelEntry, activeBackend: String? = null) = ModelLine(
+            entry.id, entry.kind, entry.state, entry.failureReason, entry.refusedFreeBytes, entry.refusedNeededBytes,
+            entry.keepLoaded, entry.sizeBytes, activeBackend ?: entry.backend
+        )
+    }
+}
+
 /**
  * A server status: its [reason] (and from it the [kind], which decides what the UI allows), a [detail] line shown to the
- * person and, while a model is running or kept, the [context] of that model.
+ * person, while a model is running or kept the [context] of that model, and the [models] with their own states. The server
+ * is READY when its listener is up and at least one model is READY.
  */
-data class ServerStatusSnapshot(val reason: StatusReason, val detail: String, val context: ContextReading? = null) {
+data class ServerStatusSnapshot(
+    val reason: StatusReason,
+    val detail: String,
+    val context: ContextReading? = null,
+    /** The state of every model the server holds (empty when none is added), beside the server's own state. */
+    val models: List<ModelLine> = emptyList()
+) {
     val kind: ServerStatus get() = reason.kind
 
     companion object {

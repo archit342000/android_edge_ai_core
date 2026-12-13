@@ -6,6 +6,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * The Server tab's Select model and its copying state are gone (AEAC-62, following the screen `server-off`: with no model the one
+ * Main button is Add model, which opens the Models tab; copying moved to the Models tab). The cases that checked them
+ * (the error action waiting for a copy, Run server waiting for a copy, Select model busy) went with them.
+ */
 class ControlsPolicyTest {
     private fun state(
         kind: ServerStatus = ServerStatus.OFF,
@@ -31,10 +36,10 @@ class ControlsPolicyTest {
     }
 
     @Test
-    fun offWithoutAModelSaysSelectAModelFirst() {
+    fun offWithoutAModelSaysAddAModelFirst() {
         val c = state(ServerStatus.OFF, model = false)
         assertFalse(c.switchEnabled)
-        assertEquals(OffReason.SELECT_MODEL_FIRST, c.switchReason)
+        assertEquals(OffReason.ADD_MODEL_FIRST, c.switchReason)
     }
 
     @Test
@@ -58,23 +63,14 @@ class ControlsPolicyTest {
     }
 
     @Test
-    fun anErrorOffersTryAgainWithAModelAndSelectModelWithout() {
+    fun anErrorOffersTryAgainWithAModelAndAddModelWithout() {
         val withModel = state(ServerStatus.ERROR)
         assertEquals(ErrorAction.TRY_AGAIN, withModel.errorAction)
         assertTrue(withModel.switchEnabled)
         assertFalse(withModel.switchChecked)
         val noModel = state(ServerStatus.ERROR, model = false)
-        assertEquals(ErrorAction.SELECT_MODEL, noModel.errorAction)
-        assertEquals(OffReason.SELECT_MODEL_FIRST, noModel.switchReason)
-    }
-
-    @Test
-    fun theErrorActionWaitsForAModelCopy() {
-        assertTrue(state(ServerStatus.ERROR).errorActionEnabled)
-        val copying = state(ServerStatus.ERROR, busy = setOf(BusyTask.MODEL_COPY))
-        assertEquals(ErrorAction.TRY_AGAIN, copying.errorAction)
-        assertFalse(copying.errorActionEnabled)
-        assertFalse(state(ServerStatus.ERROR, model = false, busy = setOf(BusyTask.MODEL_COPY)).errorActionEnabled)
+        assertEquals(ErrorAction.ADD_MODEL, noModel.errorAction)
+        assertEquals(OffReason.ADD_MODEL_FIRST, noModel.switchReason)
     }
 
     @Test
@@ -107,15 +103,6 @@ class ControlsPolicyTest {
         val c = state(ServerStatus.OFF, busy = setOf(BusyTask.TEST_AUDIO))
         assertFalse(c.tests.getValue(BusyTask.TEST_AUDIO).enabled)
         assertEquals(OffReason.START_SERVER_FIRST, c.testsReason)
-    }
-
-    @Test
-    fun aModelCopyKeepsTheSwitchOffAndSelectModelBusy() {
-        val c = state(ServerStatus.OFF, model = false, busy = setOf(BusyTask.MODEL_COPY))
-        assertFalse(c.switchEnabled)
-        assertEquals(OffReason.WAIT_FOR_COPY, c.switchReason)
-        assertEquals(ControlState(enabled = false, busy = true), c.selectModel)
-        assertTrue(c.working)
     }
 
     @Test
@@ -195,24 +182,14 @@ class ControlsPolicyTest {
     )
 
     @Test
-    fun noModelIsOffWithSelectModelAsTheMainButtonAndNoModelBox() {
+    fun noModelIsOffWithAddModelAsTheMainButtonAndNoModelBox() {
         val c = serverState(StatusReason.NO_MODEL, model = false)
-        assertTrue(c.selectModelAsMain)
+        assertTrue(c.addModelAsMain)
         assertFalse(c.showModelBox)
         assertNull(c.errorAction)
-        assertEquals(RunLine.SELECT_MODEL_FIRST, c.run)
+        assertEquals(RunLine.ADD_MODEL_FIRST, c.run)
         assertEquals(HeroLine.NO_MODEL, c.hero)
-        assertFalse(c.showBackendRow)
-    }
-
-    @Test
-    fun aModelBeingCopiedShowsTheBoxAndMakesRunServerWait() {
-        val c = serverState(StatusReason.STOPPED, model = false, busy = setOf(BusyTask.MODEL_COPY))
-        assertFalse(c.selectModelAsMain)
-        assertTrue(c.showModelBox)
-        assertEquals(RunLine.WAIT_FOR_COPY, c.run)
-        assertEquals(HeroLine.COPYING, c.hero)
-        assertTrue(c.working)
+        assertNull(c.failedModel)
     }
 
     @Test
@@ -243,17 +220,37 @@ class ControlsPolicyTest {
     }
 
     @Test
-    fun aFileFaultOffersSelectModelUntilAnotherFileIsPicked() {
+    fun aFileFaultOffersAddModelUntilAnotherModelIsAdded() {
         for (reason in listOf(StatusReason.MODEL_MISSING, StatusReason.UNSUPPORTED_MODEL)) {
-            assertEquals(ErrorAction.SELECT_MODEL, serverState(reason).errorAction)
+            assertEquals(ErrorAction.ADD_MODEL, serverState(reason).errorAction)
             assertEquals(ErrorAction.TRY_AGAIN, serverState(reason, replaced = true).errorAction)
-            assertEquals(ErrorAction.SELECT_MODEL, serverState(reason, model = false).errorAction)
+            assertEquals(ErrorAction.ADD_MODEL, serverState(reason, model = false).errorAction)
         }
         for (reason in listOf(StatusReason.LOAD_FAILED, StatusReason.VERIFICATION_FAILED, StatusReason.PORT_IN_USE)) {
             assertEquals(ErrorAction.TRY_AGAIN, serverState(reason).errorAction)
         }
-        assertTrue(serverState(StatusReason.LOAD_FAILED).showBackendRow)
-        assertFalse(serverState(StatusReason.PORT_IN_USE).showBackendRow)
+        // Port in use keeps its own words (server-port), never the amber notice.
+        assertNull(serverState(StatusReason.PORT_IN_USE).failedModel)
+        // Follows server-failed: no Backend row any more; the rows (each saying why) are the box, and the line says none could load.
+        assertTrue(serverState(StatusReason.LOAD_FAILED).showModelBox)
+        assertEquals(HeroLine.NONE_LOADED, serverState(StatusReason.LOAD_FAILED).hero)
+    }
+
+    private fun line(id: String, state: EntryState, needed: Long? = null) =
+        ModelLine(id, EntryKind.CHAT, state, null, null, needed, keepLoaded = true)
+
+    @Test
+    fun aFailedModelBesideAReadyOneIsAnAmberNoticeWithTryAgain() {
+        val models = listOf(line("a", EntryState.READY), line("b", EntryState.FAILED, needed = 5L))
+        val c = ControlsPolicy.compute(ControlsState(ServerStatusSnapshot(StatusReason.RUNNING, "d", reading, models), PendingAction.NONE, true, true, emptySet(), models = models))
+        assertEquals("b", c.failedModel?.id)
+        assertEquals(ServerStatus.READY, c.kind)
+        assertNull(c.errorAction)
+        // Nothing serves: the failure is the red notice, not the amber one.
+        val none = listOf(line("a", EntryState.FAILED), line("b", EntryState.FAILED))
+        val bad = ControlsPolicy.compute(ControlsState(ServerStatusSnapshot(StatusReason.LOAD_FAILED, "d", null, none), PendingAction.NONE, true, true, emptySet(), models = none))
+        assertNull(bad.failedModel)
+        assertEquals(ErrorAction.TRY_AGAIN, bad.errorAction)
     }
 
     @Test

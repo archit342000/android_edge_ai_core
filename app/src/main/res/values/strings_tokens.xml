@@ -43,7 +43,6 @@
     <string name="delete_token_body">Apps that use it lose access. This cannot be undone.</string>
 
     <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
-    <string name="log_token_restored">Restored the saved API token.</string>
     <string name="log_backed_up">Tokens backed up to %1$s</string>
     <string name="log_backup_failed">Backup failed: %1$s</string>
     <string name="log_restored">Tokens restored from %1$s</string>

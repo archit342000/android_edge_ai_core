@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "4.0.0",
+      "changes": [
+        "Several models at once: chat and embedding models are added on the Models tab, each with its own settings, and kept loaded together within the phone's memory",
+        "New POST /v1/embeddings in OpenAI's shape on embedding models such as EmbeddingGemma 2, with images and audio as content parts",
+        "GET /v1/models lists every ready model with its kind and input modes, and GET /v1/models/{id} and OpenAI's 404 for unknown URLs are new",
+        "Breaking: every chat and embeddings request must name its model; an unknown model is 404, and chat while a model loads is 503",
+        "Breaking: audio_url is replaced by OpenAI's input_audio part",
+        "Breaking: /health no longer names a backend (it is in each model's entry); health and load describe all models",
+        "The Models tab lists every model; the Server tab shows the ones kept loaded with their state and why one could not load"
+      ]
+    },
+    {
       "version": "3.0.0",
       "changes": [
         "New look on the Console at Rest design system: Server, Backend, Tokens and Tests and logs redrawn, with the sphere, new icons and a notification that follows the server's state",

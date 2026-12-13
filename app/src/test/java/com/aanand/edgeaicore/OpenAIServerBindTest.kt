@@ -125,4 +125,10 @@ class OpenAIServerBindTest {
             }
         }
     }
+
+    @Test
+    fun theResponseWriteTimeoutOutlastsAGenerationAndIsNotNettysTenSeconds() {
+        // Netty's default of 10 s dropped an audio chat request whose first token came later on a CPU; the device check proves it (docs/testing-on-device.md).
+        assertEquals(660, OpenAIServer.RESPONSE_WRITE_TIMEOUT_SECONDS)
+    }
 }

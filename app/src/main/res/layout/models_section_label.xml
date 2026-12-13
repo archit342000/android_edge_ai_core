@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The label over one kind of model (Chat, Embedding): the section name, as the other reading screens have it. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/console_space_16"
+    android:layout_marginBottom="@dimen/console_space_8"
+    android:textAppearance="@style/TextAppearance.Console.Label" />

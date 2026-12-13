@@ -36,7 +36,7 @@ import dev.architanand.console.views.R as ConsoleR
 /**
  * The app's one activity: the frame around the tabs (navigation by width, the sphere, the status receiver, the
  * activity-result launchers) and [render], the one place every control's state is computed. Each tab's views and code
- * live in its own class ([ServerTab], [TestsAndLogs], [BackendTab], [TokensTab]), which applies the part it is handed.
+ * live in its own class ([ServerTab], [TestsAndLogs], [ModelsTab], [ModelPage], [TokensTab]), which applies the part it is handed.
  */
 class MainActivity : AppCompatActivity(), TabHost {
 
@@ -49,7 +49,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var serverScrolledPastOpen = false
     private var solid = false
     private lateinit var pageServer: android.view.View
-    private lateinit var pageBackend: android.view.View
+    private lateinit var pageModels: android.view.View
+    private lateinit var pageModel: android.view.View
     private lateinit var pageTokens: android.view.View
 
     // Console at Rest UI. Control state is decided by ControlsPolicy and applied only from render().
@@ -60,19 +61,29 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var tvHeaderStatusWord: TextView? = null
     private val busy = mutableSetOf<BusyTask>()
 
+    /** The model whose own page shows under the Models tab; null: the list. */
+    private var settingsOf: String? = null
+
+    /** The tab a model's page was opened from (Models, or Server for its model rows): where Back goes. */
+    private var modelOrigin = R.id.nav_models
+
     private lateinit var serverTab: ServerTab
     private lateinit var testsAndLogs: TestsAndLogs
-    private lateinit var backendTab: BackendTab
+    private lateinit var modelsTab: ModelsTab
+    private lateinit var modelPage: ModelPage
     private lateinit var tokensTab: TokensTab
 
     override val activity: AppCompatActivity get() = this
 
-    /** Back returns to Server from the other pages; on Server it is off, so Back leaves the app. */
+    /** Back returns from a model's page to the list and from the other pages to Server; on Server it is off, so Back leaves the app. */
     private val backToServer = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            showPage(R.id.nav_server)
+            goBack()
         }
     }
+
+    /** The registry changed (a model was added, loaded, failed or unloaded, possibly on another thread): show the list again. */
+    private val registryListener: (List<ModelEntry>) -> Unit = { runOnUiThread { render() } }
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -100,10 +111,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         uri?.let { tokensTab.onRestoreUri(it) }
     }
 
-    private val selectModelLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    private val addModelLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             result.data?.data?.let { uri ->
-                serverTab.onModelPicked(uri)
+                modelsTab.onModelPicked(uri)
             }
         }
     }
@@ -141,6 +152,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         testsAndLogs.logProbeResult()
         // The network may have changed while the app was away.
         serverTab.refreshNetworkAddress()
+        ModelRegistry.getInstance(this).addListener(registryListener)
         render()
         sphere.start()
         ui.resume()
@@ -149,6 +161,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun onPause() {
         super.onPause()
         unregisterReceiver(statusReceiver)
+        ModelRegistry.getInstance(this).removeListener(registryListener)
         serverTab.stopReadingAddress()
         sphere.stop()
         ui.pause()
@@ -156,12 +169,15 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun onDestroy() {
         if (::ui.isInitialized) ui.dismissSheet()
+        if (::testsAndLogs.isInitialized) testsAndLogs.destroy()
         super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PAGE, currentPage)
+        outState.putString(STATE_MODEL, settingsOf)
+        outState.putInt(STATE_MODEL_ORIGIN, modelOrigin)
         outState.putBoolean(STATE_FOLD_OPEN, testsAndLogs.isFoldOpen)
         testsAndLogs.saveState(outState)
         outState.putString(STATE_TOKEN_FAILURE, tokensTab.failureName)
@@ -185,10 +201,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         return super.dispatchTouchEvent(ev)
     }
 
-    /** Escape closes the top layer (rule book 7.14): on Backend or Tokens that is the page, so it returns to Server. */
+    /** Escape closes the top layer (rule book 7.14): a model's page returns to the list, Models or Tokens to Server. */
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_ESCAPE && backToServer.isEnabled) {
-            showPage(R.id.nav_server)
+            goBack()
             return true
         }
         return super.onKeyUp(keyCode, event)
@@ -207,9 +223,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         ivHeaderStatusLight = findViewById(R.id.iv_header_status_light)
         tvHeaderStatusWord = findViewById(R.id.tv_header_status_word)
         // Every tab binds its views before any of them restores, logs or asks for render().
-        backendTab = BackendTab(this)
+        modelPage = ModelPage(this)
+        modelsTab = ModelsTab(this, addModelLauncher)
         tokensTab = TokensTab(this, backupTokensLauncher, restoreTokensLauncher)
-        serverTab = ServerTab(this, backendTab, selectModelLauncher, notificationPermissionLauncher, batteryExemptionLauncher)
+        serverTab = ServerTab(this, modelPage, notificationPermissionLauncher, batteryExemptionLauncher)
         testsAndLogs = TestsAndLogs(this, tokensTab, selectImageLauncher, requestPermissionLauncher, ::onFoldOpenChanged)
 
         // Navigation UI
@@ -218,16 +235,24 @@ class MainActivity : AppCompatActivity(), TabHost {
         navRail = findViewById(R.id.nav_rail)
         navPanel = findViewById(R.id.nav_panel)
         pageServer = findViewById(R.id.page_server)
-        pageBackend = findViewById(R.id.page_backend)
+        pageModels = findViewById(R.id.page_models)
+        pageModel = findViewById(R.id.page_model)
         pageTokens = findViewById(R.id.page_tokens)
-        bottomNav?.setOnItemSelectedListener { showPage(it.itemId) }
-        navRail?.setOnItemSelectedListener { showPage(it.itemId) }
-        navPanel?.setNavigationItemSelectedListener { showPage(it.itemId) }
+        bottomNav?.setOnItemSelectedListener { openTab(it.itemId) }
+        navRail?.setOnItemSelectedListener { openTab(it.itemId) }
+        navPanel?.setNavigationItemSelectedListener { openTab(it.itemId) }
+        // Pressing Models again, on a model's page, shows the list.
+        bottomNav?.setOnItemReselectedListener { openTab(it.itemId) }
+        navRail?.setOnItemReselectedListener { openTab(it.itemId) }
         navRail?.let { rail ->
             // Icons only: each keeps its title as its spoken name and gets it as a tip.
             for (i in 0 until rail.menu.size()) {
                 val item = rail.menu.getItem(i)
-                rail.findViewById<View>(item.itemId)?.let { TooltipCompat.setTooltipText(it, item.title) }
+                rail.findViewById<View>(item.itemId)?.let {
+                    TooltipCompat.setTooltipText(it, item.title)
+                    // The focus ring is the tab's foreground: the checked tile is a child and would cover a ring drawn in the background.
+                    it.foreground = ContextCompat.getDrawable(this, R.drawable.nav_rail_focus_ring)
+                }
             }
         }
         // Pressing the mark sends a ripple through the sphere (rule book 2.8 rule 9). The whole head is the target: 52 tall.
@@ -239,20 +264,28 @@ class MainActivity : AppCompatActivity(), TabHost {
             serverScrolledPastOpen = y > openUntilScroll
             updateSphereStrength()
         }
+        val readingColumn = resources.getDimensionPixelSize(R.dimen.settings_measure)
+        for (panel in listOf(R.id.models_panel, R.id.model_panel, R.id.tokens_panel)) {
+            ReadingColumn.attach(findViewById(panel)) { readingColumn }
+        }
         fillToBottom(pageServer, R.id.server_column)
-        fillToBottom(pageBackend, R.id.backend_panel)
+        fillToBottom(pageModels, R.id.models_panel)
+        fillToBottom(pageModel, R.id.model_panel)
         fillToBottom(pageTokens, R.id.tokens_panel)
         setUpEdgeToEdge()
         attachFrosts()
 
         // Saved state, in the order it has always been restored (the log lines follow it).
         tokensTab.restore(savedInstanceState?.getString(STATE_TOKEN_FAILURE))
-        backendTab.restore()
+        modelsTab.restore()
         serverTab.restore()
         testsAndLogs.restore()
         testsAndLogs.restoreState(savedInstanceState)
 
         testsAndLogs.setFoldOpen(savedInstanceState?.getBoolean(STATE_FOLD_OPEN) == true, animate = false)
+        // A model's page is restored after a turn or a night switch, when the model is still there.
+        settingsOf = savedInstanceState?.getString(STATE_MODEL)?.takeIf { ModelRegistry.getInstance(this).get(it) != null }
+        modelOrigin = savedInstanceState?.getInt(STATE_MODEL_ORIGIN, R.id.nav_models) ?: R.id.nav_models
         showPage(savedInstanceState?.getInt(STATE_PAGE, R.id.nav_server) ?: R.id.nav_server, animate = false)
         render()
     }
@@ -264,10 +297,12 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun render() {
         val status = ServerStatusStore.current
         val probing = if (ContextProbeStore.running != null) setOf(BusyTask.PROBE_CONTEXT) else emptySet()
+        val models = serverTab.models(status)
         val c = ControlsPolicy.compute(
             ControlsState(
                 status, serverTab.pendingAction, serverTab.hasModel, tokensTab.hasToken, busy + probing,
-                NetworkSetting.get(this), serverTab.replacedSinceFailure,
+                NetworkSetting.get(this), serverTab.replacedSinceFailure, models,
+                testsAndLogs.testModel(ModelRegistry.getInstance(this).snapshot()), testsAndLogs.isFoldOpen
             )
         )
         val word = getString(statusWordRes(c.kind))
@@ -278,7 +313,8 @@ class MainActivity : AppCompatActivity(), TabHost {
 
         serverTab.render(c, status, word)
         testsAndLogs.render(c)
-        backendTab.render(status)
+        modelsTab.render()
+        modelPage.render(status)
         tokensTab.render(c)
     }
 
@@ -300,8 +336,29 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun ripple() = sphere.ripple()
 
-    override fun openBackend() {
-        showPage(R.id.nav_backend)
+    override fun openModel(id: String) {
+        // Back returns to where the page was opened from: the Server tab's rows, or the Models list.
+        modelOrigin = if (currentPage == R.id.nav_server) R.id.nav_server else R.id.nav_models
+        settingsOf = id
+        showPage(R.id.nav_models)
+    }
+
+    override fun openModels() {
+        openTab(R.id.nav_models)
+    }
+
+    override fun modelAdded() = serverTab.modelAdded()
+
+    /** A tab was chosen: the Models tab shows its list, not the page of the model last opened. */
+    private fun openTab(itemId: Int): Boolean {
+        modelPage.leave()
+        settingsOf = null
+        return showPage(itemId)
+    }
+
+    /** Back or Escape: a model's page returns to the list, any other page but Server to Server. */
+    private fun goBack() {
+        openTab(if (settingsOf != null) modelOrigin else R.id.nav_server)
     }
 
     override fun showReason(view: TextView, reason: OffReason?) {
@@ -311,16 +368,22 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** Shows one page: its visibility, the top bar title, the selected navigation item, Back and the sphere's strength. */
     private fun showPage(itemId: Int, animate: Boolean = true): Boolean {
+        val openModel = settingsOf.takeIf { itemId == R.id.nav_models }
         val (page, title) = when (itemId) {
-            R.id.nav_server -> pageServer to R.string.nav_server
-            R.id.nav_backend -> pageBackend to R.string.nav_backend
-            R.id.nav_tokens -> pageTokens to R.string.nav_tokens
+            R.id.nav_server -> pageServer to getString(R.string.nav_server)
+            R.id.nav_models -> if (openModel != null) pageModel to openModel else pageModels to getString(R.string.nav_models)
+            R.id.nav_tokens -> pageTokens to getString(R.string.nav_tokens)
             else -> return false
         }
         val changed = currentPage != itemId || page.visibility != View.VISIBLE
         currentPage = itemId
-        for (p in listOf(pageServer, pageBackend, pageTokens)) p.visibility = if (p === page) View.VISIBLE else View.GONE
-        toolbar.title = getString(title)
+        for (p in listOf(pageServer, pageModels, pageModel, pageTokens)) p.visibility = if (p === page) View.VISIBLE else View.GONE
+        toolbar.title = title
+        if (openModel != null) modelPage.show(openModel)
+        // A model's page has Back in its top bar, to the list it was opened from.
+        toolbar.navigationIcon = if (openModel != null) ContextCompat.getDrawable(this, R.drawable.ic_back) else null
+        toolbar.navigationContentDescription = if (openModel != null) getString(R.string.nav_back) else null
+        toolbar.setNavigationOnClickListener { goBack() }
         showTopBarFor(itemId)
         applyFrame(itemId)
         bottomNav?.menu?.findItem(itemId)?.isChecked = true
@@ -353,14 +416,14 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /**
      * The rail and navigation-panel frames follow the tab ([FramePolicy]): on Server the piece is solid and its frost hidden, the
-     * header is bare (no panel, the dots give way to its name, no light, word or tick rule); on Backend and Tokens the piece is
+     * header is bare (no panel, the dots give way to its name, no light, word or tick rule); on Models and Tokens the piece is
      * the frosted glass again and the header is the panel, at 1024 and over with its light, word and tick rule. The phone has
      * none of these views and keeps [showTopBarFor].
      */
     private fun applyFrame(itemId: Int) {
         if (findViewById<View?>(R.id.frame_row) == null) return
         val page = when (itemId) {
-            R.id.nav_backend -> Page.BACKEND
+            R.id.nav_models -> Page.MODELS
             R.id.nav_tokens -> Page.TOKENS
             else -> if (testsAndLogs.isFoldOpen) Page.SERVER_READING else Page.SERVER
         }
@@ -485,12 +548,17 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private fun reasonRes(reason: OffReason) = when (reason) {
-        OffReason.SELECT_MODEL_FIRST -> R.string.reason_select_model_first
-        OffReason.WAIT_FOR_COPY -> R.string.reason_wait_for_copy
+        OffReason.ADD_MODEL_FIRST -> R.string.reason_add_model_first
         OffReason.START_SERVER_FIRST -> R.string.reason_start_server_first
         OffReason.GENERATE_TOKEN_FIRST -> R.string.reason_generate_token_first
         OffReason.WAIT_FOR_PROBE -> R.string.reason_wait_for_probe
         OffReason.WAIT_FOR_TEST -> R.string.reason_wait_for_test
+        OffReason.LOAD_MODEL_FIRST -> R.string.reason_load_model_first
+        OffReason.LOADING_MODEL -> R.string.reason_loading_model
+        OffReason.TEXT_ONLY -> R.string.reason_text_only
+        OffReason.TEXT_AND_IMAGES -> R.string.reason_text_and_images
+        OffReason.TEXT_AND_SOUND -> R.string.reason_text_and_sound
+        OffReason.PROBE_FIRST_CHAT_ONLY -> R.string.reason_probe_first_chat_only
     }
 
     private fun statusWordRes(kind: ServerStatus) = when (kind) {
@@ -505,10 +573,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         /** Where the app's own server listens; the diagnostics tests call it and the Server page shows it. */
         internal const val SERVER_PORT = 8080
         internal const val SERVER_ADDRESS = "http://localhost:$SERVER_PORT"
-        /** The UI's settings file: the model path (ServerTab), the backend settings (BackendTab), the explain-card answers. */
+        /** The UI's settings file: the explain-card answers, and the 3.0.0 model path (read once, to migrate it). */
         internal const val PREFS_NAME = "litertlm_prefs"
         private const val STATE_PAGE = "page"
         private const val STATE_FOLD_OPEN = "fold_open"
+        private const val STATE_MODEL = "model_page"
+        private const val STATE_MODEL_ORIGIN = "model_origin"
         /** The Tokens tab's failed backup or restore, so its notice outlives a re-creation. */
         private const val STATE_TOKEN_FAILURE = "token_failure"
         /** Debug builds only: start with solid surfaces, to check the solid look on an API level that can blur. */
