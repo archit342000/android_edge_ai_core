@@ -6,6 +6,8 @@ import com.google.gson.GsonBuilder
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.ContentType
+import io.ktor.http.URLDecodeException
+import io.ktor.http.decodeURLPart
 import io.ktor.serialization.gson.gson
 import io.ktor.server.application.Application
 import io.ktor.server.application.call
@@ -15,6 +17,8 @@ import io.ktor.server.netty.Netty
 import io.ktor.server.netty.NettyApplicationEngine
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.header
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -36,6 +40,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 class OpenAIServer(
@@ -48,6 +53,19 @@ class OpenAIServer(
     private val router: ModelRouter,
     /** Calls the callback when the call's client goes away; null = not watched. A seam so tests can simulate a disconnect. */
     private val onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = NettyDisconnect::watch,
+    /**
+     * The models `GET /v1/models` lists and `GET /v1/models/{id}` retrieves: the ready ones, read once per request. By default
+     * the one chat model [chatSource] gives, when it is loaded.
+     */
+    private val modelsSource: () -> List<ModelInfo> = {
+        val manager = chatSource()
+        listOfNotNull(manager.loadedModel?.let { ModelInfo.from(it, manager.activeBackend) })
+    },
+    /**
+     * The ids of the models that are ready (chat and embedding), in registry order: what `/health` and `/v1/load` describe.
+     * Without it, the one model [chatSource] gives, when it is loaded.
+     */
+    private val readyModels: () -> List<String> = { listOfNotNull(chatSource().loadedModel?.id) },
     private val isValidToken: (String?) -> Boolean
 ) {
     /** A server over one fixed chat model. */
@@ -55,7 +73,7 @@ class OpenAIServer(
         aiEngineManager: AiEngineManager,
         onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = NettyDisconnect::watch,
         isValidToken: (String?) -> Boolean
-    ) : this({ aiEngineManager }, ModelRouter.single(aiEngineManager), onClientGone, isValidToken)
+    ) : this({ aiEngineManager }, ModelRouter.single(aiEngineManager), onClientGone, isValidToken = isValidToken)
 
     /** Chat requests held at once (one running, the rest waiting); more are refused at once. Tests shorten these. */
     @Volatile internal var maxActiveRequests: Int = MAX_ACTIVE_CHAT_REQUESTS
@@ -64,6 +82,9 @@ class OpenAIServer(
 
     private var server: NettyApplicationEngine? = null
     private val activeRequests = AtomicInteger(0)
+
+    /** The chat requests held for each model (by the id of the model that serves them), beside the total in [activeRequests]. */
+    private val heldByModel = ConcurrentHashMap<String, AtomicInteger>()
 
     /**
      * Starts the listener: on 127.0.0.1 unless [allowNetwork] is set, then on every interface. A caller that forgets the
@@ -113,7 +134,7 @@ class OpenAIServer(
 
     private fun Application.configureRouting() {
         routing {
-            route("/v1") {
+            route("/$V1") {
                 // Chat Completions
                 post("/chat/completions") {
                     val token = extractToken(call.request.header("Authorization"))
@@ -123,6 +144,8 @@ class OpenAIServer(
                     }
 
                     val held = activeRequests.incrementAndGet()
+                    val servedModelId = aiEngineManager.loadedModel?.id
+                    servedModelId?.let { heldByModel.getOrPut(it) { AtomicInteger(0) }.incrementAndGet() }
                     try {
                         if (held > maxActiveRequests) {
                             Log.w(TAG, "Refusing a chat request: $held requests held")
@@ -385,6 +408,7 @@ class OpenAIServer(
                         call.respond(HttpStatusCode.BadRequest, ErrorResponse(clientError(e, ErrorDetail.BAD_REQUEST)))
                     } finally {
                         activeRequests.decrementAndGet()
+                        servedModelId?.let { heldByModel[it]?.decrementAndGet() }
                     }
                 }
 
@@ -489,68 +513,94 @@ class OpenAIServer(
 
                 // List Models
                 get("/models") {
-                    val aiEngineManager = chatSource()
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
                         call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@get
                     }
 
-                    // One read of the snapshot: the id, context and capabilities of the answer come from one load.
+                    // One read of the ready models; a model closing at that moment may show no backend.
                     // No model (also while one reloads) is an empty list, so a client can tell it from a server error.
-                    val loaded = aiEngineManager.loadedModel
-                    val modelList = ModelListResponse(data = listOfNotNull(loaded?.let(ModelInfo::from)))
-                    call.respond(modelList)
+                    call.respond(ModelListResponse(data = ModelInfo.inListOrder(modelsSource())))
+                }
+
+                // Retrieve a Model
+                get("/models/{id}") {
+                    val token = extractToken(call.request.header("Authorization"))
+                    if (!isValidToken(token)) {
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
+                        return@get
+                    }
+
+                    val id = call.parameters["id"].orEmpty()
+                    val model = modelsSource().firstOrNull { it.id == id }
+                    if (model == null) {
+                        call.respond(HttpStatusCode.NotFound, ErrorResponse(ErrorDetail.modelNotFound(id)))
+                        return@get
+                    }
+                    call.respond(model)
                 }
 
                 // Health Check
-                get("/health") {
-                    val aiEngineManager = chatSource()
-                     val token = extractToken(call.request.header("Authorization"))
-                    if (!isValidToken(token)) {
-                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
-                        return@get
-                    }
-
-                    if (aiEngineManager.isModelLoaded) {
-                        call.respond(HealthResponse("ok", aiEngineManager.activeBackend))
-                    } else {
-                        call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED))
-                    }
-                }
+                get("/health") { respondHealth(call) }
 
                 // Get Load
                 get("/load") {
-                    val aiEngineManager = chatSource()
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
                         call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@get
                     }
 
-                    if (!aiEngineManager.isModelLoaded) {
+                    val ready = readyModels()
+                    if (ready.isEmpty()) {
                         call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED))
                         return@get
                     }
 
-                    call.respond(mapOf("load" to activeRequests.get()))
+                    call.respond(LoadResponse(activeRequests.get(), ready.associateWith { heldByModel[it]?.get() ?: 0 }))
                 }
             }
 
-            // Health check at root
-             get("/health") {
-                    val aiEngineManager = chatSource()
-                 val token = extractToken(call.request.header("Authorization"))
-                 if (!isValidToken(token)) {
-                     call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
-                     return@get
-                 }
-                 if (aiEngineManager.isModelLoaded) {
-                     call.respond(HealthResponse("ok", aiEngineManager.activeBackend))
-                 } else {
-                     call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED))
-                 }
-             }
+            // Health check at root (the same handler as /v1/health)
+            get("/health") { respondHealth(call) }
+
+            // Anything no route above answers: an unknown path, or a known path with another method. Under /v1 the token
+            // is checked first, so an unauthenticated client learns nothing about which routes exist.
+            route("{...}") {
+                handle {
+                    val path = call.request.path()
+                    if (isUnderV1(path) && !isValidToken(extractToken(call.request.header("Authorization")))) {
+                        call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
+                        return@handle
+                    }
+                    call.respond(HttpStatusCode.NotFound, ErrorResponse(ErrorDetail.unknownUrl(call.request.httpMethod.value, path)))
+                }
+            }
+        }
+    }
+
+    /** Whether [path]'s first segment is `v1` once percent-decoded, as the router matches it (`/%76%31/x` is `/v1/x`); an undecodable one counts as `v1`. */
+    private fun isUnderV1(path: String): Boolean {
+        val first = path.removePrefix("/").substringBefore('/')
+        return try {
+            first.decodeURLPart() == V1
+        } catch (e: URLDecodeException) {
+            true
+        }
+    }
+
+    /** `/health` and `/v1/health`: 200 while at least one model is ready, else 503 `model_not_loaded`. */
+    private suspend fun respondHealth(call: ApplicationCall) {
+        val token = extractToken(call.request.header("Authorization"))
+        if (!isValidToken(token)) {
+            call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
+            return
+        }
+        if (readyModels().isNotEmpty()) {
+            call.respond(HealthResponse("ok"))
+        } else {
+            call.respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorDetail.MODEL_NOT_LOADED))
         }
     }
 
@@ -622,6 +672,9 @@ class OpenAIServer(
 
     companion object {
         private const val TAG = "OpenAIServer"
+
+        /** The first path segment of the API routes. */
+        private const val V1 = "v1"
 
         /** The port the server listens on. */
         const val PORT = 8080

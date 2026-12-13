@@ -22,7 +22,7 @@ Use only the dedicated emulators for automated runs, never the owner's own emula
 
 ```bash
 MODEL=~/path/to/model.litertlm scripts/device.sh up      # boot, build, install, copy model, start on CPU, token, forward
-scripts/device.sh api GET /v1/health                       # {"status": "ok", "backend": "CPU"} [HTTP 200]
+scripts/device.sh api GET /v1/health                       # {"status": "ok"} [HTTP 200]
 scripts/device.sh api POST /v1/chat/completions '{"model":"<model id>","messages":[{"role":"user","content":"Say hi"}],"stream":true}'
 scripts/device.sh logs > logcat.txt; scripts/device.sh screenshot shot.png
 scripts/device.sh down                                     # remove forward, stop emulator, delete token
@@ -63,7 +63,7 @@ boot about 30 s, build and install a few seconds, model copy about 70 s for 3.6 
 | Backend | Emulator | Phone |
 |---------|----------|-------|
 | CPU | works | works |
-| GPU | no OpenCL: the service falls back to CPU (`Model loaded successfully (CPU, GPU unavailable)`, health `backend: CPU`, 12 to 27 s) | works (Pixel 9 Pro XL, Gemma 4 E2B: engine ready in 12 to 49 s, no fallback, vision on GPU, audio on CPU) |
+| GPU | no OpenCL: the service falls back to CPU (`Model loaded successfully (CPU, GPU unavailable)`, `/v1/models` backend CPU, 12 to 27 s) | works (Pixel 9 Pro XL, Gemma 4 E2B: engine ready in 12 to 49 s, no fallback, vision on GPU, audio on CPU) |
 | NPU | fails unless the model is built for the device's NPU | Gemma 4 E2B (not NPU-built) fails with a handled "Failed to initialize"; the process survives and `crashed_during_init` stays false. No NPU-built model was available, so NPU success and NPU-only encoders are untested |
 | Vision input | runs on the encoder backend the model lists (Auto follows the main backend; see the model table) | GPU vision answered (a red image gave "Red") |
 
@@ -142,6 +142,7 @@ Several models at once (emulator `claude_edgeaicore_api34`, 8 GB, CPU, 2026-12-1
 | `-a com.aanand.edgeaicore.UNLOAD_MODEL --es MODEL_ID <id>` | that engine closes, the others serve |
 | `inference_service_prefs` with 3.0.0's `saved_model_path` keys, no registry, start with no extras | one `keepLoaded` chat entry with the saved backend, context size and speculative setting; the keys are removed; the model loads |
 | `-a STOP`, then a start with no extras; then `-a com.aanand.edgeaicore.START_SERVER` | "Started with no model to load" after the stop; START_SERVER loads the kept models; the Server tab reads Ready |
+| Qwen3-0.6B and EmbeddingGemma 2 740M both ready (CPU, 2026-12-12), `GET /v1/models`, `/v1/models/<id>`, unknown routes | the list holds the chat entry (`kind` chat, `input_modalities` text, `backend` CPU, context 4096) then the embedding entry (`kind` embedding, `dimensions` 768, `supported_dimensions` 768, 512, 256, 128; its file lists text, image and audio inputs); each retrieves alone; an unknown id is `404 model_not_found`; `GET /v1/nope`, `POST /v1/models` and `DELETE /v1/models/<id>` are `404 unknown_url`; `GET /v1/nope` with no token is `401`; chat and health still answer |
 
 ## Using a phone
 
