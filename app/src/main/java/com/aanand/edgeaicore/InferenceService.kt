@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -38,6 +39,19 @@ class InferenceService : Service() {
 
     /** The opt-in sealed link to the owner's gateway ([CourierLink]); started and stopped only on [LISTENER]. */
     private lateinit var courier: CourierLink
+
+    /** What the service does when the link's state changes ([CourierStatusReactions]); every reaction only posts. */
+    private val courierReactions = CourierStatusReactions(
+        announce = { sendBroadcast(Intent(ACTION_COURIER_UPDATE).setPackage(packageName)) },
+        // a final state was newly reached and switched Courier off: the link stops now, on the listener queue
+        recheck = { evaluateCourier() },
+        // posted to the service scope, never run on the link's thread
+        refreshNotification = {
+            serviceScope.launch {
+                if (inForeground && ServerStatusStore.current.kind != ServerStatus.OFF) updateNotificationLine()
+            }
+        },
+    )
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     /** The network mode of the running listener, or null when this instance has none. Written only on [LISTENER] (`bindServer`, `stopServer`); read elsewhere for decisions. */
@@ -89,7 +103,12 @@ class InferenceService : Service() {
             network = ConnectivityNetworkWatcher(this),
             holdStore = PrefsCourierHoldStore(this),
             switchOff = { CourierSetting.switchOffFromService(this) },
-            onStatus = ::onCourierStatus,
+            scheduleRetry = { delayMs ->
+                val job = serviceScope.launch { delay(delayMs); evaluateCourier() }
+                val cancel: () -> Unit = { job.cancel() }
+                cancel
+            },
+            onStatus = courierReactions::onStatus,
         )
         createNotificationChannel()
     }
@@ -608,20 +627,6 @@ class InferenceService : Service() {
         if (!::courier.isInitialized) return
         serviceScope.launch(LISTENER) {
             courier.apply(listenerUp = boundAllowNetwork != null, modelReady = host.anyReady())
-        }
-    }
-
-    /** The link's state changed (called from the library's thread, so it only posts): the UI reads [CourierStatusStore]. */
-    private fun onCourierStatus(before: CourierReason, now: CourierStatusSnapshot) {
-        sendBroadcast(Intent(ACTION_COURIER_UPDATE).setPackage(packageName))
-        // A final state switched Courier off and is held: the link stops now, on the listener queue.
-        if (now.reason.isFinal) evaluateCourier()
-        // The notification's line follows the reason, not the counters.
-        // Posted to the service scope, never run on the link's thread.
-        if (before != now.reason) {
-            serviceScope.launch {
-                if (inForeground && ServerStatusStore.current.kind != ServerStatus.OFF) updateNotificationLine()
-            }
         }
     }
 
