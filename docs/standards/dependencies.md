@@ -13,7 +13,7 @@
 - The Console at Rest libraries are not published anywhere. `settings.gradle.kts` includes the `android` build of a checkout of the
   `console-at-rest` repo (`includeBuild`), and Gradle swaps it in for the `dev.architanand.console:*:1.7.3` coordinates.
 - Two Gradle properties in `gradle.properties` say where and which: `consoleAtRest.dir` (default `../console-at-rest`, relative to the
-  project directory, so a checkout next to this one) and `consoleAtRest.commit` (the design commit the build requires, `acec7ac`).
+  project directory, so a checkout next to this one) and `consoleAtRest.commit` (the design commit the build requires, `fd470f6`).
 - Before including it, the build checks that `<consoleAtRest.dir>/android/settings.gradle.kts` exists and that the checkout's `HEAD`
   contains the commit (`git merge-base --is-ancestor`). Either failure stops the build with a message naming both properties.
   The check is on history only: the build compiles whatever the checkout holds, so keep it clean and at or after the commit.

@@ -154,6 +154,19 @@ class EmbeddingModelManagerTest {
         assertTrue(factory.engines.all { it.closed })
     }
 
+    @Test
+    fun loadedAtSecondsIsFixedAtLoadAndClearedOnClose() = runBlocking {
+        val manager = EmbeddingModelManager(FakeEmbeddingFactory(dimension = 4))
+        assertNull(manager.loadedAtSeconds)
+        var now = 1_000L
+        manager.clock = { now }
+        manager.load(entry(dimension = 4), null)
+        now = 2_000L
+        assertEquals(1_000L, manager.loadedAtSeconds)
+        manager.close()
+        assertNull(manager.loadedAtSeconds)
+    }
+
     /** An engine that takes parts: records each item list it gets and answers one 4-value vector per item. */
     private class PartsEngine : EmbeddingModelEngine {
         val received = java.util.concurrent.CopyOnWriteArrayList<List<List<InputData>>>()

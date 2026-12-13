@@ -109,12 +109,11 @@ class OpenAIServerTest {
             val auth = { b: io.ktor.client.request.HttpRequestBuilder -> b.header(HttpHeaders.Authorization, "Bearer $validToken") }
             val v1 = client.get("/v1/health", auth)
             assertEquals(HttpStatusCode.OK, v1.status)
-            val v1Body = v1.bodyAsText().replace(" ", "")
-            assertTrue(v1Body.contains("\"ok\""))
-            assertTrue(v1Body, v1Body.contains("\"backend\":\"CPU\""))
+            // 4.0.0 break: the health answer is the status alone, no backend
+            assertEquals("""{"status":"ok"}""", v1.bodyAsText().replace(Regex("\\s"), ""))
             val root = client.get("/health", auth)
             assertEquals(HttpStatusCode.OK, root.status)
-            assertTrue(root.bodyAsText().replace(" ", "").contains("\"backend\":\"CPU\""))
+            assertEquals("""{"status":"ok"}""", root.bodyAsText().replace(Regex("\\s"), ""))
         }
     }
 
@@ -122,7 +121,86 @@ class OpenAIServerTest {
     fun loadReportsActiveRequestsWhenModelLoaded() = withServer(loadedManager()) {
         val response = client.get("/v1/load") { header(HttpHeaders.Authorization, "Bearer $validToken") }
         assertEquals(HttpStatusCode.OK, response.status)
-        assertTrue(response.bodyAsText().replace(" ", "").contains("\"load\":0"))
+        assertEquals("""{"load":0,"models":{"model":0}}""", response.bodyAsText().replace(Regex("\\s"), ""))
+    }
+
+    private fun serverWithReady(manager: AiEngineManager, ready: () -> List<String>) =
+        OpenAIServer(chatSource = { manager }, readyModels = ready) { it == validToken }
+
+    private fun withReady(manager: AiEngineManager, ready: () -> List<String>, block: suspend ApplicationTestBuilder.() -> Unit) {
+        val server = serverWithReady(manager, ready)
+        testApplication {
+            application { with(server) { module() } }
+            block()
+        }
+    }
+
+    private suspend fun ApplicationTestBuilder.get(path: String) =
+        client.get(path) { header(HttpHeaders.Authorization, "Bearer $validToken") }
+
+    @Test
+    fun healthIs200WithoutABackendWhenOneModelIsReadyAndAnotherIsLoading() {
+        // The registry lists only the READY entries: the one that is still loading is not among them.
+        withReady(newManager(FakeEngineFactory()), { listOf("embeddinggemma-2-740m") }) {
+            for (path in listOf("/v1/health", "/health")) {
+                val response = get(path)
+                assertEquals(path, HttpStatusCode.OK, response.status)
+                assertEquals(path, """{"status":"ok"}""", response.bodyAsText().replace(Regex("\\s"), ""))
+            }
+        }
+    }
+
+    @Test
+    fun healthAndLoadAre503WhenNoModelIsReady() {
+        withReady(loadedManager(), { emptyList() }) {
+            for (path in listOf("/v1/health", "/health", "/v1/load")) {
+                val response = get(path)
+                assertEquals(path, HttpStatusCode.ServiceUnavailable, response.status)
+                assertError(response.bodyAsText(), ErrorDetail.MODEL_NOT_LOADED)
+            }
+        }
+    }
+
+    @Test
+    fun loadListsEveryReadyModelAndSkipsOneThatIsNotReady() {
+        val ready = java.util.concurrent.atomic.AtomicReference(listOf("a", "b"))
+        withReady(loadedManager(), { ready.get() }) {
+            assertEquals("""{"load":0,"models":{"a":0,"b":0}}""", get("/v1/load").bodyAsText().replace(Regex("\\s"), ""))
+            ready.set(listOf("b"))
+            assertEquals("""{"load":0,"models":{"b":0}}""", get("/v1/load").bodyAsText().replace(Regex("\\s"), ""))
+        }
+    }
+
+    @Test
+    fun loadCountsARequestHeldForModelAAndNoneForB() {
+        val factory = FakeEngineFactory(hangUntilCancelled = true)
+        val manager = newManager(factory)
+        runBlocking { manager.loadModel(tmp.newFile("model-a.litertlm").absolutePath, "CPU") }
+        withReady(manager, { listOf("model-a", "model-b") }) {
+            val held = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async {
+                client.post("/v1/chat/completions") {
+                    header(HttpHeaders.Authorization, "Bearer $validToken")
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody(chatBody)
+                }
+            }
+            val expected = """{"load":1,"models":{"model-a":1,"model-b":0}}"""
+            var text = ""
+            var attempts = 0
+            while (text != expected && attempts++ < 200) {
+                text = get("/v1/load").bodyAsText().replace(Regex("\\s"), "")
+                if (text != expected) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(20) }
+            }
+            assertEquals(expected, text)
+            // The count rises when the request starts; wait until the engine holds the prompt before cancelling it.
+            attempts = 0
+            while (factory.engine.conversations.firstOrNull()?.sent != 1 && attempts++ < 200) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(20) }
+            }
+            factory.engine.conversations[0].cancelProcess()
+            held.await()
+            awaitLoadZero()
+        }
     }
 
     @Test
@@ -169,11 +247,11 @@ class OpenAIServerTest {
     private suspend fun ApplicationTestBuilder.awaitLoadZero() {
         var text = loadCount()
         var attempts = 0
-        while (!text.contains("\"load\":0") && attempts++ < 100) {
+        while (!text.contains("\"load\":0,") && attempts++ < 100) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(20) }
             text = loadCount()
         }
-        assertTrue(text, text.contains("\"load\":0"))
+        assertTrue(text, text.contains("\"load\":0,"))
     }
 
     @Test
@@ -1257,6 +1335,181 @@ class OpenAIServerTest {
             assertEquals("beta", com.google.gson.JsonParser.parseString(b).asJsonObject["model"].asString)
             val streamed = post(bodyFor("beta", true)).bodyAsText()
             assertTrue(streamed, streamed.contains("two") && !streamed.contains("one"))
+        }
+    }
+
+    // ----- Model routes and unknown URLs (AEAC-57)
+
+    private val auth = { builder: io.ktor.client.request.HttpRequestBuilder -> builder.header(HttpHeaders.Authorization, "Bearer $validToken") }
+
+    private fun chatInfo(id: String, vision: Boolean = false) =
+        ModelInfo.from(LoadedModel(id, 5L, 4096, FULL_LLM, vision = vision, audio = false), "CPU")
+
+    private fun embedInfo(id: String, dimension: Int = 768) = ModelInfo.fromEmbedding(id, 6L, "GPU", InputModes(), dimension)
+
+    private fun withModels(models: List<ModelInfo>, block: suspend ApplicationTestBuilder.() -> Unit) {
+        val server = OpenAIServer(chatSource = { newManager(FakeEngineFactory()) }, modelsSource = { models }) { it == validToken }
+        testApplication {
+            application { with(server) { module() } }
+            block()
+        }
+    }
+
+    @Test
+    fun theListHasEveryReadyModelChatFirstThenEmbeddingEachById() =
+        withModels(listOf(embedInfo("zeta-embed"), chatInfo("beta"), embedInfo("alpha-embed", 384), chatInfo("alpha", vision = true))) {
+            val data = models()["data"].asJsonArray.map { it.asJsonObject }
+            assertEquals(listOf("alpha", "beta", "alpha-embed", "zeta-embed"), data.map { it["id"].asString })
+            assertEquals(listOf("chat", "chat", "embedding", "embedding"), data.map { it["kind"].asString })
+            assertEquals(listOf("text", "image"), data[0]["input_modalities"].asJsonArray.map { it.asString })
+            assertEquals(4096, data[0]["context_length"].asInt)
+            assertEquals("CPU", data[0]["backend"].asString)
+            assertEquals(384, data[2]["dimensions"].asInt)
+            assertEquals(listOf(384, 256, 128), data[2]["supported_dimensions"].asJsonArray.map { it.asInt })
+            assertEquals("GPU", data[2]["backend"].asString)
+            assertFalse(data[2].has("capabilities"))
+            assertFalse(data[2].has("context_length"))
+        }
+
+    @Test
+    fun retrievingAModelGivesItsListEntry() = withModels(listOf(chatInfo("alpha"), embedInfo("embed"))) {
+        val chat = client.get("/v1/models/alpha", auth)
+        assertEquals(HttpStatusCode.OK, chat.status)
+        val chatJson = com.google.gson.JsonParser.parseString(chat.bodyAsText()).asJsonObject
+        assertEquals("alpha", chatJson["id"].asString)
+        assertEquals("chat", chatJson["kind"].asString)
+        assertTrue(chatJson["capabilities"].isJsonObject)
+        val embedding = com.google.gson.JsonParser.parseString(client.get("/v1/models/embed", auth).bodyAsText()).asJsonObject
+        assertEquals("embedding", embedding["kind"].asString)
+        assertEquals(768, embedding["dimensions"].asInt)
+        // The retrieved entry is the one the list holds for that id.
+        assertEquals(models()["data"].asJsonArray[1], embedding)
+    }
+
+    @Test
+    fun retrievingAnUnknownOrUnlistedModelIs404ModelNotFound() = withModels(listOf(chatInfo("alpha"))) {
+        val response = client.get("/v1/models/loading-one", auth)
+        assertEquals(HttpStatusCode.NotFound, response.status)
+        val text = response.bodyAsText()
+        val error = com.google.gson.JsonParser.parseString(text).asJsonObject["error"].asJsonObject
+        assertEquals(listOf("message", "type", "code", "param"), error.keySet().toList())
+        assertEquals("The model 'loading-one' does not exist", error["message"].asString)
+        assertEquals("invalid_request_error", error["type"].asString)
+        assertEquals("model_not_found", error["code"].asString)
+        assertEquals("model", error["param"].asString)
+    }
+
+    @Test
+    fun theModelRoutesNeedAToken() = withModels(listOf(chatInfo("alpha"))) {
+        for (path in listOf("/v1/models", "/v1/models/alpha", "/v1/models/missing")) {
+            val response = client.get(path)
+            assertEquals(path, HttpStatusCode.Unauthorized, response.status)
+            assertError(response.bodyAsText(), ErrorDetail.INVALID_API_KEY)
+        }
+    }
+
+    @Test
+    fun theListWithNothingReadyIsEmpty() = withModels(emptyList()) {
+        assertEquals(0, models()["data"].asJsonArray.size())
+    }
+
+    @Test
+    fun anUnknownPathIs404UnknownUrlInOpenAIsShape() = withServer(newManager(FakeEngineFactory())) {
+        for (path in listOf("/v1/nope", "/v1/embeddings/x/y", "/elsewhere", "/")) {
+            val response = client.get(path, auth)
+            assertEquals(path, HttpStatusCode.NotFound, response.status)
+            assertError(response.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: GET $path")
+        }
+    }
+
+    @Test
+    fun aWrongMethodOnAKnownRouteIs404UnknownUrl() = withServer(newManager(FakeEngineFactory())) {
+        val post = client.post("/v1/models", auth)
+        assertEquals(HttpStatusCode.NotFound, post.status)
+        assertError(post.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: POST /v1/models")
+        val get = client.get("/v1/chat/completions", auth)
+        assertEquals(HttpStatusCode.NotFound, get.status)
+        assertError(get.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: GET /v1/chat/completions")
+        val health = client.post("/health", auth)
+        assertEquals(HttpStatusCode.NotFound, health.status)
+        assertError(health.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: POST /health")
+        val retrieve = client.post("/v1/models/x", auth)
+        assertEquals(HttpStatusCode.NotFound, retrieve.status)
+        assertError(retrieve.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: POST /v1/models/x")
+    }
+
+    @Test
+    fun underV1TheTokenIsCheckedBeforeAnUnknownUrlIsAnswered() = withServer(newManager(FakeEngineFactory())) {
+        for (path in listOf("/v1/nope", "/v1/models/x/y", "/v1")) {
+            val response = client.get(path)
+            assertEquals(path, HttpStatusCode.Unauthorized, response.status)
+            assertError(response.bodyAsText(), ErrorDetail.INVALID_API_KEY)
+        }
+        assertEquals(HttpStatusCode.Unauthorized, client.post("/v1/models").status)
+    }
+
+    @Test
+    fun theDefaultListIsTheOneLoadedChatModelWithItsKindAndBackend() = withServer(modelsManager()) {
+        val model = onlyModel()
+        assertEquals("chat", model["kind"].asString)
+        assertEquals("CPU", model["backend"].asString)
+        assertEquals(listOf("text", "image", "audio"), model["input_modalities"].asJsonArray.map { it.asString })
+        assertEquals(HttpStatusCode.OK, client.get("/v1/models/model", auth).status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/v1/models/other", auth).status)
+    }
+
+    @Test
+    fun anUnknownPathOutsideV1NeedsNoToken() = withServer(newManager(FakeEngineFactory())) {
+        for (path in listOf("/elsewhere", "/")) {
+            val response = client.get(path)
+            assertEquals(path, HttpStatusCode.NotFound, response.status)
+            assertError(response.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: GET $path")
+        }
+    }
+
+    @Test
+    fun anEncodedV1PathStillNeedsATokenBeforeAnUnknownUrlIsAnswered() = withServer(newManager(FakeEngineFactory())) {
+        for (path in listOf("/%76%31/nope", "/%76%31/models", "/v%31/nope")) {
+            val response = client.get(path)
+            assertEquals(path, HttpStatusCode.Unauthorized, response.status)
+            assertError(response.bodyAsText(), ErrorDetail.INVALID_API_KEY)
+        }
+    }
+
+    @Test
+    fun anEncodedIdIsDecodedAndAnEmptyOrTrailingSlashIdIsNotAModel() = withModels(listOf(chatInfo("my model"))) {
+        assertEquals(HttpStatusCode.OK, client.get("/v1/models/my%20model", auth).status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/v1/models/missing/", auth).status)
+        // An empty id is no model and no list: it is an unknown URL.
+        val empty = client.get("/v1/models/", auth)
+        assertEquals(HttpStatusCode.NotFound, empty.status)
+        assertError(empty.bodyAsText(), "invalid_request_error", "unknown_url", "Unknown request URL: GET /v1/models/")
+    }
+
+    @Test
+    fun theRoutesServeOnlyTheReadyModelsOfARealHostInMixedStates() {
+        val registry = ModelRegistry(MemoryRegistryStore())
+        val host = ModelHost(
+            registry, MemoryReader { 64L * 1024 * 1024 * 1024 },
+            chatFactory = { newManager(FakeEngineFactory()) },
+            embeddingFactory = { EmbeddingModelManager(FakeEmbeddingFactory()) }
+        ).also { it.pingAttempts = 1; it.gpuPingAttempts = 1 }
+        registry.add(chatEntry("ready-chat", tmp.newFile("ready-chat.litertlm").absolutePath))
+        registry.add(chatEntry("unloaded-chat", tmp.newFile("b.litertlm").absolutePath))
+        registry.add(chatEntry("loading-chat", tmp.newFile("c.litertlm").absolutePath))
+        registry.add(chatEntry("failed-chat", tmp.newFile("d.litertlm").absolutePath))
+        registry.add(embeddingEntry("ready-embed", tmp.newFile("e.litertlm").absolutePath))
+        runBlocking { host.load("ready-chat", null); host.load("ready-embed", null) }
+        registry.setState("loading-chat", EntryState.LOADING)
+        registry.setState("failed-chat", EntryState.FAILED, "nope")
+        val server = OpenAIServer(chatSource = { newManager(FakeEngineFactory()) }, modelsSource = host::readyModels) { it == validToken }
+        testApplication {
+            application { with(server) { module() } }
+            assertEquals(listOf("ready-chat", "ready-embed"), models()["data"].asJsonArray.map { it.asJsonObject["id"].asString })
+            assertEquals(HttpStatusCode.OK, client.get("/v1/models/ready-embed", auth).status)
+            for (id in listOf("unloaded-chat", "loading-chat", "failed-chat")) {
+                assertEquals(id, HttpStatusCode.NotFound, client.get("/v1/models/$id", auth).status)
+            }
         }
     }
 }
