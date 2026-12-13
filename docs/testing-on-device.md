@@ -23,7 +23,7 @@ Use only the dedicated emulators for automated runs, never the owner's own emula
 ```bash
 MODEL=~/path/to/model.litertlm scripts/device.sh up      # boot, build, install, copy model, start on CPU, token, forward
 scripts/device.sh api GET /v1/health                       # {"status": "ok", "backend": "CPU"} [HTTP 200]
-scripts/device.sh api POST /v1/chat/completions '{"messages":[{"role":"user","content":"Say hi"}],"stream":true}'
+scripts/device.sh api POST /v1/chat/completions '{"model":"<model id>","messages":[{"role":"user","content":"Say hi"}],"stream":true}'
 scripts/device.sh logs > logcat.txt; scripts/device.sh screenshot shot.png
 scripts/device.sh down                                     # remove forward, stop emulator, delete token
 ```
@@ -51,10 +51,11 @@ boot about 30 s, build and install a few seconds, model copy about 70 s for 3.6 
   For a full UI flow: `model`, then `tap nav_backend`, `tap rb_cpu`, `tap nav_server`, `tap switch_enable_server`, and poll `ui` until `tv_headline` shows `Ready` (the state is the headline; `tv_status_word` is only the app's name in the light's label; at 1024 dp and wider the header of Backend and Tokens also shows the status in `tv_header_status_word`; on Server it shows the tab's name only).
   The test buttons are inside the Tests and logs box: `tap nav_server`, `tap fold_diagnostics` (the tab becomes a reading screen from its top), and scroll (`adb shell input swipe 540 1800 540 900 300`) before tapping one. **Try this size** is under the tests: tap `et_probe_context`, `adb shell input text 131072`, `input keyevent KEYCODE_ENTER`, tap `btn_probe_context`; the service logs `Context probe result: ...` and the app logs the line shown in `docs/larger-context.md`. The button only works from the app: an intent sent from adb carries no claim and is ignored.
 - **Network bind:** `adb shell ss -ltn | grep :8080` shows `127.0.0.1:8080` by default and `*:8080` after `tap switch_allow_network` (the service rebinds without reloading the model: the status reads Starting, "Restarting to apply the network setting…", then Ready, and no new `Model loaded successfully` appears in `logs`). From the device, `adb shell nc -w 3 <eth0 address> 8080` is refused by default and connects with the setting on (`ip -4 addr show eth0` gives the address).
-- **Token backup:** `adb shell run-as com.aanand.edgeaicore head -c 40 files/auth_tokens_backup.json | od -c` starts with byte `001` and holds no token text; deleting `shared_prefs/edge_ai_core_tokens_v2.xml` only (after `am force-stop`) and starting the service restores the token from the encrypted file.
+- **Token backup:** `adb shell run-as com.aanand.edgeaicore.debug head -c 40 files/auth_tokens_backup.json | od -c` starts with byte `001` and holds no token text; deleting `shared_prefs/edge_ai_core_tokens_v2.xml` only (after `am force-stop`) and starting the service restores the token from the encrypted file.
 - **Look:** the rail frame by `adb shell wm size 1600x2560` and `wm density 320` (800 dp wide), the navigation panel frame by `wm size 2560x1600` and `wm density 240` (1707 dp; reset with `wm size reset`, `wm density reset`); night by `cmd uimode night yes`;
-  solid surfaces on API 31+ by `adb shell am start -n com.aanand.edgeaicore/.MainActivity --ez console_solid true` (debug builds); large text by
+  solid surfaces on API 31+ by `adb shell am start -n com.aanand.edgeaicore.debug/com.aanand.edgeaicore.MainActivity --ez console_solid true` (debug builds); large text by
   `settings put system font_scale 2.0`; no motion by `settings put global animator_duration_scale 0`; keyboard focus by `input keyevent KEYCODE_TAB`.
+- **A piece on its own (debug builds):** `adb shell am start -n com.aanand.edgeaicore/.debug.PiecesDemoActivity [--ez ask true] [--ez busy true] [--ez sheet true] [--es chosen <id>]` shows the confirm row and the drop-down (`Widget.Console.ConfirmRow`, `Widget.Console.Dropdown`) on one page, for captures beside the hand-off screens before a screen uses them: `ask` opens the row as the question, `busy` then presses its red verb, `sheet` opens the options' sheet. Not in release builds.
 - **Evidence:** `logs` (app tags only), `screenshot FILE`, and the `api` output. Put them with the plan or ticket for the change, not in the repo.
 
 ## Backends and models
@@ -148,8 +149,18 @@ Several models at once (emulator `claude_edgeaicore_api34`, 8 GB, CPU, 2026-12-1
 Connect over USB, or pair with `adb pair` for wireless debugging, find the serial with `adb devices`, then run the same commands with `SERIAL=<serial>`
 (skip `boot` and `down`). `model` uses `run-as`, so it needs the debug build, and `start` points at the copy in `files/`. On a release build (a test-only path; delete the file afterwards),
 `adb push` the model to `/data/local/tmp`, `adb shell chmod 644` it, and start the service with that path:
-`adb shell am start-foreground-service -n com.aanand.edgeaicore/.InferenceService --es MODEL_PATH /data/local/tmp/<file> --es BACKEND CPU`. A debug build cannot update a release install (different signing keys);
-uninstall the release first, which deletes its tokens and models.
+`adb shell am start-foreground-service -n com.aanand.edgeaicore/.InferenceService --es MODEL_PATH /data/local/tmp/<file> --es BACKEND CPU`; the
+script's own commands target the release app with `PKG=com.aanand.edgeaicore`.
+
+## Debug beside release
+
+The debug build has its own package, `com.aanand.edgeaicore.debug` (`applicationIdSuffix`), the label "Edge AI Core (debug)" and the version name
+suffix `-debug`, so it installs beside the release app and shares nothing with it: its own tokens, models and settings. Use the debug package in
+`run-as com.aanand.edgeaicore.debug` and `pm grant`, and name a component by its full class: `adb shell am start -n com.aanand.edgeaicore.debug/com.aanand.edgeaicore.MainActivity` (the short form `/.MainActivity` would resolve against the debug package and fail). The class names and the
+action names (`com.aanand.edgeaicore.STATUS_UPDATE` and the rest, which are strings, not the package) are the same in both builds. Both apps serve on
+port 8080, so only one server runs at a time: the one started second shows "port 8080 in use" (Couldn't start, as in the port-taken scenario above) until
+the first is stopped. A debug install from before this change (package `com.aanand.edgeaicore`, debug key) is a different app from the new debug build:
+uninstall it once; it cannot be updated by the release app either (different signing keys).
 
 ## Installable APKs
 

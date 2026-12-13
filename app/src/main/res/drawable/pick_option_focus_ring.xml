@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- :focus-visible on an option (outline 2px) drawn just inside the row, since the list's box clips what is outside it. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="@dimen/focus_ring_width">
+    <shape>
+        <corners android:radius="@dimen/console_radius_small_top_left" />
+        <stroke android:width="@dimen/focus_ring_width" android:color="@color/console_accent" />
+    </shape>
+</inset>
