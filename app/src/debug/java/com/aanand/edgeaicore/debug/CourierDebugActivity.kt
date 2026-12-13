@@ -45,6 +45,7 @@ class CourierDebugActivity : Activity() {
                 val bundle = SourceBundle.parse(bundleFile.readText())
                 AndroidSourceKeyStore.create(this).save(SourceKeys.from(bundle).encode())
                 bundleFile.delete()
+                CourierSetting.clearHold(this)
                 CourierSetting.set(this, true)
                 "imported and on"
             }

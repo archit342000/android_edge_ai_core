@@ -39,11 +39,21 @@ class CourierLinkTest {
         override fun unwatch() { unwatched++; callback = null }
     }
 
+    /** The persisted hold; shared by every link made in a test, as the prefs are across a restart of the process. */
+    private class FakeHold : CourierHoldStore {
+        var held: CourierStatusSnapshot? = null
+        override fun get() = held
+        override fun save(held: CourierStatusSnapshot) { this.held = held }
+    }
+
     private var setting = true
+    private val hold = FakeHold()
     private val factory = FakeFactory()
     private val network = FakeNetwork()
     private val seen = mutableListOf<Pair<CourierReason, CourierReason>>()
-    private val link = CourierLink({ setting }, factory, network) { before, now -> seen += before to now.reason }
+    private var link = newLink()
+
+    private fun newLink() = CourierLink({ setting }, factory, network, hold, { setting = false }) { before, now -> seen += before to now.reason }
 
     @Before @After
     fun reset() = CourierStatusStore.reset()
@@ -158,82 +168,97 @@ class CourierLinkTest {
     }
 
     @Test
-    fun aFinalStateStaysUntilThePersonActs() {
+    fun aFinalStateIsHeldAndSwitchesTheSettingOff() {
         link.apply(true, true)
         report(0, SourceState.Refused("bad_signature"))
         assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
-        // model changes and other automatic checks leave the final state alone and do not start a second link
+        assertEquals(CourierReason.REFUSED, hold.held!!.reason)
+        assertEquals("bad_signature", hold.held!!.code)
+        assertFalse("Courier is switched off", setting)
+        // the service then stops the link; nothing starts it again while held
         link.apply(true, true)
-        link.apply(true, true)
+        assertFalse(link.running)
         assertEquals(1, factory.handles.size)
         assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
-        // pairing again (the app's own screen) starts the link once more
-        link.apply(true, true, fromPerson = true)
-        assertEquals(2, factory.handles.size)
     }
 
     @Test
     fun aRefusedPhoneIsNotRetriedWhenTheModelIsUnloadedAndLoadedAgain() {
         link.apply(true, true)
         report(0, SourceState.Refused("bad_signature"))
-        // the model is unloaded: an automatic stop keeps the final state
         link.apply(true, false)
-        assertFalse(link.running)
         assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
-        assertEquals("bad_signature", CourierStatusStore.current.code)
-        // loaded again: no second link, still refused
         link.apply(true, true)
-        assertEquals(1, factory.handles.size)
-        assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
-        // the service going away and a new instance starting (shutdown, then apply) changes nothing either
         link.shutdown()
-        assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
         link.apply(true, true)
         assertEquals(1, factory.handles.size)
-        // the person acting ends it
+        assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
+        // even a person's apply does not end the hold: the screen clears it
         link.apply(true, true, fromPerson = true)
-        assertEquals(2, factory.handles.size)
+        assertEquals(1, factory.handles.size)
     }
 
     @Test
-    fun aPersonApplyWithNoModelEndsTheFinalStateSoTheNextLoadStartsTheLink() {
+    fun refusedThenPairAgainLeavesCourierOffUntilTheSwitchIsTurnedOn() {
         link.apply(true, true)
         report(0, SourceState.Refused("bad_signature"))
-        link.apply(true, false)
-        assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
-        // re-pair or Try now while no model is ready
-        link.apply(true, false, fromPerson = true)
-        assertEquals(CourierReason.WAITING_FOR_SERVER, CourierStatusStore.current.reason)
-        // the model loads: the link starts
-        link.apply(true, true)
+        assertFalse(setting)
+        // pair again: the screen clears the hold and sends an apply; the switch is still off
+        hold.held = null
+        link.apply(true, true, fromPerson = true)
+        assertEquals(1, factory.handles.size)
+        assertFalse(link.running)
+        assertEquals(CourierReason.OFF, CourierStatusStore.current.reason)
+        // the person turns the switch on
+        setting = true
+        link.apply(true, true, fromPerson = true)
         assertEquals(2, factory.handles.size)
         assertTrue(link.running)
     }
 
     @Test
-    fun aRemovedPhoneStaysRemovedAcrossAnAutomaticStopButTheSettingOffClearsIt() {
+    fun removedThenAProcessRestartIsStillHeldWithTheSettingOffAndNoLink() {
         link.apply(true, true)
         report(0, SourceState.Removed)
-        link.apply(false, false)
-        assertEquals(CourierReason.REMOVED, CourierStatusStore.current.reason)
-        setting = false
+        link.shutdown()
+        // a new process: the in-memory status is gone, the prefs (setting, hold) remain
+        CourierStatusStore.reset()
+        link = newLink()
+        assertFalse(setting)
         link.apply(true, true)
-        assertEquals(CourierReason.OFF, CourierStatusStore.current.reason)
+        assertTrue(factory.handles.size == 1 && !link.running)
+        assertEquals(CourierReason.REMOVED, CourierStatusStore.current.reason)
+        // even with the switch on, the hold keeps the link stopped
+        setting = true
+        link.apply(true, true)
+        assertEquals(1, factory.handles.size)
+        assertEquals(CourierReason.REMOVED, CourierStatusStore.current.reason)
     }
 
     @Test
-    fun keysThatCannotBeOpenedShowRefusedWithAFixedCodeAndAreNotRetriedAutomatically() {
+    fun keysThatCannotBeOpenedAreHeldAsRefusedWithAFixedCodeAndSwitchCourierOff() {
         factory.failWith = java.io.IOException("secret detail that must not be shown")
         link.apply(true, true)
         assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
         assertEquals(CourierStatusSnapshot.CODE_KEYS_UNREADABLE, CourierStatusStore.current.code)
+        assertEquals(CourierStatusSnapshot.CODE_KEYS_UNREADABLE, hold.held!!.code)
         assertFalse(CourierStatusStore.current.toString().contains("secret"))
+        assertFalse(setting)
         assertFalse(link.running)
-        factory.failWith = null
+    }
+
+    @Test
+    fun afterTheHoldIsClearedALaterModelLoadStartsTheLinkOnceTheSwitchIsOn() {
         link.apply(true, true)
-        assertTrue(factory.handles.isEmpty())
-        link.apply(true, true, fromPerson = true)
-        assertEquals(1, factory.handles.size)
+        report(0, SourceState.Refused("bad_signature"))
+        link.apply(true, false)
+        hold.held = null
+        setting = true
+        link.apply(true, false, fromPerson = true)
+        assertEquals(CourierReason.WAITING_FOR_SERVER, CourierStatusStore.current.reason)
+        link.apply(true, true)
+        assertEquals(2, factory.handles.size)
+        assertTrue(link.running)
     }
 
     @Test

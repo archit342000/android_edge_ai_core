@@ -87,6 +87,8 @@ class InferenceService : Service() {
                 models = { CourierModels.heartbeatModels(host.readyModels()) },
             ),
             network = ConnectivityNetworkWatcher(this),
+            holdStore = PrefsCourierHoldStore(this),
+            switchOff = { CourierSetting.switchOffFromService(this) },
             onStatus = ::onCourierStatus,
         )
         createNotificationChannel()
@@ -612,6 +614,8 @@ class InferenceService : Service() {
     /** The link's state changed (called from the library's thread, so it only posts): the UI reads [CourierStatusStore]. */
     private fun onCourierStatus(before: CourierReason, now: CourierStatusSnapshot) {
         sendBroadcast(Intent(ACTION_COURIER_UPDATE).setPackage(packageName))
+        // A final state switched Courier off and is held: the link stops now, on the listener queue.
+        if (now.reason.isFinal) evaluateCourier()
         // The notification's line follows the reason, not the counters.
         // Posted to the service scope, never run on the link's thread.
         if (before != now.reason) {
