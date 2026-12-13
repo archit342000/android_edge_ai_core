@@ -53,7 +53,7 @@
     <string name="keep_line_loading">Loading on %1$s…</string>
     <string name="keep_line_not_loaded_keep">Not loaded. Loads whenever the server starts.</string>
     <string name="keep_line_not_loaded">Not loaded. Switch on to load it whenever the server starts.</string>
-    <string name="keep_line_no_memory">Not enough memory: this phone has room for about %1$s, and it needs about %2$s. Unload another model first.</string>
+    <string name="keep_line_no_memory">Not enough memory: this phone has about %1$s left for models, and it needs about %2$s. Unload another model first.</string>
     <string name="keep_line_tight_memory">Memory is tight, so Android may close background apps to make room.</string>
     <string name="model_settings_note">Applies the next time this model loads.</string>
     <string name="remove_model_title">Remove model</string>

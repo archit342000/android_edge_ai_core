@@ -136,7 +136,7 @@ class ModelPagePolicyTest {
     fun theMemoryLineWordsGiveBothFiguresInThousands() {
         val words = StringResources.get("strings_models.xml", "keep_line_no_memory")
         assertEquals(
-            "Not enough memory: this phone has room for about 600 MB, and it needs about 1.2 GB. Unload another model first.",
+            "Not enough memory: this phone has about 600 MB left for models, and it needs about 1.2 GB. Unload another model first.",
             words.replace("%1\$s", ModelCopyFigures.size(600_000_000L)).replace("%2\$s", ModelCopyFigures.size(1_200_000_000L)),
         )
     }
