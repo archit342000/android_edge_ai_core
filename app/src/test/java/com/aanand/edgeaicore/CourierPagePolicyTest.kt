@@ -5,6 +5,7 @@ import dev.architanand.courier.SourceState
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -248,6 +249,49 @@ class CourierPagePolicyTest {
         assertTrue(l.keysShown)
         assertTrue(l.switchEnabled)
         assertEquals(CourierLine.SWITCH_OFFLINE, l.switchLine)
+    }
+
+    @Test
+    fun theStateLineIsHiddenOnlyWhileComparingKeysThatAreStillOff() {
+        assertNull(look(paired(comparing = true)).state)
+    }
+
+    @Test
+    fun theStateLineShowsInEveryOtherStateEvenWhileComparing() {
+        // Archit's trial: switched on before the laptop answered, the page waits and says so (courier-waiting) with the reminder above
+        val waiting = look(paired(snap(SourceState.Waiting(retryAt = 124_000, reason = "socket_failed")), setting = true, comparing = true))
+        assertEquals(CourierState.WAITING_TO_RETRY, waiting.state)
+        assertEquals(CourierAside.NextTry(24), waiting.aside)
+        assertNotNull(waiting.scanNotice)
+        assertNotNull(waiting.stateNotice)
+        for (status in listOf(snap(SourceState.Connecting), snap(SourceState.Connected(1)), CourierStatusSnapshot.WAITING_FOR_SERVER)) {
+            assertNotNull(look(paired(status, setting = true, comparing = true)).state)
+        }
+    }
+
+    @Test
+    fun theReminderEndsAtTheFirstConnectedAndNotBefore() {
+        assertTrue(CourierPagePolicy.reminderStillDue(comparing = true, state = CourierState.OFF))
+        assertFalse(CourierPagePolicy.reminderStillDue(comparing = true, state = CourierState.CONNECTED))
+        assertFalse(CourierPagePolicy.reminderStillDue(comparing = false, state = CourierState.OFF))
+    }
+
+    @Test
+    fun switchingOnAndTryNowDoNotEndTheReminder() {
+        // switch-on gives Connecting or Waiting; Try now gives Connecting again: none of them is Connected
+        for (state in listOf(CourierState.CONNECTING, CourierState.WAITING_TO_RETRY, CourierState.WAITING_FOR_SERVER, CourierState.OFF)) {
+            assertTrue(state.name, CourierPagePolicy.reminderStillDue(comparing = true, state = state))
+        }
+    }
+
+    @Test
+    fun leavingThePageAndForgettingEndTheReminder() {
+        CourierVisit.comparing = true
+        CourierVisit.leave()
+        assertFalse(CourierVisit.comparing)
+        // forgetting sets it false in CourierPairer.forget (CourierPageSourceTest)
+        val forget = java.io.File("src/main/java/com/aanand/edgeaicore/CourierPairer.kt").readText().substringAfter("fun forget()").substringBefore("fun debugScan")
+        assertTrue(forget.contains("CourierVisit.comparing = false"))
     }
 
     @Test

@@ -115,6 +115,12 @@ data class CourierPageLook(
 object CourierPagePolicy {
     private val ON_STATES = setOf(CourierState.CONNECTING, CourierState.CONNECTED, CourierState.WAITING_TO_RETRY, CourierState.WAITING_FOR_SERVER)
 
+    /**
+     * Whether the comparison reminder (courier-compare) is still due: it stays until the page is left or the keys are forgotten, and
+     * ends at the first Connected, which proves the laptop answered y. Switching on and Try now do not end it.
+     */
+    fun reminderStillDue(comparing: Boolean, state: CourierState): Boolean = comparing && state != CourierState.CONNECTED
+
     /** The state the person sees for a paired phone. */
     fun stateOf(s: CourierPageState): CourierState {
         val reason = s.status.reason
@@ -170,7 +176,8 @@ object CourierPagePolicy {
         }
         return CourierPageLook(
             paired = true,
-            state = if (s.comparing) null else state,
+            // the state line waits only for the comparison of keys that are still Off (courier-compare); any other state shows it
+            state = if (s.comparing && state == CourierState.OFF) null else state,
             light = when (state) {
                 CourierState.OFF -> CourierLight.OFF
                 CourierState.CONNECTING -> CourierLight.WORKING

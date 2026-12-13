@@ -163,11 +163,20 @@ class CourierPage(
         val prefs = activity.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
         val models = ModelRegistry.getInstance(activity).snapshot()
         val now = System.currentTimeMillis()
+        val status = CourierStatusStore.shown(activity)
+        val setting = CourierSetting.get(activity)
+        // a source that is Connected has shown that the laptop answered y: the comparison reminder ends for good
+        if (paired && CourierVisit.comparing) {
+            val shownState = CourierPagePolicy.stateOf(
+                CourierPageState(paired = true, setting = setting, status = status, server = server, modelAdded = models.isNotEmpty()),
+            )
+            CourierVisit.comparing = CourierPagePolicy.reminderStillDue(true, shownState)
+        }
         val state = CourierPageState(
             paired = paired,
-            setting = CourierSetting.get(activity),
+            setting = setting,
             // the held final state wins, also before any service has run in this process
-            status = CourierStatusStore.shown(activity),
+            status = status,
             server = server,
             modelAdded = models.isNotEmpty(),
             hasNetwork = hasNetwork(),
