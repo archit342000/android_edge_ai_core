@@ -101,8 +101,6 @@
     <dimen name="code_padding_horizontal">16dp</dimen>
     <dimen name="code_box_height">300dp</dimen>
 
-    <!-- The light of a notice sits at the middle of the first body line: (line_height_body 24 - light 7) / 2. -->
-    <dimen name="notice_light_top">8.5dp</dimen>
     <!-- .ui-notice: padding 8 8 8 16 and gap 12 (console_space_*), light 7 (console_status_light), text padding-right 8.
          edge.mjs fail(): the one action sits under the words, indented by the light and the gap (7 + 12), padding 2 above and 4 below.
          .ui-notice bad kind: the edge is the bad colour at 45%. -->

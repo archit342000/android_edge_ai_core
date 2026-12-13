@@ -9,13 +9,13 @@
     android:clipChildren="false"
     android:clipToPadding="false">
 
-    <!-- The light before the words, on the first line (notice_light insets it to that line's middle, so a notice of several lines keeps it at the top as drawn), then the gap (.ui-notice__light, gap 12). -->
+    <!-- The light before the words, centred on them, then the gap (.ui-notice__light, gap 12). -->
     <TextView
         android:id="@+id/tv_notice_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:drawablePadding="@dimen/console_space_12"
-        android:gravity="top"
+        android:gravity="center_vertical"
         android:textAppearance="@style/TextAppearance.Console.Body"
         app:drawableStartCompat="@drawable/notice_light" />
 
