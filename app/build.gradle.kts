@@ -138,6 +138,11 @@ dependencies {
     implementation("dev.architanand.console:sphere:1.7.3")
     implementation("dev.architanand.console:tokens:1.7.3")
 
+    // Courier's Kotlin libraries, built from the Courier checkout (settings.gradle.kts, docs/standards/dependencies.md).
+    // courier-android declares tink-android 1.24.0 and the core declares OkHttp 5.4.0 as api, so both arrive transitively.
+    implementation("dev.architanand.courier:courier:0.1.0")
+    implementation("dev.architanand.courier:courier-android:0.1.0")
+
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.11.0")

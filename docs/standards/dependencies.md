@@ -6,6 +6,7 @@
 - Libraries: `dependencies { }` in `app/build.gradle.kts`, as exact string coordinates. There is no version catalog.
 - Gradle itself: `gradle/wrapper/gradle-wrapper.properties`. Always build with `./gradlew`, never a system Gradle.
 - Repositories: `settings.gradle.kts` (`google()`, `mavenCentral()`, JitPack). `RepositoriesMode.FAIL_ON_PROJECT_REPOS` forbids module-level repositories.
+- Courier libraries (`dev.architanand.courier:courier`, `:courier-android` 0.1.0): built from the Courier checkout (below), not downloaded.
 - Console at Rest libraries (`dev.architanand.console:views`, `:sphere`, `:tokens`): built from the design checkout (below), not downloaded.
 
 ## The design checkout
@@ -21,6 +22,15 @@
   `-PconsoleAtRest.dir=<absolute path>` on the command line.
 - To take a newer design release: update the checkout, change `consoleAtRest.commit` and the `1.7.3` versions in `app/build.gradle.kts`,
   then run `./gradlew testDebugUnitTest lintDebug` (`ConsoleTokensTest` compares the values that have a `tokens.json` key with `ConsoleTokens`).
+
+## The Courier checkout
+
+- The Courier Kotlin libraries are not published. `settings.gradle.kts` includes the `kotlin` build of a checkout of the `courier` repo (`includeBuild`), and Gradle swaps it in for
+  `dev.architanand.courier:courier:0.1.0` and `:courier-android:0.1.0`. `gradle.properties` holds `courier.dir` (default `../courier`) and `courier.commit` (`912c98b`, the develop merge of COUR-29).
+- The same up-front check as the design checkout: `<courier.dir>/kotlin/settings.gradle.kts` must exist and `HEAD` must contain the commit, or the build stops with a message naming both properties.
+  A worktree passes `-Pcourier.dir=<absolute path>` (a checkout of Courier's `develop` at or after the commit; keep it clean, the build compiles what it holds).
+- New transitive libraries, pinned by Courier and listed here with the reason: **OkHttp 5.4.0** (the loopback forwarder and the gateway socket), **okio 3.18.2** (OkHttp), **tink-android 1.24.0** (the envelope's HPKE and signatures; the Android build of Tink, as the library requires), kotlinx-coroutines stays at the pin below.
+- To take a newer Courier: update the checkout, change `courier.commit`, run `./gradlew testDebugUnitTest lintDebug`.
 
 ## Rules
 

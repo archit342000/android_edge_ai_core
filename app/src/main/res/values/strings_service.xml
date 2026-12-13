@@ -48,4 +48,10 @@
         <item quantity="one">Apps on this phone and devices on your network can use the model.</item>
         <item quantity="other">Apps on this phone and devices on your network can use %d models.</item>
     </plurals>
+    <!-- Courier's short addition to the serving line, while Courier is on (hand-off screen "The notification while Courier is connected") -->
+    <string name="notification_courier_connected">Courier is connected.</string>
+    <string name="notification_courier_connecting">Courier is connecting.</string>
+    <string name="notification_courier_waiting_retry">Courier is waiting to retry.</string>
+    <string name="notification_courier_waiting_server">Courier is waiting for the server.</string>
+    <string name="notification_courier_needs_you">Courier needs you. Open the app.</string>
 </resources>

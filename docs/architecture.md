@@ -11,6 +11,7 @@ LiteRT-LM and exposes it to other apps on the device through an OpenAI-compatibl
 | SDK levels | compileSdk 36, targetSdk 34, minSdk 26 (`app/build.gradle.kts`) |
 | JVM target | 21 (`app/build.gradle.kts`); building needs JDK 21 |
 | Key libraries | LiteRT-LM `litertlm-android`, Ktor server (Netty), Gson (`app/build.gradle.kts`) |
+| Courier libraries | `dev.architanand.courier:courier` and `:courier-android` 0.1.0 (the Kotlin relay link and key storage), built from the Courier checkout by `includeBuild` (`settings.gradle.kts`, `docs/standards/dependencies.md`); they bring OkHttp 5.4.0 and tink-android 1.24.0 |
 | Design libraries | Console at Rest `views`, `sphere`, `tokens` 1.7.3, built from the design checkout by `includeBuild` (`settings.gradle.kts`, `docs/standards/dependencies.md`) |
 
 ## Components
@@ -49,6 +50,12 @@ All sources are in `app/src/main/java/com/aanand/edgeaicore/`.
 | `TokenManager` | Singleton (`getInstance`). Single-active-token store in SharedPreferences `edge_ai_core_tokens_v2`, mirrored to the encrypted `filesDir/auth_tokens_backup.json` (`TokenBackupStore`). |
 | `TokenBackupStore` | Plain Kotlin owner of the automatic backup file: seals the token JSON through a `BackupCipher` (version byte, IV, AES-GCM ciphertext), writes atomically, never writes plaintext, migrates a legacy plaintext file. |
 | `BackupCipher` | The cipher seam; `KeystoreBackupCipher` is the production AES-256-GCM implementation with an AndroidKeyStore key. |
+| `CourierSetting` | The opt-in Courier value in its own prefs file `edge_ai_core_courier`, off by default; the activity writes it, the service reads it (never an intent extra). The service only ever switches it OFF (`switchOffFromService`), when the link reaches a final state; it never turns it on. The same file holds the final-state hold (`hold`, `saveHold`, `clearHold`): Removed or Refused with a fixed code, its own state apart from the switch, surviving an automatic stop and a process restart until the person acts. |
+| `CourierLink` | Owned by `InferenceService`: starts and stops the library's `RelaySource` as `CourierPolicy` says (setting on, keys exist, listener up, at least one model ready; a final state is left until the person acts). Called only on the `LISTENER` queue. Reports the library's state into `CourierStatusStore`. A final state (removed, refused, or keys that cannot be opened) is saved as the hold and switches the setting off; while held the link never starts. A transient start failure (an I/O error) is not a hold: it shows Waiting to retry and the service re-applies after a 1 s to 30 s backoff. `CourierStatusReactions` is what the service does on a change (announce, re-check only when a final state is newly reached, refresh the notification), so an unchanged state never starts a loop. |
+| `CourierPolicy`, `CourierModels` | Plain Kotlin: start, restart, stop or keep; the heartbeat's models from `ModelHost.readyModels` (`chat`, plus `vision` with a usable image encoder; `embeddings`; never audio). |
+| `LoopbackForwarder` | The link's forwarder: OkHttp to `127.0.0.1:8080`, only `POST /v1/chat/completions`, `POST /v1/embeddings` and `GET /v1/models`, with the token read from `TokenManager` per request and never kept; a cancel cancels the call, which closes the connection so the generation stops. |
+| `CourierStatusStore` | The one place the link's state is kept, as typed `CourierReason`s (off, connecting, connected, waiting to retry, waiting for the server, removed, refused) with counters and fixed codes only; the UI switches on the reason. |
+| `AndroidCourierSourceFactory`, `ConnectivityNetworkWatcher`, `FileSourceRosterStore` | Android side of the link: keys sealed under the Keystore by the library, replay memory and roster in `noBackupFilesDir`, `onNetworkAvailable()` on a default-network change. |
 | `NetworkSetting` | The "Allow other devices" value in its own prefs file `edge_ai_core_network`; the activity writes it, the service reads it (never an intent extra). |
 | `ServingNotification` | Plain Kotlin: what the foreground notification says for the status now stored (`look(reason, allowNetwork, models)`): Ready serves (its line follows the network setting), Starting or restarting says the model is loading, port in use and any other failure say it could not start; and the action its press sends (`MainActivity.ACTION_SHOW_SERVER`, handled in `MainActivity.onNewIntent`, which shows the Server tab). `InferenceService` re-posts it on every status change. |
 | `ServerBindPolicy` | Pure choice between starting, restarting or leaving the listener when the setting and the running bind differ; `InferenceService.bindServer` applies it and `ACTION_SET_NETWORK` triggers a rebind without reloading the model. |
@@ -56,6 +63,10 @@ All sources are in `app/src/main/java/com/aanand/edgeaicore/`.
 | `ConversationManager` | In-memory conversations with TTL and a cleanup task, persisted as files under `filesDir/conversations`. |
 
 ## Request flow
+
+Courier path (only while the opt-in link runs): `gateway ──sealed──> RelaySource (outbound WebSocket) ──> LoopbackForwarder ──HTTP 127.0.0.1:8080──> OpenAIServer`.
+It opens the sealed request, checks it (replay, route allow-list), forwards one of the three routes with the current token and seals the answer back; the steps
+below then run unchanged, and nothing in the REST contract differs.
 
 ```
 client app ──HTTP :8080──> OpenAIServer
@@ -85,6 +96,7 @@ request builds a new conversation from `messages[:-1]`. A conversation that fail
   `onStartCommand` takes the start's plan (`ServiceStatePolicy.start`), goes foreground, binds the server per `NetworkSetting` (`bindServer`, after the crash-loop check), loads the model and returns `START_STICKY`. With no model to load (no model in the intent and none saved, after a sticky restart too) it publishes Off with the reason no model and stops before anything listens, whatever started it.
   On a start with no model in the intent it loads every `keepLoaded` registry entry one after another (`ServiceStatePolicy.start`'s `keepLoaded` count), each load its own `FAILED` or `READY`. It refuses to start if `crashed_during_init` is set and no other entry is left (the flag, with `crashed_model_id`, spans one model's load and readiness check, including a GPU to CPU fallback); with other entries left, the crashed one is put aside (`keepLoaded` off, `FAILED`) and the rest load. A pending-probe marker (`probe_pending_tokens`, set with the flag around a probe's load) is checked first: a process that ended during a probe restarts into the "probe killed" ERROR status, not a reload. A file rejected as unsupported adds no entry; a kept-loaded entry that turns unsupported is no longer kept loaded; what runs keeps running (pitfall 21). A failed start that leaves no model in use (a failed bind or load, an unsupported file with nothing running) stops the service unless a later start has published its own status meanwhile; a missing model file stops it even while a model is in use; the error stays shown.
   Every listener start and stop runs on one serial queue on the IO pool (`InferenceService.LISTENER`), in the order the commands arrive, never on the main thread. `ACTION_SET_NETWORK` (no extras) only rebinds the HTTP server to the stored setting there; over a running model the status is Starting ("Restarting to apply the network setting…") and then Ready again, with the model and its context kept. Any failed bind is Couldn't start with the port-in-use reason. The notification's line follows the network setting, and pressing it opens `MainActivity` on the Server tab.
+- `InferenceService` owns `CourierLink` too. It runs on the same `LISTENER` queue, after the server bind: every model change, and `ACTION_APPLY_COURIER` (no extras; sent by the app's own screen after a switch, a pairing or Try now) re-checks `CourierPolicy`; `ACTION_STOP` and `onDestroy` stop it. The setting is read from `CourierSetting`, never from an intent.
 - `InferenceService` alone owns `ConversationManager` (create, `deleteAllConversations`, `shutdown`).
 - `onDestroy` cancels coroutines and shuts down conversations, then queues on the listener queue: stop the server (which cancels running generations), then close every engine under its own lock (`ModelHost.closeAll`, `closeWhenIdle`, waits at most 1 s each). Tokens survive restarts.
 
@@ -98,6 +110,8 @@ request builds a new conversation from `messages[:-1]`. A conversation that fail
 | Service restart state | SharedPreferences `inference_service_prefs` (crash guard, probe marker, stopped marker) |
 | API tokens | SharedPreferences `edge_ai_core_tokens_v2` + encrypted `filesDir/auth_tokens_backup.json` |
 | Network setting | SharedPreferences `edge_ai_core_network` |
+| Courier setting | SharedPreferences `edge_ai_core_courier` (off by default; read only by the service; excluded from backup and device transfer by `backup_rules.xml` and `data_extraction_rules.xml`, so a restore never brings back "on") |
+| Courier keys, replay memory, roster | `noBackupFilesDir/courier-source.bin` (sealed under an Android Keystore key; excluded from backup by definition, as the Keystore key does not survive a restore), `courier-replay.txt`, `courier-roster.json` |
 | Conversations | `filesDir/conversations/` |
 | What's New entries | `app/src/main/assets/changelog.json` |
 
