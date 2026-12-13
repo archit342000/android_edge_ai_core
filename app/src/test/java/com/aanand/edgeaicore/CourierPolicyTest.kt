@@ -7,8 +7,8 @@ import org.junit.Test
 class CourierPolicyTest {
     private fun next(
         setting: Boolean = true, keys: Boolean = true, listener: Boolean = true, model: Boolean = true,
-        running: Boolean = false, person: Boolean = false,
-    ) = CourierPolicy.next(setting, keys, listener, model, running, person)
+        running: Boolean = false, person: Boolean = false, held: Boolean = false,
+    ) = CourierPolicy.next(setting, keys, listener, model, running, person, held)
 
     @Test
     fun startsOnlyWhenTheSettingIsOnKeysExistTheListenerIsUpAndAModelIsReady() {
@@ -33,6 +33,13 @@ class CourierPolicyTest {
         assertEquals(Action.KEEP, next(running = true, person = false))
         assertEquals(Action.RESTART, next(running = true, person = true))
         assertEquals(Action.START, next(running = false, person = true))
+    }
+
+    @Test
+    fun aHoldBeatsEverythingEvenAPersonAndTheSwitch() {
+        assertEquals(Action.STOP, next(held = true))
+        assertEquals(Action.STOP, next(held = true, person = true))
+        assertEquals(Action.STOP, next(held = true, running = true))
     }
 
     @Test

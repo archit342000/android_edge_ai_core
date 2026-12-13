@@ -18,12 +18,14 @@ sealed interface StoredKeys {
 
 /**
  * The only code that saves, replaces or forgets the Courier keys, and the only writer of [CourierSetting] besides the switch
- * (AEAC-72). Each change ends by asking the service to apply it ([applyLink], the plain in-app action with no extras). Plain
+ * (AEAC-72). Pairing again, replacing and forgetting end the final-state hold ([clearHold]) and leave Courier off. Each change ends by asking the service to apply it ([applyLink], the plain in-app action with no extras). Plain
  * Kotlin over the library's [SourceKeyStore], so it is tested with a fake; the app gives it the Keystore-sealed store.
  */
 class CourierKeeper(
     private val store: SourceKeyStore,
     private val setSetting: (Boolean) -> Unit,
+    /** Ends the held final state (removed, refused, keys unreadable); it does not switch Courier on. */
+    private val clearHold: () -> Unit,
     /** Asks the service to apply; false when it could not be reached. */
     private val applyLink: () -> Boolean,
     private val nowMs: () -> Long = System::currentTimeMillis,
@@ -55,6 +57,7 @@ class CourierKeeper(
     fun saveNew(bundle: SourceBundle): Boolean {
         store.save(SourceKeys.from(bundle).encode(nowMs()))
         setSetting(false)
+        clearHold()
         return applyLink()
     }
 
@@ -64,6 +67,7 @@ class CourierKeeper(
         val current = (stored() as? StoredKeys.Present)?.keys ?: throw IOException("no keys to replace")
         store.save(current.rotatedTo(bundle, nowMs()).encode(nowMs()))
         setSetting(false)
+        clearHold()
         return applyLink()
     }
 
@@ -74,6 +78,7 @@ class CourierKeeper(
     @Throws(IOException::class)
     fun forget(): Boolean {
         setSetting(false)
+        clearHold()
         var told = false
         try {
             store.delete()

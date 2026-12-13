@@ -83,6 +83,7 @@ class CourierPairer private constructor(context: Context) {
     private val keeper = CourierKeeper(
         store = AndroidCourierKeys.store(app),
         setSetting = { CourierSetting.set(app, it) },
+        clearHold = { CourierSetting.clearHold(app) },
         applyLink = { applyCourierService(app) },
     )
 
@@ -207,6 +208,8 @@ class CourierPairer private constructor(context: Context) {
     companion object {
         private const val TAG = "CourierPairer"
 
+        // It holds only the application context, which lives as long as the process: no activity is kept.
+        @android.annotation.SuppressLint("StaticFieldLeak")
         @Volatile private var instance: CourierPairer? = null
 
         fun of(context: Context): CourierPairer =

@@ -35,10 +35,15 @@ class CourierSettingSourceTest {
     }
 
     @Test
-    fun theServiceReadsTheSettingAndNeverWritesIt() {
+    fun theServiceReadsTheSettingAndOnlyEverSwitchesItOff() {
         val service = File(main, "InferenceService.kt").readText()
         assertTrue(service.contains("CourierSetting.get(this)"))
         assertFalse(service.contains("CourierSetting.set("))
+        assertTrue(service.contains("CourierSetting.switchOffFromService(this)"))
+        val setting = File(main, "CourierSetting.kt").readText()
+        val off = setting.substringAfter("fun switchOffFromService").substringBefore("/**")
+        assertTrue(off.contains("putBoolean(KEY_ON, false)"))
+        assertFalse(off.contains("true"))
     }
 
     @Test

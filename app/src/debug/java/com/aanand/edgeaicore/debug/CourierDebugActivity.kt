@@ -56,6 +56,7 @@ class CourierDebugActivity : Activity() {
                 val bundle = SourceBundle.parse(bundleFile.readText())
                 AndroidSourceKeyStore.create(this).save(SourceKeys.from(bundle).encode())
                 bundleFile.delete()
+                CourierSetting.clearHold(this)
                 CourierSetting.set(this, true)
                 "imported and on"
             }
@@ -88,7 +89,14 @@ class CourierDebugActivity : Activity() {
             "unreadable" -> CourierStatusSnapshot.keysUnreadable()
             else -> return "unknown state"
         }
-        CourierSetting.set(this, word != "off")
+        // as the service does: a final state is held and the setting is switched off; any other state ends a hold
+        if (snapshot.reason.isFinal) {
+            CourierSetting.saveHold(this, snapshot)
+            CourierSetting.set(this, false)
+        } else {
+            CourierSetting.clearHold(this)
+            CourierSetting.set(this, word != "off")
+        }
         CourierStatusStore.publish(snapshot)
         sendBroadcast(Intent(InferenceService.ACTION_COURIER_UPDATE).setPackage(packageName))
         return "state $word"

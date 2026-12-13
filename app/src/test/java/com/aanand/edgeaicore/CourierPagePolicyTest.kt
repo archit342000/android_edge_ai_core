@@ -214,9 +214,23 @@ class CourierPagePolicyTest {
     }
 
     @Test
-    fun aFinalStateIsNotShownOnceTheSettingIsOff() {
-        // pairing again, replacing or forgetting turns the setting off: the page is Off again
-        assertEquals(CourierState.OFF, look(paired(snap(SourceState.Removed), setting = false)).state)
+    fun aHeldFinalStateShowsWhateverTheSettingIsAndTheSwitchIsReallyOff() {
+        // the service switched the setting off when it held the state: the switch is off because it is off, and cannot be pressed
+        for (status in listOf(snap(SourceState.Removed), snap(SourceState.Refused("access_denied")), CourierStatusSnapshot.keysUnreadable())) {
+            val l = look(paired(status, setting = false))
+            assertTrue(l.state == CourierState.REMOVED || l.state == CourierState.REFUSED)
+            assertFalse(l.switchChecked)
+            assertFalse(l.switchEnabled)
+            assertTrue(l.keysShown)
+        }
+    }
+
+    @Test
+    fun onceTheHoldIsEndedThePageIsOffAndTheSwitchWaitsForThePerson() {
+        val l = look(paired(CourierStatusSnapshot.OFF, setting = false))
+        assertEquals(CourierState.OFF, l.state)
+        assertTrue(l.switchEnabled)
+        assertFalse(l.switchChecked)
     }
 
     // ---- notices of this visit

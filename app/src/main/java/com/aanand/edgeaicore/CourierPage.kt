@@ -166,7 +166,8 @@ class CourierPage(
         val state = CourierPageState(
             paired = paired,
             setting = CourierSetting.get(activity),
-            status = CourierStatusStore.current,
+            // the held final state wins, also before any service has run in this process
+            status = CourierStatusStore.shown(activity),
             server = server,
             modelAdded = models.isNotEmpty(),
             hasNetwork = hasNetwork(),

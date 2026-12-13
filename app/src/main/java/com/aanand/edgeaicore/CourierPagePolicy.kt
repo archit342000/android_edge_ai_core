@@ -107,9 +107,9 @@ data class CourierPageLook(
 /**
  * What the Courier page shows for each state (drawings courier-notpaired to courier-forgotten). Plain Kotlin: no Android calls.
  *
- * A removed or refused phone shows the switch off and disabled with its reason while the stored setting stays on: the link holds
- * its final state only while the setting is on and keys exist ([CourierLink]), and the notification keeps saying Courier needs
- * the person. Pairing again, replacing the keys and forgetting them are what turn the setting off.
+ * A removed or refused phone (the held final state, [CourierSetting.hold], read through [CourierStatusStore.shown]) has the setting
+ * really off, as the service switched it off; its switch is disabled with the reason. Pairing again, replacing the keys and
+ * forgetting them end the hold, and none of them turns Courier on: the person does that with the switch.
  */
 object CourierPagePolicy {
     private val ON_STATES = setOf(CourierState.CONNECTING, CourierState.CONNECTED, CourierState.WAITING_TO_RETRY, CourierState.WAITING_FOR_SERVER)
@@ -118,9 +118,9 @@ object CourierPagePolicy {
     fun stateOf(s: CourierPageState): CourierState {
         val reason = s.status.reason
         return when {
-            // a final state holds while Courier is on and keys exist (CourierLink.idleOrFinal)
-            s.setting && reason == CourierReason.REMOVED -> CourierState.REMOVED
-            s.setting && reason == CourierReason.REFUSED -> CourierState.REFUSED
+            // a held final state beats the switch, which the service has switched off
+            reason == CourierReason.REMOVED -> CourierState.REMOVED
+            reason == CourierReason.REFUSED -> CourierState.REFUSED
             !s.setting -> CourierState.OFF
             reason == CourierReason.CONNECTING -> CourierState.CONNECTING
             reason == CourierReason.CONNECTED -> CourierState.CONNECTED

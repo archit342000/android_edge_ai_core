@@ -109,3 +109,9 @@ class ConnectivityNetworkWatcher(context: Context) : NetworkWatcher {
         const val TAG = "CourierNetwork"
     }
 }
+
+/** The hold in the app's own Courier prefs ([CourierSetting.hold]). */
+class PrefsCourierHoldStore(private val context: Context) : CourierHoldStore {
+    override fun get(): CourierStatusSnapshot? = CourierSetting.hold(context)
+    override fun save(held: CourierStatusSnapshot) = CourierSetting.saveHold(context, held)
+}

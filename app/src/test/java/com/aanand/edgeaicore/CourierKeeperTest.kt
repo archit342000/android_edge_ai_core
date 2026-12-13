@@ -42,7 +42,10 @@ class CourierKeeperTest {
     private val store = FakeStore()
     private var setting = true
     private var serviceReachable = true
-    private val keeper = CourierKeeper(store, { setting = it; events += "setting=$it" }, { events += "apply"; serviceReachable }, nowMs = { 1_000L })
+    private var held: CourierStatusSnapshot? = null
+    private val keeper = CourierKeeper(
+        store, { setting = it; events += "setting=$it" }, { held = null; events += "clearHold" }, { events += "apply"; serviceReachable }, nowMs = { 1_000L },
+    )
 
     private fun bundle(text: String = CourierTestBundles.text()) = SourceBundle.parse(text)
 
@@ -53,7 +56,7 @@ class CourierKeeperTest {
         assertEquals("phone", saved.sourceId)
         assertEquals(bundle().fingerprint, saved.fingerprint)
         assertFalse(setting)
-        assertEquals(listOf("setting=false", "apply"), events)
+        assertEquals(listOf("setting=false", "clearHold", "apply"), events)
     }
 
     @Test
@@ -109,7 +112,37 @@ class CourierKeeperTest {
         val keys = (keeper.stored() as StoredKeys.Present).keys
         assertEquals(newer.fingerprint, keys.fingerprint)
         assertFalse(setting)
-        assertEquals(listOf("setting=false", "apply"), events)
+        assertEquals(listOf("setting=false", "clearHold", "apply"), events)
+    }
+
+    @Test
+    fun afterRefusedPairingAgainEndsTheHoldAndLeavesCourierOffUntilTheSwitchIsTurnedOn() {
+        keeper.saveNew(bundle())
+        // the service held Refused and switched the setting off, as AEAC-71 does
+        held = CourierStatusSnapshot(CourierReason.REFUSED, code = "access_denied")
+        setting = false
+        keeper.saveNew(bundle(CourierTestBundles.text(hpke = 21, heartbeat = 31)))
+        assertEquals(null, held)
+        assertFalse(setting)
+        // the page now reads Off with the switch usable but not on: only the person's press turns Courier on
+        val shown = CourierPagePolicy.look(
+            CourierPageState(paired = true, setting = setting, status = CourierStatusSnapshot.OFF, server = ServerStatus.READY, modelAdded = true),
+        )
+        assertEquals(CourierState.OFF, shown.state)
+        assertTrue(shown.switchEnabled)
+        assertFalse(shown.switchChecked)
+    }
+
+    @Test
+    fun replacingAndForgettingEndTheHoldToo() {
+        keeper.saveNew(bundle())
+        held = CourierStatusSnapshot(CourierReason.REMOVED)
+        keeper.replace(bundle(CourierTestBundles.text(hpke = 22)))
+        assertEquals(null, held)
+        held = CourierStatusSnapshot(CourierReason.REFUSED, code = CourierStatusSnapshot.CODE_KEYS_UNREADABLE)
+        keeper.forget()
+        assertEquals(null, held)
+        assertFalse(setting)
     }
 
     @Test
@@ -133,7 +166,7 @@ class CourierKeeperTest {
         assertEquals(1, store.deleted)
         assertFalse(setting)
         // the setting is off before the service looks, and the service is asked last
-        assertEquals(listOf("setting=false", "apply"), events)
+        assertEquals(listOf("setting=false", "clearHold", "apply"), events)
         assertEquals(StoredKeys.None, keeper.stored())
     }
 
@@ -160,7 +193,7 @@ class CourierKeeperTest {
             // the page says the keys are still there
         }
         assertFalse(setting)
-        assertEquals(listOf("setting=false", "apply"), events)
+        assertEquals(listOf("setting=false", "clearHold", "apply"), events)
     }
 
     @Test

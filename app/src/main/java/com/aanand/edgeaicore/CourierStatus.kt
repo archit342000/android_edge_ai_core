@@ -85,6 +85,12 @@ object CourierStatusStore {
         before
     }
 
+    /**
+     * What the screen shows: the held final state when there is one (also in a process where no service has run yet), else the
+     * link's current state. AEAC-72 reads this, not [current] alone.
+     */
+    fun shown(context: android.content.Context): CourierStatusSnapshot = CourierSetting.hold(context) ?: current
+
     /** Back to off (a new process, or a test). */
     fun reset() {
         synchronized(lock) {
