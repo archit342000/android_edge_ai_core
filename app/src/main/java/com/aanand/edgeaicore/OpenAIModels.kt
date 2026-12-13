@@ -223,11 +223,17 @@ data class ErrorDetail(
         const val CODE_UNSUPPORTED_INPUT = "unsupported_input"
         const val CODE_BAD_REQUEST = "bad_request"
         const val CODE_MODEL_NOT_LOADED = "model_not_loaded"
+        const val CODE_MODEL_NOT_FOUND = "model_not_found"
+
+        /** The `param` of an error about the request's `model` field. */
+        const val PARAM_MODEL = "model"
         const val CODE_SERVER_BUSY = "server_busy"
         const val CODE_GENERATION_TIMEOUT = "generation_timeout"
         const val CODE_INFERENCE_FAILED = "inference_failed"
         const val CODE_USAGE_UNAVAILABLE = "usage_unavailable"
         const val CODE_EMPTY_RESPONSE = "empty_response"
+        const val CODE_MODEL_NOT_FOUND = "model_not_found"
+        const val CODE_UNKNOWN_URL = "unknown_url"
 
         /** 401: the bearer token is missing or wrong. */
         val INVALID_API_KEY = ErrorDetail("Invalid or missing API key", TYPE_AUTHENTICATION, CODE_INVALID_API_KEY)
@@ -247,8 +253,24 @@ data class ErrorDetail(
         /** 400: any other unexpected failure outside generation. */
         val BAD_REQUEST = ErrorDetail("Bad request", TYPE_INVALID_REQUEST, CODE_BAD_REQUEST)
 
-        /** 400 on a chat request, 503 on health and load: no model is loaded. */
+        /** 503 (chat with `param` `"model"`, health, load): the model is not loaded. */
         val MODEL_NOT_LOADED = ErrorDetail(ModelNotLoadedException.MESSAGE, TYPE_SERVER, CODE_MODEL_NOT_LOADED)
+
+        /** 400: a request that names no model (missing or empty `model`). */
+        val MODEL_REQUIRED = ErrorDetail("model is required", TYPE_INVALID_REQUEST, CODE_INVALID_REQUEST, PARAM_MODEL)
+
+        /**
+         * 404: the `model` names no model. This entry is the form without an id; a route sends [modelNotFound], which
+         * names the id the client sent.
+         */
+        val MODEL_NOT_FOUND = ErrorDetail("The model does not exist", TYPE_INVALID_REQUEST, CODE_MODEL_NOT_FOUND, PARAM_MODEL)
+
+        /** 404: [MODEL_NOT_FOUND] with the id the client sent (not a secret). */
+        fun modelNotFound(id: String) = MODEL_NOT_FOUND.copy(message = "The model '$id' does not exist")
+
+        /** 400: the model [id] is of a kind the endpoint does not serve (an embedding model on chat, a chat model on embeddings). */
+        fun modelWrongKind(id: String) =
+            ErrorDetail("The model '$id' does not support this endpoint", TYPE_INVALID_REQUEST, CODE_INVALID_REQUEST, PARAM_MODEL)
 
         /** 503 (with `Retry-After`) or an SSE event: too many requests held, or the queue wait ran out. */
         val SERVER_BUSY = ErrorDetail(EngineBusyException.MESSAGE, TYPE_SERVER, CODE_SERVER_BUSY)
@@ -264,6 +286,14 @@ data class ErrorDetail(
 
         /** 500: the engine returned no reply. */
         val EMPTY_RESPONSE = ErrorDetail("Empty response from model", TYPE_SERVER, CODE_EMPTY_RESPONSE)
+
+        /** 404: no ready model has this [id] (`GET /v1/models/{id}`); `param` names the field the id came from. */
+        fun modelNotFound(id: String) =
+            ErrorDetail("The model '$id' does not exist", TYPE_INVALID_REQUEST, CODE_MODEL_NOT_FOUND, param = "model")
+
+        /** 404: no route answers this [method] and [path] (an unknown path, or a known one with another method). */
+        fun unknownUrl(method: String, path: String) =
+            ErrorDetail("Unknown request URL: $method $path", TYPE_INVALID_REQUEST, CODE_UNKNOWN_URL)
 
         /** 400: a request field is invalid; [message] is a fixed validator text, never user input. */
         fun invalidRequest(message: String) = ErrorDetail(message, TYPE_INVALID_REQUEST, CODE_INVALID_REQUEST)
@@ -336,25 +366,70 @@ data class ModelListResponse(
     val data: List<ModelInfo>
 )
 
-/** One entry of the model list. The null fields are omitted from the JSON. */
+/** What a model accepts as input, as `input_modalities` names it. */
+object InputModality {
+    const val TEXT = "text"
+    const val IMAGE = "image"
+    const val AUDIO = "audio"
+
+    fun of(text: Boolean, image: Boolean, audio: Boolean): List<String> =
+        listOfNotNull(TEXT.takeIf { text }, IMAGE.takeIf { image }, AUDIO.takeIf { audio })
+}
+
+/** The `kind` of a model entry. */
+object ModelKindName {
+    const val CHAT = "chat"
+    const val EMBEDDING = "embedding"
+}
+
+/** The vector lengths an embedding model can be asked for (`supported_dimensions`). */
+object EmbeddingDimensions {
+    /** Shorter lengths the engine can cut a vector to (Matryoshka-trained models keep their quality there). */
+    private val SHORTER = listOf(512, 256, 128)
+
+    /** The full length first, then each shorter length below it, largest first. */
+    fun supported(full: Int): List<Int> = listOf(full) + SHORTER.filter { it < full }
+}
+
+/**
+ * One entry of the model list. The null fields are omitted from the JSON: a chat entry has the context and capability
+ * fields, an embedding entry has `dimensions` and `supported_dimensions`.
+ */
 data class ModelInfo(
     val id: String,
     val `object`: String = "model",
     /** When the model was loaded, in epoch seconds; the same on every call until another model loads. */
     val created: Long,
     val owned_by: String = "user",
+    /** `chat` or `embedding` ([ModelKindName]). */
+    val kind: String = ModelKindName.CHAT,
+    /** What the model accepts: `text`, `image`, `audio` ([InputModality]). */
+    val input_modalities: List<String> = listOf(InputModality.TEXT),
+    /** The backend in use (`CPU`, `GPU` or `NPU`); omitted when unknown. */
+    val backend: String? = null,
     /** The effective context in tokens (the clamped request, else the declared maximum); omitted when unknown. */
     val context_length: Int? = null,
     /** The maximum context the model file declares; omitted when it declares none. */
     val max_context_length: Int? = null,
-    /** True when the context size is dynamic, so [max_context_length] is not a hard limit. */
-    val dynamic_context: Boolean = false,
-    val capabilities: ModelCapabilityFlags = ModelCapabilityFlags()
+    /** True when the context size is dynamic, so [max_context_length] is not a hard limit; null for an embedding model. */
+    val dynamic_context: Boolean? = false,
+    /** Null for an embedding model. */
+    val capabilities: ModelCapabilityFlags? = ModelCapabilityFlags(),
+    /** The full vector length of an embedding model; omitted when unknown. */
+    val dimensions: Int? = null,
+    /** The vector lengths an embedding model can be asked for; omitted when [dimensions] is unknown. */
+    val supported_dimensions: List<Int>? = null
 ) {
     companion object {
-        fun from(model: LoadedModel) = ModelInfo(
+        /** Chat models first, then embedding models, each by id. */
+        fun inListOrder(models: List<ModelInfo>): List<ModelInfo> =
+            models.sortedWith(compareBy<ModelInfo> { it.kind != ModelKindName.CHAT }.thenBy { it.id })
+
+        fun from(model: LoadedModel, backend: String? = null) = ModelInfo(
             id = model.id,
             created = model.createdSeconds,
+            input_modalities = InputModality.of(text = true, image = model.vision, audio = model.audio),
+            backend = backend,
             context_length = model.contextLength,
             max_context_length = LoadedModel.declaredMaxOf(model.capabilities),
             dynamic_context = model.capabilities.dynamicContext,
@@ -364,6 +439,20 @@ data class ModelInfo(
                 tools = model.capabilities.supportsTools,
                 thinking = model.capabilities.supportsThinking
             )
+        )
+
+        fun fromEmbedding(id: String, createdSeconds: Long, backend: String?, inputs: InputModes, dimension: Int?) = ModelInfo(
+            id = id,
+            created = createdSeconds,
+            kind = ModelKindName.EMBEDDING,
+            input_modalities = InputModality.of(inputs.text, inputs.image, inputs.audio),
+            backend = backend,
+            context_length = null,
+            max_context_length = null,
+            dynamic_context = null,
+            capabilities = null,
+            dimensions = dimension,
+            supported_dimensions = dimension?.let(EmbeddingDimensions::supported)
         )
     }
 }
