@@ -47,9 +47,11 @@ class CourierSettingSourceTest {
     }
 
     @Test
-    fun onlyTheDebugHookWritesTheSettingUntilTheScreensExist() {
+    fun onlyTheCourierPageAndTheDebugHookWriteTheSetting() {
         val writers = (sources(main) + sources(debug)).filter { it.readText().contains("CourierSetting.set(") }.map { it.name }
-        assertEquals(listOf("CourierDebugActivity.kt"), writers)
+        assertEquals(setOf("CourierPage.kt", "CourierPairer.kt", "CourierDebugActivity.kt"), writers.toSet())
+        // the service never writes it, and the page writes it from the person's own presses only
+        assertFalse(File(main, "InferenceService.kt").readText().contains("CourierSetting.set("))
     }
 
     @Test

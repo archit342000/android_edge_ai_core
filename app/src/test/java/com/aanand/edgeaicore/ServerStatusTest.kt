@@ -19,7 +19,8 @@ class ServerStatusTest {
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main/res/drawable/status_light.xml"))
         val levels = doc.documentElement.childNodes.let { nodes -> (0 until nodes.length).map { nodes.item(it) } }
             .filterIsInstance<Element>()
-        assertEquals(ServerStatus.entries.size, levels.size)
+        // one level more than the kinds: 4 is the amber warn light of the Courier page
+        assertEquals(ServerStatus.entries.size + 1, levels.size)
         for (kind in ServerStatus.entries) {
             val level = levels[kind.ordinal]
             assertEquals("maxLevel of $kind", kind.ordinal.toString(), level.getAttribute("android:maxLevel"))
@@ -27,6 +28,9 @@ class ServerStatusTest {
             val dot = solids.item(solids.length - 1) as Element
             assertEquals("colour of $kind", expected[kind], dot.getAttribute("android:color"))
         }
+        val warn = levels[ServerStatus.entries.size]
+        assertEquals("4", warn.getAttribute("android:maxLevel"))
+        assertEquals("@color/console_warn", (warn.getElementsByTagName("solid").let { it.item(it.length - 1) } as Element).getAttribute("android:color"))
     }
 
     @Test

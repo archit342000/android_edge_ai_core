@@ -68,14 +68,20 @@ data class CourierStatusSnapshot(
 object CourierStatusStore {
     private val lock = Any()
     private var snapshot = CourierStatusSnapshot.OFF
+    private var connectedAt: Long? = null
 
     val current: CourierStatusSnapshot
         get() = synchronized(lock) { snapshot }
+
+    /** When the link was last seen Connected in this process (for the page's "Last connected"); null if never. */
+    val lastConnectedMs: Long?
+        get() = synchronized(lock) { connectedAt }
 
     /** Stores [next]; returns the reason that was shown before. */
     fun publish(next: CourierStatusSnapshot): CourierReason = synchronized(lock) {
         val before = snapshot.reason
         snapshot = next
+        if (next.reason == CourierReason.CONNECTED) connectedAt = next.sinceMs
         before
     }
 
@@ -87,6 +93,9 @@ object CourierStatusStore {
 
     /** Back to off (a new process, or a test). */
     fun reset() {
-        synchronized(lock) { snapshot = CourierStatusSnapshot.OFF }
+        synchronized(lock) {
+            snapshot = CourierStatusSnapshot.OFF
+            connectedAt = null
+        }
     }
 }

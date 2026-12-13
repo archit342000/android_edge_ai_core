@@ -41,6 +41,7 @@ beyond the device only when the person turns on "Allow other devices" (default o
 - Export a component only when another app must reach it, and protect it with a permission when possible.
   `InferenceService` is exported in debug builds only (a manifest placeholder, so `scripts/device.sh` can start it from the adb shell) and is not exported in release; do not add more exported components.
 - The Courier setting, like `NetworkSetting`, is read from the app's own prefs only, never from an intent extra.
+- Pairing scans the QR code with Google's code scanner, a system screen: the app asks for no camera permission. The scanned text is parsed and dropped (never a field, a log line or saved instance state); the keys go only to the Keystore-sealed store; the page shows the source id, the hostname and the fingerprint, never a key or the token.
 - Request only the runtime permissions a feature needs, at its point of use (`docs/standards/android.md`). New permissions need a stated reason in the PR.
 - Broadcasts stay inside the app: `broadcastStatus` sets `setPackage(packageName)`; keep that for any new broadcast.
 

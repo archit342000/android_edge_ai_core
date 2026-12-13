@@ -143,6 +143,10 @@ dependencies {
     implementation("dev.architanand.courier:courier:0.1.0")
     implementation("dev.architanand.courier:courier-android:0.1.0")
 
+    // The QR scanner of the Courier pairing screen: Google's code scanner, a system screen (no camera permission). It needs Google Play
+    // services on the phone (docs/standards/dependencies.md).
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.11.0")

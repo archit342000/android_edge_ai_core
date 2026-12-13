@@ -234,6 +234,15 @@
         <item name="android:paddingBottom">@dimen/rows_padding_vertical</item>
     </style>
 
+    <!-- A value of Keys on this phone (Courier page; edge.mjs ckeys): the mono face in the main text colour, 14 (the fingerprint is 15, set on it). -->
+    <style name="Widget.Console.KeyValue" parent="">
+        <item name="android:textSize">@dimen/courier_key_text</item>
+        <item name="android:fontFamily">@font/jetbrains_mono_regular</item>
+        <item name="fontFamily">@font/jetbrains_mono_regular</item>
+        <item name="android:textColor">@color/console_fg</item>
+        <item name="android:textIsSelectable">false</item>
+    </style>
+
     <!-- Fold-open box (7.10): a row with an arrow that opens in place. -->
     <style name="Widget.Console.Fold" parent="">
         <item name="android:background">@drawable/fold_background</item>
