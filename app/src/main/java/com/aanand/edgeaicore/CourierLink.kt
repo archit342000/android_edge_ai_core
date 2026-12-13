@@ -11,6 +11,8 @@ interface CourierSourceHandle {
 
 /** Makes sources. [hasKeys] is cheap (no decryption); [start] opens the keys and starts the link, and may throw. */
 interface CourierSourceFactory {
+    // start() throws CourierKeysUnreadableException when the saved record cannot be opened (held until the person pairs again);
+    // any other exception is transient (an I/O failure) and is retried with a backoff.
     fun hasKeys(): Boolean
     fun start(listener: SourceListener): CourierSourceHandle
 }
@@ -20,6 +22,9 @@ interface NetworkWatcher {
     fun watch(onAvailable: () -> Unit)
     fun unwatch()
 }
+
+/** The saved source record cannot be opened (the Keystore key is gone, or the record is damaged): pair again. Not a transient failure. */
+class CourierKeysUnreadableException(cause: Throwable? = null) : Exception("the saved source record cannot be opened", cause)
 
 /**
  * The final-state hold ([CourierReason.REMOVED] or [CourierReason.REFUSED]), kept in the app's own prefs so it survives an
@@ -46,6 +51,9 @@ class CourierLink(
     private val factory: CourierSourceFactory,
     private val network: NetworkWatcher,
     private val holdStore: CourierHoldStore,
+    /** Asks for another [apply] after the delay (a transient start failure). The service posts it to its own scope. */
+    private val scheduleRetry: (delayMs: Long) -> Unit = {},
+    private val clock: () -> Long = System::currentTimeMillis,
     /** Writes the setting OFF (never on). Must return at once: it runs on the library's thread. */
     private val switchOff: () -> Unit,
     /** Called after each stored change, with the reason shown before it; may be called from the library's thread, so it must return at once. */
@@ -56,6 +64,9 @@ class CourierLink(
 
     /** Which start the listener belongs to; a report from an older one (a late callback after a stop) is dropped. */
     private var generation = 0
+
+    /** The next wait after a transient start failure: doubles from 1 s to 30 s, back to 1 s after a start that worked. */
+    private var retryDelayMs = RETRY_FIRST_MS
 
     val running: Boolean get() = synchronized(lock) { handle != null }
 
@@ -103,12 +114,20 @@ class CourierLink(
             val started = factory.start { state, counters -> report(mine, CourierStatusSnapshot.of(state, counters)) }
             synchronized(lock) { handle = started }
             network.watch(::networkAvailable)
+            retryDelayMs = RETRY_FIRST_MS
             Log.i(TAG, "Courier link started")
-        } catch (e: Exception) {
-            // The record cannot be opened or read (for example the Keystore key was lost): held until the person pairs again.
-            Log.e(TAG, "Courier link did not start: ${e.javaClass.simpleName}")
+        } catch (e: CourierKeysUnreadableException) {
+            // The record cannot be opened (for example the Keystore key was lost): held until the person pairs again.
+            Log.e(TAG, "Courier link did not start: keys_unreadable")
             hold(CourierStatusSnapshot.keysUnreadable())
             publishIdle(CourierStatusSnapshot.keysUnreadable())
+        } catch (e: Exception) {
+            // Anything else (an I/O failure) may pass: wait and ask for another apply, never a hold.
+            Log.e(TAG, "Courier link did not start: ${e.javaClass.simpleName}")
+            val wait = retryDelayMs
+            retryDelayMs = minOf(wait * 2, RETRY_MAX_MS)
+            publishIdle(CourierStatusSnapshot(CourierReason.WAITING_TO_RETRY, retryAtMs = clock() + wait, code = CODE_START_FAILED))
+            scheduleRetry(wait)
         }
     }
 
@@ -143,13 +162,20 @@ class CourierLink(
         onStatus(before, next)
     }
 
+    /** Shows [next] when it differs from what is shown: an unchanged idle status says nothing, so it cannot start a loop of re-checks. */
     private fun publishIdle(next: CourierStatusSnapshot) {
-        val before = synchronized(lock) { CourierStatusStore.publish(next) }
+        val before = synchronized(lock) {
+            if (CourierStatusStore.current == next) return
+            CourierStatusStore.publish(next)
+        }
         if (before != next.reason) Log.i(TAG, "Courier ${next.reason.name}${next.code?.let { " ($it)" } ?: ""}")
         onStatus(before, next)
     }
 
     companion object {
         private const val TAG = "CourierLink"
+        private const val RETRY_FIRST_MS = 1_000L
+        private const val RETRY_MAX_MS = 30_000L
+        const val CODE_START_FAILED = "start_failed"
     }
 }

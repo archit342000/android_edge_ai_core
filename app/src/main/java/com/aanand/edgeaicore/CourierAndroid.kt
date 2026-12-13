@@ -9,6 +9,7 @@ import dev.architanand.courier.FileReplayStore
 import dev.architanand.courier.RelaySource
 import dev.architanand.courier.SourceKeys
 import dev.architanand.courier.SourceListener
+import dev.architanand.courier.StateException
 import dev.architanand.courier.SourceOptions
 import dev.architanand.courier.android.AndroidSourceKeyStore
 import java.io.File
@@ -31,8 +32,17 @@ class AndroidCourierSourceFactory(
 
     @Throws(IOException::class)
     override fun start(listener: SourceListener): CourierSourceHandle {
-        val record = keyStore.load() ?: throw IOException("no source record")
-        var keys = SourceKeys.decode(record)
+        // a record that cannot be opened or read as keys is final (pair again); a missing file or a failed write may pass
+        val record = try {
+            keyStore.load()
+        } catch (e: StateException) {
+            throw CourierKeysUnreadableException(e)
+        } ?: throw IOException("no source record")
+        var keys = try {
+            SourceKeys.decode(record)
+        } catch (e: StateException) {
+            throw CourierKeysUnreadableException(e)
+        }
         val pruned = keys.pruned(System.currentTimeMillis())
         if (pruned !== keys) {
             // retired keys whose 24 hours are over must not stay on disk
