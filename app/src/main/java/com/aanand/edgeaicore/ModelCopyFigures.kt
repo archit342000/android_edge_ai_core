@@ -8,10 +8,10 @@ object ModelCopyFigures {
     private const val MB = KB * 1000
     private const val GB = MB * 1000
 
-    /** [bytes] as one figure with a unit: GB with one decimal from 1 GB, else whole MB (at least 1), else whole KB. */
+    /** [bytes] as one figure with a unit: GB with one decimal once it rounds to 1000 MB, else whole MB (at least 1) from 1000 KB, else whole KB (at least 1). */
     fun size(bytes: Long): String = when {
-        bytes >= GB - MB / 2 -> String.format(Locale.ROOT, "%.1f GB", bytes / GB)
-        bytes >= MB -> String.format(Locale.ROOT, "%d MB", Math.round(bytes / MB))
+        Math.round(bytes / MB) >= 1000 -> String.format(Locale.ROOT, "%.1f GB", bytes / GB)
+        Math.round(bytes / KB) >= 1000 -> String.format(Locale.ROOT, "%d MB", maxOf(1L, Math.round(bytes / MB)))
         else -> String.format(Locale.ROOT, "%d KB", maxOf(1L, Math.round(bytes / KB)))
     }
 

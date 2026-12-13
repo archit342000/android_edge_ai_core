@@ -20,3 +20,17 @@ class ModelNotLoadedException : IllegalStateException(MESSAGE) {
         const val MESSAGE = "Model not loaded"
     }
 }
+
+/** An embedding text is longer than the model accepts. Fixed, client-safe message; never a silent cut. */
+class EmbeddingInputTooLongException(cause: Throwable? = null) : Exception(MESSAGE, cause) {
+    companion object {
+        const val MESSAGE = "Input too long"
+    }
+}
+
+/** The engine could not decode an image or audio item (not an image, not audio it reads). Fixed, client-safe message. */
+class EmbeddingMediaUndecodableException(cause: Throwable? = null) : Exception(MESSAGE, cause) {
+    companion object {
+        const val MESSAGE = "Input could not be decoded"
+    }
+}

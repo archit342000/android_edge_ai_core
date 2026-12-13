@@ -7,12 +7,16 @@ object ChatRequestValidator {
     const val MAX_PENALTY = 2.0
     const val MAX_STOP_SEQUENCES = 4
     const val MAX_STOP_LENGTH = 64
+    const val MESSAGE_AUDIO_URL_REMOVED = "audio_url content parts are not supported; send an input_audio part"
+    const val MESSAGE_AUDIO_PART = "input_audio must have base64 data and a format of wav or mp3"
+    const val MESSAGE_AUDIO_TOO_LARGE = "Input audio too large"
 
     /** @return null when the request is acceptable, otherwise a fixed short message for a 400 response */
     fun validate(request: ChatCompletionRequest): String? {
         if (request.messages.isEmpty() || request.messages.size > MAX_MESSAGES) {
             return "messages must contain 1 to $MAX_MESSAGES items"
         }
+        audioError(request.messages)?.let { return it }
         if (stopSequences(request.stop) == null) return "stop must be a string or up to $MAX_STOP_SEQUENCES strings of 1 to $MAX_STOP_LENGTH characters"
         request.n?.let { if (it != 1) return "n must be 1" }
         request.temperature?.let {
@@ -28,6 +32,25 @@ object ChatRequestValidator {
         }
         request.max_tokens?.let { if (it < 1) return "max_tokens must be at least 1" }
         request.max_completion_tokens?.let { if (it < 1) return "max_completion_tokens must be at least 1" }
+        return null
+    }
+
+    /**
+     * The 3.0.0 `audio_url` part is gone (a 400, 4.0.0); an `input_audio` part needs non-empty base64 `data` and a `format`
+     * of wav or mp3, and the audio of one request is capped ([MessageParts.MAX_MEDIA_BYTES], checked before any decoding).
+     */
+    private fun audioError(messages: List<ChatMessage>): String? {
+        if (MessageParts.hasRemovedAudioUrl(messages)) return MESSAGE_AUDIO_URL_REMOVED
+        val audio = MessageParts.parts(messages, MessageParts.TYPE_AUDIO).map { part ->
+            part.get(MessageParts.TYPE_AUDIO)?.takeIf { it.isJsonObject }?.asJsonObject
+        }
+        fun field(part: com.google.gson.JsonObject?, name: String) =
+            part?.get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+        val data = audio.map { field(it, "data") }
+        val shapeOk = audio.indices.all { i -> !data[i].isNullOrEmpty() && field(audio[i], "format") in MessageParts.AUDIO_FORMATS }
+        if (!shapeOk) return MESSAGE_AUDIO_PART
+        if (data.sumOf { MessageParts.decodedSizeBound(it!!) } > MessageParts.MAX_MEDIA_BYTES) return MESSAGE_AUDIO_TOO_LARGE
+        if (data.any { MessageParts.decodeBase64(it!!) == null }) return MESSAGE_AUDIO_PART
         return null
     }
 

@@ -10,6 +10,7 @@
 #   MODEL         .litertlm on the host        (default ~/.cache/edgeaicore-test-models/gemma-4-E2B-it.litertlm)
 #   HOST_PORT     host port forwarded to 8080  (default 18080)
 #   STATE_DIR     token and emulator log       (default ~/.cache/edgeaicore-device)
+#   PKG           app package                  (default com.aanand.edgeaicore.debug, the debug build this script installs; com.aanand.edgeaicore for the release app)
 #   SPEC          speculative decoding for `start`: OFF, ON or ADAPTIVE (default: ADAPTIVE, the service's default; this script does not read the app's radio setting)
 set -euo pipefail
 
@@ -20,7 +21,8 @@ SERIAL=${SERIAL:-emulator-$PORT}
 MODEL=${MODEL:-$HOME/.cache/edgeaicore-test-models/gemma-4-E2B-it.litertlm}
 HOST_PORT=${HOST_PORT:-18080}
 STATE_DIR=${STATE_DIR:-$HOME/.cache/edgeaicore-device}
-PKG=com.aanand.edgeaicore
+PKG=${PKG:-com.aanand.edgeaicore.debug}   # the debug build's package; PKG=com.aanand.edgeaicore for the release app
+NS=com.aanand.edgeaicore   # the code's package (the manifest's namespace); a component is named PKG/NS.Class because the debug PKG differs
 APK=app/build/outputs/apk/debug/app-debug.apk
 LOG_TAGS="InferenceService:* AiEngineManager:* ModelInspector:* OpenAIServer:* TokenManager:* ConversationManager:* MainActivity:* ServerTab:* TestsAndLogs:* TokensTab:* AndroidRuntime:E"
 
@@ -86,7 +88,7 @@ cmd_start() {
   case "${SPEC:-}" in ""|[Oo][Ff][Ff]|[Oo][Nn]|[Aa][Dd][Aa][Pp][Tt][Ii][Vv][Ee]) ;; *) die "SPEC must be OFF, ON or ADAPTIVE";; esac
   local backend=${1:-CPU} name; name=$(basename "$MODEL")
   adb logcat -c
-  adb shell am start-foreground-service -n "$PKG/.InferenceService" \
+  adb shell am start-foreground-service -n "$PKG/$NS.InferenceService" \
     --es MODEL_PATH "/data/user/0/$PKG/files/$name" --es BACKEND "$backend" ${SPEC:+--es SPECULATIVE_DECODING "$SPEC"} >/dev/null
   local s=$SECONDS line
   while :; do
@@ -101,7 +103,7 @@ cmd_start() {
   done
 }
 
-cmd_stop_service() { adb shell am start-foreground-service -n "$PKG/.InferenceService" -a STOP >/dev/null; echo "service stopped"; }
+cmd_stop_service() { adb shell am start-foreground-service -n "$PKG/$NS.InferenceService" -a STOP >/dev/null; echo "service stopped"; }
 
 # The stored token (debug builds), or nothing; never printed by the callers.
 read_token() { adb shell run-as "$PKG" cat shared_prefs/edge_ai_core_tokens_v2.xml 2>/dev/null |
@@ -111,7 +113,7 @@ cmd_token() {
   # The UI dumps on the Tokens tab (tap_id's and the screen read below) hold the token in shared storage: remove
   # /sdcard/ui.xml however the script ends, including Ctrl-C.
   trap 'adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM
-  adb shell am start -n "$PKG/.MainActivity" >/dev/null; sleep 2
+  adb shell am start -n "$PKG/$NS.MainActivity" >/dev/null; sleep 2
   # Generate token: the none-yet block's button; with a token there it is Replace token, which asks first: confirm the sheet.
   local before; before=$(read_token)
   tap_id nav_tokens; sleep 1; tap_id 'btn_(generate_first|replace_token)'
