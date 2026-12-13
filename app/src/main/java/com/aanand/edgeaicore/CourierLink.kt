@@ -55,7 +55,8 @@ class CourierLink(
             CourierPolicy.Action.KEEP -> Unit
             CourierPolicy.Action.STOP -> {
                 stopSource()
-                publishIdle(idleOrFinal(on, keys))
+                // The person acting (re-pair, Try now) ends a final state even when nothing can run yet, so a later model load starts the link.
+                publishIdle(if (fromPerson) CourierPolicy.idleStatus(on, keys) else idleOrFinal(on, keys))
             }
             CourierPolicy.Action.START ->
                 // A start that failed for good (the keys cannot be opened) is not retried at every model change.

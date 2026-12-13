@@ -196,6 +196,21 @@ class CourierLinkTest {
     }
 
     @Test
+    fun aPersonApplyWithNoModelEndsTheFinalStateSoTheNextLoadStartsTheLink() {
+        link.apply(true, true)
+        report(0, SourceState.Refused("bad_signature"))
+        link.apply(true, false)
+        assertEquals(CourierReason.REFUSED, CourierStatusStore.current.reason)
+        // re-pair or Try now while no model is ready
+        link.apply(true, false, fromPerson = true)
+        assertEquals(CourierReason.WAITING_FOR_SERVER, CourierStatusStore.current.reason)
+        // the model loads: the link starts
+        link.apply(true, true)
+        assertEquals(2, factory.handles.size)
+        assertTrue(link.running)
+    }
+
+    @Test
     fun aRemovedPhoneStaysRemovedAcrossAnAutomaticStopButTheSettingOffClearsIt() {
         link.apply(true, true)
         report(0, SourceState.Removed)

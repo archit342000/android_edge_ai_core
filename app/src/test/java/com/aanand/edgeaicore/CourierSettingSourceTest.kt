@@ -56,8 +56,8 @@ class CourierSettingSourceTest {
     @Test
     fun courierStopsBeforeTheServerOnStopAndOnDestroy() {
         val service = File(main, "InferenceService.kt").readText()
-        assertTrue(service.indexOf("courier.shutdown()\n                stopServer()") > 0)
-        assertTrue(service.indexOf("if (courierMade) courier.shutdown()\n            if (serverMade) stopServer()") > 0)
+        assertTrue(Regex("""courier\.shutdown\(\)\s*stopServer\(\)""").containsMatchIn(service))
+        assertTrue(Regex("""if \(courierMade\) courier\.shutdown\(\)\s*if \(serverMade\) stopServer\(\)""").containsMatchIn(service))
     }
 
     @Test
