@@ -47,7 +47,7 @@ class ModelsPolicyTest {
 
     @Test
     fun aLoadRefusedForMemoryIsItsOwnStateNotAFailureWithAReason() {
-        val refused = entry("a", state = EntryState.FAILED, reason = "Not enough free memory", refused = 1L to 2L)
+        val refused = entry("a", state = EntryState.FAILED, reason = "Not enough memory", refused = 1L to 2L)
         assertEquals(RowState.NotEnoughMemory, ModelsPolicy.state(refused))
     }
 

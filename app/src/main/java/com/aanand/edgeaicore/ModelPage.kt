@@ -239,9 +239,11 @@ class ModelPage(private val host: TabHost) {
     }
 
     private fun renderKeepLoaded(entry: ModelEntry) {
-        // Memory is read only to see whether a refusal still stands.
-        val free = if (entry.refusedFreeBytes != null) memory.availableBytes() else 0L
-        val look = ModelPagePolicy.keepLoaded(entry, free)
+        val total = memory.totalBytes()
+        val loaded = registry.snapshot().filter { it.state == EntryState.READY && it.id != entry.id }
+        val look = ModelPagePolicy.keepLoaded(
+            entry, MemoryPolicy.roomBytes(total, loaded), warn = MemoryPolicy.warns(memory.availableBytes(), total, listOf(entry)),
+        )
         switchKeep.isChecked = look.checked
         switchKeep.isEnabled = !look.offLook
         tvKeepLine.text = when (val line = look.line) {
@@ -253,7 +255,7 @@ class ModelPage(private val host: TabHost) {
                 activity.getString(R.string.keep_line_no_memory, ModelCopyFigures.size(line.freeBytes), ModelCopyFigures.size(line.neededBytes))
             is KeepLine.Failed ->
                 if (line.reason.isEmpty()) activity.getString(R.string.model_state_failed_bare) else activity.getString(R.string.model_state_failed, line.reason)
-        }
+        }.let { if (look.warning) it + " " + activity.getString(R.string.keep_line_tight_memory) else it }
     }
 
     /** The note about the running model's maximum for the size in the box (decided in [ContextSizeInput.noteFor]), named by this model. */

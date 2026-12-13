@@ -191,14 +191,14 @@ class ModelHostTest {
             host.load("embed", null)
             fail("expected MemoryShortException")
         } catch (e: MemoryShortException) {
-            assertEquals(free, e.freeBytes)
+            assertEquals(0L, e.freeBytes)
             assertEquals(MemoryPolicy.neededBytes(registry.get("embed")!!), e.neededBytes)
         }
         val refused = registry.get("embed")!!
         assertEquals(EntryState.FAILED, refused.state)
-        assertEquals(free, refused.refusedFreeBytes)
+        assertEquals(0L, refused.refusedFreeBytes)
         assertEquals(MemoryPolicy.neededBytes(refused), refused.refusedNeededBytes)
-        assertTrue(refused.failureReason!!.contains("free memory"))
+        assertTrue(refused.failureReason!!.contains("Not enough memory"))
         assertTrue(embeddingFactories.isEmpty())
         // the chat model is untouched
         assertEquals(EntryState.READY, registry.get("chat")!!.state)
@@ -323,7 +323,7 @@ class ModelHostTest {
         addEmbedding()
         try { host.load("embed", null); fail("expected MemoryShortException") } catch (e: MemoryShortException) { /* expected */ }
         val line = ModelLine.of(registry.get("embed")!!)
-        assertEquals(1024L, line.freeBytes)
+        assertEquals(0L, line.freeBytes)
         assertEquals(MemoryPolicy.neededBytes(registry.get("embed")!!), line.neededBytes)
     }
 
