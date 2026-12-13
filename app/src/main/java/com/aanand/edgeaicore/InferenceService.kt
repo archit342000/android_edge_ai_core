@@ -382,7 +382,7 @@ class InferenceService : Service() {
 
     /**
      * Unloads one model by id (the model pages ask for it): only that model's engine closes, once its requests finish; the
-     * entry stays. Removing is not an intent (this service is exported): the app removes an unloaded entry itself
+     * entry stays. Removing is not an intent (this service is exported in debug builds): the app removes an unloaded entry itself
      * ([ModelRegistry.remove], then [ModelEntry.deleteOwnCopy]). When nothing is left in use afterwards the server stops with
      * "No model yet"; otherwise its status is read again.
      */

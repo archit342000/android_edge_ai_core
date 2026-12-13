@@ -111,10 +111,15 @@ tasks.withType<Test>().configureEach {
     inputs.dir(consoleComposeSrc).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("consoleViewsRes", consoleViewsRes.path)
     systemProperty("consoleComposeSrc", consoleComposeSrc.path)
-    // ServiceExportTest reads both merged manifests, so they are built first.
+    // ServiceExportTest reads both merged manifests, so they are built first and are inputs of this task: a changed
+    // manifest re-runs the test instead of leaving it up to date.
+    val mergedDebug = layout.buildDirectory.file("intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml")
+    val mergedRelease = layout.buildDirectory.file("intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml")
     dependsOn("processDebugMainManifest", "processReleaseMainManifest")
-    systemProperty("mergedManifestDebug", layout.buildDirectory.file("intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml").get().asFile.path)
-    systemProperty("mergedManifestRelease", layout.buildDirectory.file("intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml").get().asFile.path)
+    inputs.file(mergedDebug).withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(mergedRelease).withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("mergedManifestDebug", mergedDebug.get().asFile.path)
+    systemProperty("mergedManifestRelease", mergedRelease.get().asFile.path)
 }
 
 configurations.all {
