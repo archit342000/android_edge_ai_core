@@ -153,7 +153,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         // The network may have changed while the app was away.
         serverTab.refreshNetworkAddress()
         ModelRegistry.getInstance(this).addListener(registryListener)
-        modelsTab.refreshMemory()
         render()
         sphere.start()
         ui.resume()
@@ -391,7 +390,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         navRail?.menu?.findItem(itemId)?.isChecked = true
         navPanel?.setCheckedItem(itemId)
         backToServer.isEnabled = itemId != R.id.nav_server
-        if (itemId == R.id.nav_models) modelsTab.refreshMemory()
         updateSphereStrength()
         // A change of tab wakes a resting sphere (rule book 3.1).
         if (changed) sphere.wake()

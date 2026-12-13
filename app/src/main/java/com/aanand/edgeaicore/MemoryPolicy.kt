@@ -3,26 +3,14 @@ package com.aanand.edgeaicore
 import android.app.ActivityManager
 import android.content.Context
 
-/** Reads the phone's memory, in bytes; tests replace it. */
+/** Reads the phone's total RAM, in bytes; tests replace it. */
 fun interface MemoryReader {
-    /** Memory available now (`MemAvailable`: free plus what the system can take back without killing apps). */
-    fun availableBytes(): Long
-
-    /** The phone's total RAM; a test reader that gives only [availableBytes] has a phone with exactly that much. */
-    fun totalBytes(): Long = availableBytes()
+    fun totalBytes(): Long
 
     companion object {
-        /**
-         * The production reader: `MemAvailable` from `/proc/meminfo` (what the AEAC-52 measurement used); when that cannot be
-         * read, `ActivityManager.MemoryInfo.availMem`. Total is `ActivityManager.MemoryInfo.totalMem`.
-         */
-        fun of(context: Context): MemoryReader = object : MemoryReader {
-            private fun info() = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-
-            override fun availableBytes(): Long =
-                MemoryPolicy.parseMemAvailable(runCatching { java.io.File("/proc/meminfo").readText() }.getOrNull()) ?: info().availMem
-
-            override fun totalBytes(): Long = info().totalMem
+        /** The production reader: `ActivityManager.MemoryInfo.totalMem`. */
+        fun of(context: Context): MemoryReader = MemoryReader {
+            ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem
         }
     }
 }
@@ -32,15 +20,14 @@ class MemoryShortException(val freeBytes: Long, val neededBytes: Long) :
     Exception("Not enough memory to load this model: room for about $freeBytes bytes, about $neededBytes bytes needed")
 
 /**
- * The rule that says memory is short before models are loaded. It is the one place the rule lives.
+ * The rule that says a model cannot be loaded. It is the one place the rule lives.
  *
- * Android's "free" memory counts cached apps it kills to make room, and an app cannot read that (since Android 5.1 other
- * processes' memory is hidden from it), so `MemAvailable` is only a hint and never refuses a load by itself:
- * - **Refused** (hard, nothing unloaded) only when the models about to load, with the need of those already loaded, cannot fit
- *   at all: total RAM less [reserveBytes] (the system's own share, at least [MIN_RESERVE_BYTES], [RESERVE_FRACTION] of RAM).
- * - **Warned** when the need is more than `MemAvailable` less [warnMarginBytes]: Android may close background apps to make
- *   room, and the load still goes ahead.
- * Measured by AEAC-52 on an 8 GB emulator (Qwen3-0.6B with EmbeddingGemma 2 740M) and checked against a 16 GB phone.
+ * Only total RAM and the models' own sizes are used. How much memory is free now is never read: an app cannot see the cached
+ * apps Android closes to make room (since Android 5.1 other processes' memory is hidden from it), so `MemAvailable` or
+ * `availMem` would be wrong on a real phone (AEAC-52, Archit's 16 GB phone). A load is refused (nothing unloaded) only when the
+ * models about to load, with the need of those already loaded, cannot fit at all: total RAM less [reserveBytes] (the system's own
+ * share, at least [MIN_RESERVE_BYTES], [RESERVE_FRACTION] of RAM). Every other load goes ahead, and if Android is short it closes
+ * background apps or the load fails with its own reason.
  */
 object MemoryPolicy {
     private const val GIB = 1024L * 1024 * 1024
@@ -50,12 +37,6 @@ object MemoryPolicy {
 
     /** The share of RAM the system keeps for itself when that is more than [MIN_RESERVE_BYTES]. */
     const val RESERVE_FRACTION = 0.35
-
-    /** The least that must be left of `MemAvailable` before a warning shows. */
-    const val MIN_WARN_MARGIN_BYTES = GIB
-
-    /** The share of RAM that must be left of `MemAvailable` before a warning shows, when more than [MIN_WARN_MARGIN_BYTES]. */
-    const val WARN_MARGIN_FRACTION = 0.08
 
     /** An embedding model with text only needs this multiple of its file size. */
     const val EMBEDDING_TEXT_FACTOR = 1.2
@@ -77,9 +58,6 @@ object MemoryPolicy {
     /** What the system keeps for itself on a phone with [totalBytes] of RAM. */
     fun reserveBytes(totalBytes: Long): Long = maxOf(MIN_RESERVE_BYTES, (totalBytes * RESERVE_FRACTION).toLong())
 
-    /** What must be left of `MemAvailable` after a load before no warning shows. */
-    fun warnMarginBytes(totalBytes: Long): Long = maxOf(MIN_WARN_MARGIN_BYTES, (totalBytes * WARN_MARGIN_FRACTION).toLong())
-
     /** What models may use in all on a phone with [totalBytes] of RAM. */
     fun budgetBytes(totalBytes: Long): Long = totalBytes - reserveBytes(totalBytes)
 
@@ -93,16 +71,5 @@ object MemoryPolicy {
     /** @throws MemoryShortException (with the room and the needed bytes) when [entries] cannot fit beside [loaded]. */
     fun check(totalBytes: Long, loaded: List<ModelEntry>, entries: List<ModelEntry>) {
         if (cannotFit(totalBytes, loaded, entries)) throw MemoryShortException(roomBytes(totalBytes, loaded), entries.sumOf(::neededBytes))
-    }
-
-    /** True when [entries] need more than [availableBytes] less the margin: Android may have to close background apps. */
-    fun warns(availableBytes: Long, totalBytes: Long, entries: List<ModelEntry>): Boolean =
-        entries.sumOf(::neededBytes) > availableBytes - warnMarginBytes(totalBytes)
-
-    /** `MemAvailable` of a `/proc/meminfo` text in bytes, or null when it has none. */
-    fun parseMemAvailable(meminfo: String?): Long? {
-        val line = meminfo?.lineSequence()?.firstOrNull { it.startsWith("MemAvailable:") } ?: return null
-        val kb = line.removePrefix("MemAvailable:").trim().removeSuffix("kB").trim().toLongOrNull() ?: return null
-        return kb * 1024
     }
 }
