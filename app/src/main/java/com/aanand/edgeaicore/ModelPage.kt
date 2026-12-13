@@ -239,9 +239,9 @@ class ModelPage(private val host: TabHost) {
     }
 
     private fun renderKeepLoaded(entry: ModelEntry) {
-        // Memory is read only to see whether a refusal still stands.
-        val free = if (entry.refusedFreeBytes != null) memory.availableBytes() else 0L
-        val look = ModelPagePolicy.keepLoaded(entry, free)
+        val total = memory.totalBytes()
+        val loaded = registry.snapshot().filter { it.state == EntryState.READY && it.id != entry.id }
+        val look = ModelPagePolicy.keepLoaded(entry, MemoryPolicy.roomBytes(total, loaded))
         switchKeep.isChecked = look.checked
         switchKeep.isEnabled = !look.offLook
         tvKeepLine.text = when (val line = look.line) {

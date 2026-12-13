@@ -17,7 +17,7 @@ class FailureWordsTest {
 
     @Test
     fun theSentencesAreTheDesignSessionsAndNeverSayTheModel() {
-        assertEquals("Not enough free memory to load these models. Free some memory, then try again.", strings["failed_all_memory"])
+        assertEquals("These models do not fit in this phone’s memory together. Unload one, then try again.", strings["failed_all_memory"])
         // The headline's line already reads "No model could load": the notice does not open with the same words.
         assertEquals("Each one says why below. Try again when you have changed something.", strings["failed_all_differ"])
         assertEquals("No model could load", strings["hero_none_loaded"])

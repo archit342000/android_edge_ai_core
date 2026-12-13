@@ -2,7 +2,6 @@ package com.aanand.edgeaicore
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -26,44 +25,61 @@ class MemoryPolicyTest {
         assertEquals((size * 2.5).toLong(), MemoryPolicy.neededBytes(textEmbedding.copy(inputs = InputModes(text = true, audio = true))))
     }
 
+    // Gemma-like chat model: 2.6 GB file, needs 1.5 GiB + 10% of the file.
+    private val gemma = chatEntry(size = 2_600_000_000L)
+
     @Test
-    fun memoryIsShortWhenLessThanTwoAndAHalfGibIsLeftAfterTheNeed() {
-        val line = MemoryPolicy.neededBytes(chat) + 5 * gib / 2
-        assertTrue(MemoryPolicy.isShort(line - 1, listOf(chat)))
-        assertFalse(MemoryPolicy.isShort(line, listOf(chat)))
+    fun theReserveIsThreeGibOrAThirdAndAHalfOfRam() {
+        assertEquals(3 * gib, MemoryPolicy.reserveBytes(8 * gib))
+        assertEquals((16 * gib * 0.35).toLong(), MemoryPolicy.reserveBytes(16 * gib))
+        assertEquals(3 * gib, MemoryPolicy.reserveBytes(4 * gib))
     }
 
     @Test
-    fun theNeedsOfTheModelsAboutToLoadAreSummed() {
-        val both = listOf(chat, textEmbedding)
-        val line = MemoryPolicy.neededBytes(chat) + MemoryPolicy.neededBytes(textEmbedding) + 5 * gib / 2
-        assertTrue(MemoryPolicy.isShort(line - 1, both))
-        assertFalse(MemoryPolicy.isShort(line, both))
-        assertFalse(MemoryPolicy.isShort(line - 1, listOf(chat)))
-    }
-
-    @Test
-    fun aShortLoadIsRefusedWithBothFiguresInBytes() {
-        try {
-            MemoryPolicy.check(freeBytes = 1_000, entries = listOf(chat))
-            fail("expected MemoryShortException")
-        } catch (e: MemoryShortException) {
-            assertEquals(1_000L, e.freeBytes)
-            assertEquals(MemoryPolicy.neededBytes(chat), e.neededBytes)
+    fun theRefusalLineSitsAtTotalLessReserveOn8And16Gib() {
+        for (total in listOf(8 * gib, 16 * gib)) {
+            val room = MemoryPolicy.budgetBytes(total)
+            val big = chatEntry(size = ((room - 3 * gib / 2) * 10)) // needs exactly room
+            assertEquals(room, MemoryPolicy.neededBytes(big))
+            assertFalse(MemoryPolicy.cannotFit(total, emptyList(), listOf(big)))
+            assertTrue(MemoryPolicy.cannotFit(total, emptyList(), listOf(big.copy(sizeBytes = big.sizeBytes + 20))))
         }
     }
 
     @Test
-    fun enoughMemoryPasses() {
-        MemoryPolicy.check(freeBytes = 64 * gib, entries = listOf(chat, textEmbedding))
+    fun thePhoneInTheBugReportIsNotRefused() {
+        assertFalse(MemoryPolicy.cannotFit(16_300_000_000L, listOf(textEmbedding), listOf(gemma)))
     }
 
     @Test
-    fun memAvailableIsReadFromProcMeminfoInBytes() {
-        val text = "MemTotal:        8000000 kB\nMemFree:          100000 kB\nMemAvailable:    3145728 kB\nBuffers: 1 kB\n"
-        assertEquals(3L * gib, MemoryPolicy.parseMemAvailable(text))
-        assertNull(MemoryPolicy.parseMemAvailable("MemTotal: 1 kB\n"))
-        assertNull(MemoryPolicy.parseMemAvailable(null))
-        assertNull(MemoryPolicy.parseMemAvailable("MemAvailable: lots kB"))
+    fun aPhoneWith16GibTakesGemmaAndTheEmbedderTogetherAtAnyAvailableFigure() {
+        MemoryPolicy.check(16 * gib, emptyList(), listOf(gemma, textEmbedding))
+        MemoryPolicy.check(16 * gib, listOf(textEmbedding), listOf(gemma))
     }
+
+    @Test
+    fun aModelTooBigForAn8GibPhoneIsRefusedAndFitsOn16() {
+        val heavy = chatEntry(size = 40_000_000_000L) // needs about 5.4 GiB
+        assertTrue(MemoryPolicy.cannotFit(8 * gib, emptyList(), listOf(heavy)))
+        assertFalse(MemoryPolicy.cannotFit(16 * gib, emptyList(), listOf(heavy)))
+    }
+
+    @Test
+    fun modelsAlreadyLoadedCountAgainstTheRoom() {
+        val room = MemoryPolicy.roomBytes(8 * gib, listOf(gemma))
+        assertEquals(MemoryPolicy.budgetBytes(8 * gib) - MemoryPolicy.neededBytes(gemma), room)
+        assertTrue(MemoryPolicy.cannotFit(8 * gib, listOf(gemma, gemma), listOf(gemma)))
+    }
+
+    @Test
+    fun aRefusalCarriesTheRoomAndTheNeed() {
+        try {
+            MemoryPolicy.check(totalBytes = 4 * gib, loaded = emptyList(), entries = listOf(chat))
+            fail("expected MemoryShortException")
+        } catch (e: MemoryShortException) {
+            assertEquals(MemoryPolicy.roomBytes(4 * gib, emptyList()), e.freeBytes)
+            assertEquals(MemoryPolicy.neededBytes(chat), e.neededBytes)
+        }
+    }
+
 }

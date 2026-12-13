@@ -14,6 +14,14 @@
     <string name="test_audio">Test audio</string>
     <string name="test_health">Check health</string>
     <string name="test_load">Check load</string>
+    <string name="test_embed_text">Embed text</string>
+    <string name="test_embed_image">Embed image</string>
+    <string name="test_embed_audio">Embed audio</string>
+    <string name="test_list_models">List models</string>
+
+    <!-- The model the tests run against (the drop-down, edge.mjs pick()): its label, and an option's second line "kind · size" -->
+    <string name="label_test_model">Model to test</string>
+    <string name="pick_detail">%1$s · %2$s</string>
 
     <!-- Busy buttons -->
     <string name="busy_running">Running…</string>
@@ -22,7 +30,7 @@
 
     <!-- Microphone card, and the notice when it is refused -->
     <string name="explain_microphone_title">Use the microphone for the audio test?</string>
-    <string name="explain_microphone_body">The test records 5 s of sound and sends it to the server on this phone. Nothing leaves the device.</string>
+    <string name="explain_microphone_body">The test records %1$d s of sound and sends it to the server on this phone. Nothing leaves the device.</string>
     <string name="explain_microphone_allow">Allow microphone</string>
     <string name="microphone_off">The microphone is off for this app. Turn it on in system settings to run the audio test.</string>
     <string name="open_settings">Open settings</string>
@@ -42,7 +50,25 @@
     <string name="log_load_total">Requests running: %1$,d</string>
     <string name="log_load_unreadable">Load check: %1$s</string>
     <string name="log_load_failed">Load check failed: %1$s</string>
-    <string name="log_recording">Recording for 5 s…</string>
+    <string name="log_recording_seconds">Recording for %1$d s…</string>
+    <!-- The embedding tests' lines: the model or test, how many numbers, the vector's length (1.000 is normalised), the time; never the numbers -->
+    <plurals name="log_embed_text">
+        <item quantity="one">Embed text: %1$s, %2$,d number, length %3$s, in %4$,d ms</item>
+        <item quantity="other">Embed text: %1$s, %2$,d numbers, length %3$s, in %4$,d ms</item>
+    </plurals>
+    <plurals name="log_embed_part">
+        <item quantity="one">%1$s: %2$,d number, length %3$s, in %4$,d ms</item>
+        <item quantity="other">%1$s: %2$,d numbers, length %3$s, in %4$,d ms</item>
+    </plurals>
+    <string name="log_alike">Text and image alike: %1$s</string>
+    <string name="log_embed_unreadable">%1$s: the answer held no vector.</string>
+    <string name="log_list_models">List models: %1$s</string>
+    <string name="log_list_none">List models: none</string>
+    <plurals name="log_list_unreadable">
+        <item quantity="one">List models: the answer could not be read (%1$d byte).</item>
+        <item quantity="other">List models: the answer could not be read (%1$d bytes).</item>
+    </plurals>
+    <string name="log_list_failed">List models failed: %1$s</string>
     <string name="log_recording_done">Recording finished.</string>
     <string name="log_recording_failed">Recording failed: %1$s</string>
     <string name="log_image_unreadable">Couldn’t read that image. Pick another one.</string>
@@ -60,6 +86,8 @@
     <string name="test_prompt_second">What was my first message to you? Quote it.</string>
     <string name="test_prompt_image">What is in this image?</string>
     <string name="test_prompt_audio">What is in this audio?</string>
+    <!-- The fixed sentence Embed text sends, and the one Embed image's picture (a cat drawing) is compared with -->
+    <string name="test_embed_sentence">a drawing of a cat</string>
 
     <!-- Trying a context size (the context probe); counts take a comma (%,d), and a line that counts tokens is a plural on the size tried -->
     <string name="probe_label">Context size to try</string>

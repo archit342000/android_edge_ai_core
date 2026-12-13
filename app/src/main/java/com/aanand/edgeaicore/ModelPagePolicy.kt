@@ -93,14 +93,15 @@ object ModelPagePolicy {
     }
 
     /**
-     * The Keep loaded row. A refusal for memory stands (the off look, the reason with both figures) only while memory is still
-     * short for the model at [freeNowBytes]: once the person has unloaded another model, the switch can be used again. Nothing
-     * else is unloaded to make room.
+     * The Keep loaded row. A refusal for memory stands (the off look, the reason with both figures) only while the model still
+     * cannot fit in [roomNowBytes] (what is left for models, see [MemoryPolicy.roomBytes]): once the person has unloaded another
+     * model, the switch can be used again. Nothing else is unloaded to make room. [warn] (memory tight, see
+     * [MemoryPolicy.warns]) shows only on a model that is not loaded.
      */
-    fun keepLoaded(entry: ModelEntry, freeNowBytes: Long): KeepLoadedLook {
+    fun keepLoaded(entry: ModelEntry, roomNowBytes: Long): KeepLoadedLook {
         val free = entry.refusedFreeBytes
         val needed = entry.refusedNeededBytes
-        if (entry.state == EntryState.FAILED && free != null && needed != null && MemoryPolicy.isShort(freeNowBytes, listOf(entry))) {
+        if (entry.state == EntryState.FAILED && free != null && needed != null && MemoryPolicy.neededBytes(entry) > roomNowBytes) {
             return KeepLoadedLook(checked = false, offLook = true, line = KeepLine.NotEnoughMemory(free, needed))
         }
         val line = when (entry.state) {

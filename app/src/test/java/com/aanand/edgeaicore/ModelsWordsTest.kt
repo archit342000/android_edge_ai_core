@@ -13,8 +13,6 @@ class ModelsWordsTest {
         assertEquals("Models", StringResources.get("strings.xml", "nav_models"))
         assertEquals("Add model", models("models_add"))
         assertEquals("Adding…", models("models_adding"))
-        assertEquals("Phone memory", models("models_memory_label"))
-        assertEquals("4.2 GB free of 7.6 GB", models("models_memory_value", "4.2 GB", "7.6 GB"))
         assertEquals("Chat", models("section_chat"))
         assertEquals("Embedding", models("section_embedding"))
     }

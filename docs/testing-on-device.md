@@ -84,11 +84,7 @@ A start with no model to load (no model extras and no saved model: a sticky rest
 Speculative decoding (MTP, `SPEC=OFF|ON|ADAPTIVE scripts/device.sh start`; the app's setting is Adaptive by default): Gemma 4 E2B has a drafter, Gemma 3n does not
 (the log says `Speculative decoding off (unsupported model)`). Decode speed on the emulator CPU (same prompt, temperature 0, 3 runs, 2026-11-09; rate = (completion tokens - 1) / (time of the last content chunk - the first), each run generated 891 tokens):
 
-| Mode | tok/s | PSS |
-|------|-------|-----|
-| Off | 22.9 | 1.55 GB |
-| On | 33.0 | 1.62 GB |
-| Adaptive | 32.2 | 1.63 GB |
+Off 22.9 tok/s (PSS 1.55 GB), On 33.0 tok/s (1.62 GB), Adaptive 32.2 tok/s (1.63 GB).
 
 MTP decode speed on the phone was waived by the owner and is not measured.
 
@@ -136,9 +132,8 @@ Several models at once (emulator `claude_edgeaicore_api34`, 8 GB, CPU, 2026-12-1
 | Check | Result |
 |-------|--------|
 | Qwen3-0.6B (chat) started as before, then EmbeddingGemma 2 740M added with `--ez KEEP_OTHER_MODELS true` and `MODEL_PATH` | both load (`Embedding model loaded`); `/v1/models` and chat still serve Qwen; `edge_ai_core_models` holds both as kept loaded, the embedding entry with dimension 768 |
-| `POST /v1/embeddings` (the OpenAI Python SDK, 3.68.0) while a 400-token Qwen stream runs (the debug-only `DEBUG_EMBED` action was removed with this route) | 20 calls answered in 0.27 to 0.45 s while the stream generated (idle 0.16 to 0.24 s); the stream finished with 129 chunks. A text over 1024 tokens is the native INVALID_ARGUMENT "exceeds maximum supported signature length (1024)" and gets `400 Input too long`; `maxInputLength` 8192 killed the process (signal 9) on the 8 GB emulator |
-| `input` items of images and audio on EmbeddingGemma 2 with `VISION_BACKEND` and `AUDIO_BACKEND` CPU (the OpenAI Python SDK, a drawn cat, 2026-12-12) | one unit vector each; the cat image scores 0.648 with "a photo of a cat" and 0.501 with "a car engine"; 8 images or 40 s of 16 kHz audio fit one item, one more does not (`400 Input too long`); WebP and garbage bytes are `400 Input could not be decoded`; the limits and times are in `docs/standards/api-embeddings.md` |
-| More chat models added until memory is short (3.8 GB free, about 1.67 GB expected) | `Refusing to load a model: <free> bytes free, about <needed> needed`; the loaded models stayed loaded and `/v1/health` stayed ok |
+| `POST /v1/embeddings` (the OpenAI Python SDK) with text while a 400-token Qwen stream runs (the debug-only `DEBUG_EMBED` action was removed with this route), and with image and audio `input` items on EmbeddingGemma 2 with `VISION_BACKEND` and `AUDIO_BACKEND` CPU (a drawn cat, 2026-12-12) | 20 calls answered in 0.27 to 0.45 s while the stream generated (idle 0.16 to 0.24 s); the stream finished with 129 chunks. A text over 1024 tokens is the native INVALID_ARGUMENT "exceeds maximum supported signature length (1024)" and gets `400 Input too long`; `maxInputLength` 8192 killed the process (signal 9) on the 8 GB emulator; images and audio: one unit vector each; the cat image scores 0.648 with "a photo of a cat" and 0.501 with "a car engine"; 8 images or 40 s of 16 kHz audio fit one item, one more does not (`400 Input too long`); WebP and garbage bytes are `400 Input could not be decoded`; the limits and times are in `docs/standards/api-embeddings.md` |
+| More chat models added until memory is short (3.8 GB free, about 1.67 GB expected) | `Refusing to load a model: room for <room> bytes, about <needed> needed` (AEAC-52 rule since 4.0.0: a refusal only when the model cannot fit in total RAM less a reserve); the loaded models stayed loaded and `/v1/health` stayed ok |
 | A start with a different chat file and no `KEEP_OTHER_MODELS` (the Server tab's one-model list) | the first chat model is unloaded and no longer kept loaded, the new one loads, the embedding model stays loaded and still answers |
 | `-a com.aanand.edgeaicore.UNLOAD_MODEL --es MODEL_ID <id>` | that engine closes, the others serve |
 | `inference_service_prefs` with 3.0.0's `saved_model_path` keys, no registry, start with no extras | one `keepLoaded` chat entry with the saved backend, context size and speculative setting; the keys are removed; the model loads |
@@ -165,10 +160,8 @@ uninstall it once; it cannot be updated by the release app either (different sig
 
 ## Installable APKs
 
-| APK | Command | Output | Installs over the release app? |
-|-----|---------|--------|-------------------------------|
-| Debug | `./gradlew assembleDebug` | `app/build/outputs/apk/debug/app-debug.apk` | no (debug key) |
-| Release | `./gradlew assembleRelease`, signed once the machine is set up (`docs/release.md`) | `app/release/` or `app/build/outputs/apk/release/` | yes, if signed with the release key |
+Debug: `./gradlew assembleDebug` gives `app/build/outputs/apk/debug/app-debug.apk` (debug key, so it does not install over the release app).
+Release: `./gradlew assembleRelease`, signed once the machine is set up (`docs/release.md`), gives `app/release/` or `app/build/outputs/apk/release/` and installs over the release app if signed with the release key.
 
 Install with `adb install -r <apk>` (USB or wireless debugging), or copy the APK to the phone and open it.
 
@@ -181,13 +174,10 @@ Checked on 2026-11-10 on the engine upgrade branches (the stacked PRs from the i
 | Context size, MTP and encoder settings survive a process kill | restored (MTP off, vision CPU, context passed) | restored (`maxNumTokens=2048`, MTP off, vision CPU) |
 | Sticky restart after a rejected model while a model runs | previous model restored, flag false, health ok | same |
 | Cached tokens on a reused conversation | `cached_tokens` 320 then 339 (usage run) | 17 on turn 2 (GPU) |
-| `enableBenchmark` latency cost | no measurable overhead (measured earlier) | not repeated |
 | Non-streaming client disconnect | generation stopped in 46 to 88 ms, load 0 | stopped in 81 ms, load 0 |
 | Client drops during a long prefill (5 times) | no cancel logged, load 0, next request 200 (measured before the stream watched its connection: the drop was then noticed only at the first token write) | same; the cancel wait expiry (2 s) was never reached |
 | Memory, 2 cached conversations, MTP adaptive | 1.8 GB PSS (CPU) | 3.67 GB PSS (2.6 GB graphics), GPU |
-| GPU to CPU fallback | triggered, 12 to 27 s | not reachable: the phone GPU works |
 | Gemma 3n image request with vision on GPU, main CPU | answered; the log shows only the XNNPACK (CPU) delegate and no OpenCL error | not run |
-| NPU | not applicable | fails cleanly with a non-NPU model (see the backend table) |
 
 Context display (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug build; `/v1/models` read with `scripts/device.sh api`; the context box is seeded in `litertlm_prefs` and the server started with the Run server switch). The Gemma 4 E2B file (`gemma-4-E2B-it.litertlm`, 2.6 GB) reports `maxContext=4096 dynamic=true` from `ModelInfo` (logged by `ModelInspector`):
 
@@ -196,10 +186,8 @@ Context display (emulator `claude_edgeaicore_api34`, CPU, 2026-12-07, debug buil
 | Qwen3-0.6B (4096, fixed) | empty | "The model’s own" | 4096 (the declared maximum, as AEAC-31 records it) | | |
 | Qwen3-0.6B | 2048 | "Context in tokens: 2048" | 2048 | | |
 | Qwen3-0.6B | 50000 | clamped to 4096, log "above the model's maximum 4096, using 4096"; the model page note names the model and 4096 | 4096 | | |
-| Gemma 4 E2B (4096, dynamic) | empty | "The model’s own" (measured before AEAC-34; now it runs at 131072 and the Server tab shows it) | 4096 (now 131072) | 1.53 GB | 1.2 s |
-| Gemma 4 E2B | 32768 | loads, short chat "pong"; no clamp | 32768 | 2.33 GB | 1.9 s |
-| Gemma 4 E2B | 65536 | loads, chat works; no clamp | 65536 | 2.33 GB | 2.0 s |
-| Gemma 4 E2B | 131072 | loads, chat works; no clamp | 131072 | 2.33 GB | 2.0 s |
+| Gemma 4 E2B (4096, dynamic) | empty | "The model’s own" (measured before AEAC-34; now it runs at 131072 and the model page shows it) | 4096 (now 131072) | 1.53 GB | 1.2 s |
+| Gemma 4 E2B | 32768, 65536, 131072 | loads, chat works ("pong" at 32768); no clamp | the size set | 2.33 GB | 1.9 to 2.0 s |
 | Gemma 4 E2B | 50000 | kept; the model page note says its context can go above 4096 | 50000 | | |
 
 A 13,909-token prompt (about 3,000 numbers) to Gemma 4 E2B: with the size empty the request failed (`500 inference_failed`, 1 s; measured when an empty size meant the engine's 4096 default), with 32768 it was answered (416 s of prefill on the emulator CPU). Since AEAC-34 an empty size on a dynamic model runs at 131072 (`ContextLimit.DYNAMIC_DEFAULT`), a fixed model keeps its own default, and an explicit size wins.
@@ -207,3 +195,5 @@ A 13,909-token prompt (about 3,000 numbers) to Gemma 4 E2B: with the size empty 
 Owner check, still open: on a phone, the memory and speed of a dynamic model at a large size.
 
 The Server tab with several models (AEAC-64; emulator, CPU, 2026-12-12, Qwen3-0.6B and EmbeddingGemma 2 740M kept loaded) was checked in these states: no models (Off, **Add model**); both added and off ("Loads when the server starts"); starting; Ready with "1 model ready, 1 loading" then "2 models ready"; restarting for the network setting; memory short (root `mount -t tmpfs` on `/mnt/hog`, filled with `dd` to leave about 4.0 GB `MemAvailable`: Ready, "1 of 2 models ready", amber notice; about 2.7 GB: Couldn’t start, "No model could load"); port 8080 taken by a busy loop of `toybox nc -l -s 0.0.0.0 -p 8080` while Allow other devices is turned on (Couldn’t start, rows still Ready).
+
+Tests and logs with a model to test (AEAC-65; emulator, CPU, 2026-12-12, debug build; Qwen3-0.6B, EmbeddingGemma 2 740M and Gemma 4 E2B added with the service's intents): the drop-down lists the models, chat first, each with its state and the chosen one ticked, and the choice survives a process kill. Qwen (text only): Test vision and Test audio are off with "This model takes text only."; Test chat names `Qwen3-0.6B`. EmbeddingGemma: Embed text (768 numbers, length 1.000, 0.7 to 1.0 s), Embed image (7 to 14 s on the loaded CPU), "Text and image alike: 0.67", Embed audio after the microphone card (3 s of silence, 16 s), List models and the health and load lines; no Try this size. A model that is not loaded: "Load this model on the Models tab to test it."; server off: "Start the server to run these." Test audio on Gemma 4 E2B sends `input_audio` and is answered, once the server stopped closing a stream that had written nothing for 10 s (Netty's response write timeout, now 660 s) and the app waits up to 10 minutes for the first token.

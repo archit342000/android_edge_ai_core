@@ -153,7 +153,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         // The network may have changed while the app was away.
         serverTab.refreshNetworkAddress()
         ModelRegistry.getInstance(this).addListener(registryListener)
-        modelsTab.refreshMemory()
         render()
         sphere.start()
         ui.resume()
@@ -170,6 +169,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun onDestroy() {
         if (::ui.isInitialized) ui.dismissSheet()
+        if (::testsAndLogs.isInitialized) testsAndLogs.destroy()
         super.onDestroy()
     }
 
@@ -248,7 +248,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             // Icons only: each keeps its title as its spoken name and gets it as a tip.
             for (i in 0 until rail.menu.size()) {
                 val item = rail.menu.getItem(i)
-                rail.findViewById<View>(item.itemId)?.let { TooltipCompat.setTooltipText(it, item.title) }
+                rail.findViewById<View>(item.itemId)?.let {
+                    TooltipCompat.setTooltipText(it, item.title)
+                    // The focus ring is the tab's foreground: the checked tile is a child and would cover a ring drawn in the background.
+                    it.foreground = ContextCompat.getDrawable(this, R.drawable.nav_rail_focus_ring)
+                }
             }
         }
         // Pressing the mark sends a ripple through the sphere (rule book 2.8 rule 9). The whole head is the target: 52 tall.
@@ -259,6 +263,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         (pageServer as androidx.core.widget.NestedScrollView).setOnScrollChangeListener { _: androidx.core.widget.NestedScrollView, _: Int, y: Int, _: Int, _: Int ->
             serverScrolledPastOpen = y > openUntilScroll
             updateSphereStrength()
+        }
+        val readingColumn = resources.getDimensionPixelSize(R.dimen.settings_measure)
+        for (panel in listOf(R.id.models_panel, R.id.model_panel, R.id.tokens_panel)) {
+            ReadingColumn.attach(findViewById(panel)) { readingColumn }
         }
         fillToBottom(pageServer, R.id.server_column)
         fillToBottom(pageModels, R.id.models_panel)
@@ -292,8 +300,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         val models = serverTab.models(status)
         val c = ControlsPolicy.compute(
             ControlsState(
-                status, serverTab.pendingAction, models.isNotEmpty(), tokensTab.hasToken, busy + probing,
+                status, serverTab.pendingAction, serverTab.hasModel, tokensTab.hasToken, busy + probing,
                 NetworkSetting.get(this), serverTab.replacedSinceFailure, models,
+                testsAndLogs.testModel(ModelRegistry.getInstance(this).snapshot()), testsAndLogs.isFoldOpen
             )
         )
         val word = getString(statusWordRes(c.kind))
@@ -381,7 +390,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         navRail?.menu?.findItem(itemId)?.isChecked = true
         navPanel?.setCheckedItem(itemId)
         backToServer.isEnabled = itemId != R.id.nav_server
-        if (itemId == R.id.nav_models) modelsTab.refreshMemory()
         updateSphereStrength()
         // A change of tab wakes a resting sphere (rule book 3.1).
         if (changed) sphere.wake()
@@ -545,6 +553,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         OffReason.GENERATE_TOKEN_FIRST -> R.string.reason_generate_token_first
         OffReason.WAIT_FOR_PROBE -> R.string.reason_wait_for_probe
         OffReason.WAIT_FOR_TEST -> R.string.reason_wait_for_test
+        OffReason.LOAD_MODEL_FIRST -> R.string.reason_load_model_first
+        OffReason.LOADING_MODEL -> R.string.reason_loading_model
+        OffReason.TEXT_ONLY -> R.string.reason_text_only
+        OffReason.TEXT_AND_IMAGES -> R.string.reason_text_and_images
+        OffReason.TEXT_AND_SOUND -> R.string.reason_text_and_sound
+        OffReason.PROBE_FIRST_CHAT_ONLY -> R.string.reason_probe_first_chat_only
     }
 
     private fun statusWordRes(kind: ServerStatus) = when (kind) {

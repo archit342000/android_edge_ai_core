@@ -28,6 +28,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Base64
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -628,14 +629,16 @@ class EmbeddingRoutesTest {
         val engine = ShapedEmbeddingEngine(gate = gate)
         val manager = loaded(engine)
         val leave = AtomicReference<(() -> Unit)?>(null)
+        val registrations = AtomicInteger(0)
         val watch: (ApplicationCall, () -> Unit) -> DisposableHandle? = { call, onGone ->
-            // Only the second request is watched: the test fires its callback
-            if (call.request.local.uri.endsWith("/embeddings") && engine.calls.size >= 1) leave.set(onGone)
+            // Only the second request is watched: the test fires its callback. Registrations are counted,
+            // because the first request's work can reach the engine before its own watcher registers.
+            if (call.request.local.uri.endsWith("/embeddings") && registrations.incrementAndGet() == 2) leave.set(onGone)
             null
         }
         run(server(listOf(entry("e")), mapOf("e" to manager), onClientGone = watch)) {
             val first = scope.async { embed("""{"model":"e","input":"first"}""") }
-            waitUntil { engine.calls.size >= 1 }
+            waitUntil { engine.calls.size >= 1 && registrations.get() >= 1 }
             val second = scope.async { embed("""{"model":"e","input":"second"}""") }
             waitUntil { leave.get() != null }
             leave.get()!!.invoke()

@@ -46,7 +46,11 @@ class ModelsResourcesTest {
             assertTrue(layout, text.contains("@layout/page_models"))
             assertFalse(layout, text.contains("nav_backend"))
         }
-        assertTrue(File(RES_DIR, "layout/page_models.xml").readText().contains("@dimen/settings_measure"))
+        // The panel runs the full width and its words are the 640 dp reading column, set by `ReadingColumn` (follows `models-wide`, AEAC-66).
+        assertFalse(File(RES_DIR, "layout/page_models.xml").readText().contains("layout_constraintWidth_max"))
+        val main = File("src/main/java/com/aanand/edgeaicore/MainActivity.kt").readText()
+        assertTrue(main.contains("R.id.models_panel") && main.contains("R.dimen.settings_measure"))
+        assertTrue(File(RES_DIR, "values/pieces.xml").readText().contains("<dimen name=\"settings_measure\">640dp</dimen>"))
     }
 
     @Test

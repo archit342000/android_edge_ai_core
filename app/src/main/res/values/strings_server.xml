@@ -43,7 +43,7 @@
     <string name="partfail_some_other">These models couldn’t load. Try another backend, then try again.</string>
     <string name="partfail_some_differ">Some models couldn’t load. Each one says why below. Try again when you have changed something.</string>
     <!-- When no model could load (hand-off screen server-failed) -->
-    <string name="failed_all_memory">Not enough free memory to load these models. Free some memory, then try again.</string>
+    <string name="failed_all_memory">These models do not fit in this phone’s memory together. Unload one, then try again.</string>
     <string name="failed_all_other">These models couldn’t load. Try another backend, then try again.</string>
     <string name="failed_all_differ">Each one says why below. Try again when you have changed something.</string>
     <string name="model_already_added">A model named %1$s is already added.</string>
@@ -70,7 +70,6 @@
     </plurals>
 
     <!-- The diagnostics log (user-visible: never a token, prompt text from apps or model output beyond the tests' own) -->
-    <string name="log_model_restored">Model: %1$s</string>
     <string name="log_starting">Starting the server…</string>
     <string name="log_stopping">Stopping the server…</string>
 

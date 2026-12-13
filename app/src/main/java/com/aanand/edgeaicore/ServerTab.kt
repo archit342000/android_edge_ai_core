@@ -59,6 +59,9 @@ class ServerTab(
         activity.findViewById(R.id.tv_headline), activity.findViewById(R.id.tv_server_address), activity.findViewById(R.id.server_controls),
     )
     private val openSpacing = Spacing(openBlock.paddingTop, openBlock.paddingBottom, serverPanel.paddingTop, foldBox.marginTop)
+    /** The width the words of the open block and the boxes keep: the open screen's 32rem, or a reading screen's 640 dp ([setReading]). */
+    private var columnPx = activity.resources.getDimensionPixelSize(R.dimen.server_measure)
+    private val columns: List<ReadingColumn>
     private val tvSwitchReason: TextView = activity.findViewById(R.id.tv_switch_reason)
     private val tvHeadline: TextView = activity.findViewById(R.id.tv_headline)
     private val tvServerAddress: TextView = activity.findViewById(R.id.tv_server_address)
@@ -81,7 +84,7 @@ class ServerTab(
     /** True while Tests and logs is open: the tab is a reading screen, its top block only the status line. */
     private var reading = false
 
-    /** The model the Run server switch starts ([ModelsPolicy.startEntry]); null while no chat model is added. */
+    /** The model the Run server switch starts ([ModelsPolicy.startEntry]); null while no chat model is added (an embedding model alone is started as the kept-loaded set, see [hasModel]). */
     private val startEntry: ModelEntry?
         get() = ModelsPolicy.startEntry(registry.snapshot())
 
@@ -89,13 +92,14 @@ class ServerTab(
     fun models(status: ServerStatusSnapshot): List<ModelLine> =
         ServerLines.kept(status, registry.snapshot().map { ModelLine.of(it) })
 
-    /** Whether a model the switch can start is added. */
-    val hasModel: Boolean get() = startEntry != null
+    /** Whether a model the switch can start is added: any model, chat or embedding. */
+    val hasModel: Boolean get() = ModelsPolicy.canRunServer(registry.snapshot())
 
     /** Whether a model was added since the status now shown (a failure it may fix): its action is Try again, not Add model. */
     val replacedSinceFailure: Boolean get() = replacedAfter != null && replacedAfter === ServerStatusStore.current
 
     init {
+        columns = listOf(ReadingColumn.attach(openBlock) { columnPx }, ReadingColumn.attach(serverPanel) { columnPx })
         tvServerAddress.text = MainActivity.SERVER_ADDRESS
         // The top block stands bare on the open sphere (rule book 3.3): its dots give way to each line and to the light.
         DotSphereView.markBare(DotSphereView.Bare.WORDS, tvStatusWord, tvHeadline, tvStatus, tvServerAddress, tvNetworkAddress)
@@ -110,9 +114,15 @@ class ServerTab(
         reading = open
         readingHidden.forEach { it.visibility = if (open) View.GONE else View.VISIBLE }
         tvStatusAside.visibility = if (open) View.VISIBLE else View.GONE
-        // The open screen centres the whole hero, the light and its label included; the reading screen is a status line from edge to edge
+        // The open screen centres the whole hero, the light and its label included; the reading screen is a status line across the column
         // on the reading panel (the page's panel, as Backend and Tokens have), so the sphere is behind glass.
         statusLine.updateLayoutParams<ViewGroup.LayoutParams> { width = if (open) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT }
+        val measure = when (FramePolicy.serverColumnMeasure(open)) {
+            FramePolicy.Measure.READING -> R.dimen.settings_measure
+            FramePolicy.Measure.OPEN_SCREEN -> R.dimen.server_measure
+        }
+        columnPx = activity.resources.getDimensionPixelSize(measure)
+        columns.forEach { it.update() }
         serverColumn.setBackgroundResource(if (open) R.drawable.page_panel else 0)
         serverColumn.elevation = activity.resources.getDimension(if (open) R.dimen.page_panel_elevation else R.dimen.elevation_none)
         val r = activity.resources
@@ -124,9 +134,13 @@ class ServerTab(
         foldBox.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = spacing.foldTop }
     }
 
-    /** Shows the model the switch starts in the log, then listens for the controls. */
+    /** "Status: 2 models ready", the line the log opens with when the models are already serving; null when none is ready (never a path). */
+    private fun statusLogLine(): String? =
+        countText(models(ServerStatusStore.current)).takeIf { it.isNotEmpty() }?.let { activity.getString(R.string.log_status, it) }
+
+    /** Opens the log with the status, then listens for the controls. */
     fun restore() {
-        startEntry?.let { host.appendLog(activity.getString(R.string.log_model_restored, it.id)) }
+        statusLogLine()?.let { host.appendLog(it) }
 
         btnAddModelMain.setOnClickListener { host.openModels() }
         // A click, not a checked-change listener: the switch shows what the person chose until render() shows the state.
@@ -169,7 +183,7 @@ class ServerTab(
         val network = networkAddress
         tvNetworkAddress.visibility = if (network != null && NetworkSetting.get(activity) && !reading) View.VISIBLE else View.GONE
         if (network != null) tvNetworkAddress.text = activity.getString(R.string.network_address, network, MainActivity.SERVER_PORT)
-        host.ui.setDotsWorking(workingDots, c.working)
+        host.ui.setDotsWorking(workingDots, c.workingDots)
 
         switchEnableServer.isChecked = c.switchChecked
         switchEnableServer.isEnabled = c.switchEnabled
@@ -373,14 +387,19 @@ class ServerTab(
             host.render()
             return
         }
+        // No chat model starts the server: an embedding model alone is kept loaded, so the start of the kept set runs it.
+        val keptForStart = if (retryOnly) null else ModelsPolicy.embeddingToKeep(registry.snapshot())
+        keptForStart?.let { registry.setKeepLoaded(it.id, true) }
         pendingAction = PendingAction.START
         try {
             startInferenceService(entry, retryOnly)
             host.appendLog(activity.getString(R.string.log_starting))
             host.ripple()
         } catch (e: IllegalStateException) {
+            keptForStart?.let { registry.setKeepLoaded(it.id, false) }
             couldNotReachService(e)
         } catch (e: SecurityException) {
+            keptForStart?.let { registry.setKeepLoaded(it.id, false) }
             couldNotReachService(e)
         }
         host.render()

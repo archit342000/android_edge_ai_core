@@ -42,6 +42,7 @@
                 tools:ignore="InconsistentLayout"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:theme="@style/ThemeOverlay.Console.NavPanel"
                 app:headerLayout="@layout/panel_head"
                 app:menu="@menu/bottom_nav_menu" />
         </FrameLayout>

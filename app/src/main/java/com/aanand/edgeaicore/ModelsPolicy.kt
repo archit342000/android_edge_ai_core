@@ -32,9 +32,6 @@ sealed interface AddRefusal {
     data object CannotRun : AddRefusal
 }
 
-/** The phone's memory as the facts box shows it. */
-data class PhoneMemory(val freeBytes: Long, val totalBytes: Long)
-
 /**
  * What the Models tab shows, decided in plain Kotlin: the sections (Chat, then Embedding, a kind with no model left out), each
  * row's state, the figures, the name a picked file becomes, and whether the list is ruled. `ModelsTab` puts these into words and views.
@@ -45,10 +42,20 @@ object ModelsPolicy {
 
     /**
      * The model the Run server switch starts (the Server tab's one-model list until AEAC-64): the first chat model, one kept
-     * loaded before the others; null with no chat model (an embedding model alone is not started by that switch).
+     * loaded before the others; null with no chat model; the switch then starts the kept-loaded set, see [embeddingToKeep].
      */
     fun startEntry(entries: List<ModelEntry>): ModelEntry? =
         entries.filter { it.kind == EntryKind.CHAT }.sortedByDescending { it.keepLoaded }.firstOrNull()
+
+    /** Whether the Run server switch has a model to start: any added model, of either kind (the server is Ready while one of them is). */
+    fun canRunServer(entries: List<ModelEntry>): Boolean = entries.isNotEmpty()
+
+    /**
+     * The model the switch must keep loaded so that a start of the kept-loaded set has something to run when no chat model starts
+     * it ([startEntry] is null): the first embedding model, or null when one is kept loaded already or there is none.
+     */
+    fun embeddingToKeep(entries: List<ModelEntry>): ModelEntry? =
+        if (startEntry(entries) != null || entries.any { it.keepLoaded }) null else entries.firstOrNull { it.kind == EntryKind.EMBEDDING }
 
     /** The extensions a model file's name may end in ([LoadedModel.idFromPath] drops them to make the id). */
     private val EXTENSIONS = listOf(".litertlm", ".bin", ".tflite")
@@ -130,8 +137,4 @@ object ModelsPolicy {
     /** The refusal for a file named [rawName] when [takenIds] are the ids in the registry, or null when its id is free. */
     fun refusalFor(rawName: String?, takenIds: Collection<String>): AddRefusal? =
         idOf(rawName).takeIf { it in takenIds }?.let { AddRefusal.AlreadyAdded(it) }
-
-    /** The facts line's two figures: "4.2 GB" free of "7.6 GB" (null when the phone gave no total). */
-    fun memoryFigures(memory: PhoneMemory): Pair<String, String>? =
-        if (memory.totalBytes <= 0) null else ModelCopyFigures.size(memory.freeBytes.coerceIn(0, memory.totalBytes)) to ModelCopyFigures.size(memory.totalBytes)
 }

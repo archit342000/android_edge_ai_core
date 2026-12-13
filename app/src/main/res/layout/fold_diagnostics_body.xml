@@ -15,6 +15,24 @@
     android:clipToPadding="false"
     android:visibility="gone">
 
+    <!-- The model the tests run against (edge.mjs pick(); rule book 7.2): a drop-down that opens a sheet of every model. -->
+    <TextView
+        android:id="@+id/tv_test_model_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/line_height_body"
+        android:text="@string/label_test_model"
+        android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+    <com.aanand.edgeaicore.DropdownView
+        android:id="@+id/dropdown_test_model"
+        style="@style/Widget.Console.Dropdown"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/field_gap"
+        android:layout_marginBottom="@dimen/console_space_12" />
+
     <TextView
         android:id="@+id/tv_tests_reason"
         android:layout_width="match_parent"
@@ -24,149 +42,259 @@
         android:visibility="gone" />
 
     <LinearLayout
+        android:id="@+id/grid_chat_tests"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:clipChildren="false"
-        android:orientation="horizontal">
+        android:orientation="vertical">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_test_inference"
-            style="@style/Widget.Console.Button.Outline"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="@dimen/console_space_8"
-            android:enabled="false"
-            android:text="@string/test_inference" />
+            android:clipChildren="false"
+            android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_test_multiturn"
-            style="@style/Widget.Console.Button.Outline"
-            android:layout_width="0dp"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_test_inference"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="@dimen/console_space_8"
+                android:enabled="false"
+                android:text="@string/test_inference" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_test_multiturn"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:text="@string/test_multiturn" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:enabled="false"
-            android:text="@string/test_multiturn" />
+            android:layout_marginTop="@dimen/console_space_12"
+            android:clipChildren="false"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_test_vision"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="@dimen/console_space_8"
+                android:enabled="false"
+                android:text="@string/test_vision" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_test_audio"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:text="@string/test_audio" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/console_space_12"
+            android:clipChildren="false"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_test_health"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="@dimen/console_space_8"
+                android:enabled="false"
+                android:text="@string/test_health" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_test_load"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:text="@string/test_load" />
+        </LinearLayout>
     </LinearLayout>
 
+    <!-- The embedding model's own six tests (edge.mjs TESTS_EMB), shown instead of the chat tests. -->
     <LinearLayout
+        android:id="@+id/grid_embedding_tests"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/console_space_12"
         android:clipChildren="false"
-        android:orientation="horizontal">
+        android:orientation="vertical"
+        android:visibility="gone">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_test_vision"
-            style="@style/Widget.Console.Button.Outline"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="@dimen/console_space_8"
-            android:enabled="false"
-            android:text="@string/test_vision" />
+            android:clipChildren="false"
+            android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_test_audio"
-            style="@style/Widget.Console.Button.Outline"
-            android:layout_width="0dp"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_embed_text"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="@dimen/console_space_8"
+                android:enabled="false"
+                android:text="@string/test_embed_text" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_embed_image"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:text="@string/test_embed_image" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:enabled="false"
-            android:text="@string/test_audio" />
+            android:layout_marginTop="@dimen/console_space_12"
+            android:clipChildren="false"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_embed_audio"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="@dimen/console_space_8"
+                android:enabled="false"
+                android:text="@string/test_embed_audio" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_embed_health"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:text="@string/test_health" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/console_space_12"
+            android:clipChildren="false"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_embed_load"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="@dimen/console_space_8"
+                android:enabled="false"
+                android:text="@string/test_load" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_embed_list"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:text="@string/test_list_models" />
+        </LinearLayout>
     </LinearLayout>
 
+    <!-- Try this size belongs to chat models: the group goes with an embedding model. -->
     <LinearLayout
+        android:id="@+id/group_probe"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/console_space_12"
         android:clipChildren="false"
-        android:orientation="horizontal">
+        android:orientation="vertical">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_test_health"
-            style="@style/Widget.Console.Button.Outline"
-            android:layout_width="0dp"
+        <!-- Why Try this size waits while a test runs; with the server off or a size being tried the line above the tests says it. -->
+        <TextView
+            android:id="@+id/tv_probe_reason"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="@dimen/console_space_8"
-            android:enabled="false"
-            android:text="@string/test_health" />
+            android:layout_marginTop="@dimen/console_space_16"
+            android:textAppearance="@style/TextAppearance.Console.Small.Lines"
+            android:visibility="gone" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_test_load"
-            style="@style/Widget.Console.Button.Outline"
-            android:layout_width="0dp"
+        <TextView
+            android:id="@+id/tv_probe_label"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:enabled="false"
-            android:text="@string/test_load" />
+            android:layout_marginTop="@dimen/console_space_16"
+                android:gravity="center_vertical"
+            android:minHeight="@dimen/line_height_body"
+            android:text="@string/probe_label"
+            android:textAppearance="@style/TextAppearance.Console.Strong" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/field_gap"
+            android:clipChildren="false"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/et_probe_context"
+                style="@style/Widget.Console.TextBox"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="@dimen/console_space_8"
+                android:hint="@string/probe_example"
+                android:importantForAutofill="no"
+                android:imeOptions="actionDone"
+                android:inputType="number"
+                android:maxLength="7" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_probe_context"
+                style="@style/Widget.Console.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:text="@string/probe_button" />
+        </LinearLayout>
+
+        <!-- A size that is not a whole number above 0 (7.2: the reason for a mistake beneath the box, in red). -->
+        <TextView
+            android:id="@+id/tv_probe_size_reason"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/console_space_4"
+            android:text="@string/probe_size_invalid"
+            android:textAppearance="@style/TextAppearance.Console.Small.Lines"
+            android:textColor="@color/console_bad"
+            android:visibility="gone" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/console_space_4"
+            android:text="@string/probe_help"
+            android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
+
     </LinearLayout>
-
-    <!-- Why Try this size waits while a test runs; with the server off or a size being tried the line above the tests says it. -->
-    <TextView
-        android:id="@+id/tv_probe_reason"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/console_space_16"
-        android:textAppearance="@style/TextAppearance.Console.Small.Lines"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/tv_probe_label"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/console_space_16"
-        android:text="@string/probe_label"
-        android:textAppearance="@style/TextAppearance.Console.Strong" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/field_gap"
-        android:clipChildren="false"
-        android:orientation="horizontal">
-
-        <EditText
-            android:id="@+id/et_probe_context"
-            style="@style/Widget.Console.TextBox"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="@dimen/console_space_8"
-            android:hint="@string/probe_example"
-            android:importantForAutofill="no"
-            android:imeOptions="actionDone"
-            android:inputType="number"
-            android:maxLength="7" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_probe_context"
-            style="@style/Widget.Console.Button.Outline"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:enabled="false"
-            android:text="@string/probe_button" />
-    </LinearLayout>
-
-    <!-- A size that is not a whole number above 0 (7.2: the reason for a mistake beneath the box, in red). -->
-    <TextView
-        android:id="@+id/tv_probe_size_reason"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/console_space_4"
-        android:text="@string/probe_size_invalid"
-        android:textAppearance="@style/TextAppearance.Console.Small.Lines"
-        android:textColor="@color/console_bad"
-        android:visibility="gone" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/console_space_4"
-        android:text="@string/probe_help"
-        android:textAppearance="@style/TextAppearance.Console.Small.Lines" />
 
     <include
         android:id="@+id/card_explain_mic"

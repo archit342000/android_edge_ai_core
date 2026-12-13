@@ -197,6 +197,8 @@ class ConsoleTokensTest {
             "drawing_size" to 44.0, // edge.mjs tokens-empty, drawing('empty', 44)
             "models_empty_padding_top" to 40.0, "models_empty_text_max_width" to 320.0, "model_chevron_size" to 16.0, // edge.mjs models-empty: padding 40px, max-width 20rem
             "hero_line_max_width" to 336.0, // edge.mjs hero(): max-width 21rem
+            "rail_tile" to 48.0, // docs/apps/edge.md "Server on a tablet (rail)": each tab in the rail is 48 by 48
+            "settings_measure" to 640.0, // rule book 2.3 (a reading column, CAR-2): 40rem
             "server_measure" to 512.0, // edge.mjs W(): the column's max-width 32rem
             "brand_head_height" to 44.0, "brand_head_padding" to 8.0, "brand_head_gap" to 10.0, "brand_head_margin_bottom" to 8.0, // kit.css .brand
             "brand_mark_size" to 26.0, // kit.css navx(): mark(26); rule book 2.8 rule 9

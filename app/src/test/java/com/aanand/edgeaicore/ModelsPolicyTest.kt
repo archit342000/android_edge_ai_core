@@ -47,7 +47,7 @@ class ModelsPolicyTest {
 
     @Test
     fun aLoadRefusedForMemoryIsItsOwnStateNotAFailureWithAReason() {
-        val refused = entry("a", state = EntryState.FAILED, reason = "Not enough free memory", refused = 1L to 2L)
+        val refused = entry("a", state = EntryState.FAILED, reason = "Not enough memory", refused = 1L to 2L)
         assertEquals(RowState.NotEnoughMemory, ModelsPolicy.state(refused))
     }
 
@@ -139,15 +139,6 @@ class ModelsPolicyTest {
     }
 
     @Test
-    fun thePhoneMemoryIsTwoFiguresAndNoneWhenTheTotalIsUnknown() {
-        val gb = 1000L * mb
-        assertEquals("4.2 GB" to "7.6 GB", ModelsPolicy.memoryFigures(PhoneMemory((4.2 * gb).toLong(), (7.6 * gb).toLong())))
-        assertNull(ModelsPolicy.memoryFigures(PhoneMemory(1, 0)))
-        // Free is never more than the total.
-        assertEquals("1.0 GB" to "1.0 GB", ModelsPolicy.memoryFigures(PhoneMemory(2 * gb, gb)))
-    }
-
-    @Test
     fun onlyAFileThatStartsWithLiteRtLmsMagicIsWorthCopying() {
         assertTrue(ModelsPolicy.isModelHeader("LITERTLM\u0001\u0000".toByteArray(Charsets.ISO_8859_1)))
         assertTrue(ModelsPolicy.isModelHeader("LITERTLM".toByteArray(Charsets.US_ASCII)))
@@ -164,5 +155,23 @@ class ModelsPolicyTest {
         val a = entry("a"); val b = entry("b").copy(keepLoaded = true)
         assertEquals("a", ModelsPolicy.startEntry(listOf(entry("e", EntryKind.EMBEDDING), a, b.copy(keepLoaded = false)))?.id)
         assertEquals("b", ModelsPolicy.startEntry(listOf(a, b))?.id)
+    }
+
+    @Test
+    fun theServerSwitchRunsWithAnyModelOfEitherKindAndNotWithNone() {
+        assertFalse(ModelsPolicy.canRunServer(emptyList()))
+        assertTrue(ModelsPolicy.canRunServer(listOf(entry("e", EntryKind.EMBEDDING))))
+        assertTrue(ModelsPolicy.canRunServer(listOf(entry("a"))))
+    }
+
+    @Test
+    fun anEmbeddingModelAloneIsKeptLoadedForTheStartAndOnlyWhenNothingElseStartsOrIsKept() {
+        val e = entry("e", EntryKind.EMBEDDING)
+        assertNull(ModelsPolicy.embeddingToKeep(emptyList()))
+        assertEquals("e", ModelsPolicy.embeddingToKeep(listOf(e))?.id)
+        assertEquals("e", ModelsPolicy.embeddingToKeep(listOf(e, entry("e2", EntryKind.EMBEDDING)))?.id)
+        assertNull(ModelsPolicy.embeddingToKeep(listOf(e, entry("a"))))
+        assertNull(ModelsPolicy.embeddingToKeep(listOf(e.copy(keepLoaded = true))))
+        assertNull(ModelsPolicy.embeddingToKeep(listOf(e, entry("other", EntryKind.EMBEDDING).copy(keepLoaded = true))))
     }
 }

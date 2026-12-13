@@ -20,6 +20,12 @@
     <string name="reason_generate_token_first">Generate a token first.</string>
     <string name="reason_wait_for_probe">Wait for the size to be tried.</string>
     <string name="reason_wait_for_test">Wait for the test to finish.</string>
+    <string name="reason_load_model_first">Load this model on the Models tab to test it.</string>
+    <string name="reason_loading_model">Wait for this model to load.</string>
+    <string name="reason_text_only">This model takes text only.</string>
+    <string name="reason_text_and_images">This model takes text and images.</string>
+    <string name="reason_text_and_sound">This model takes text and sound.</string>
+    <string name="reason_probe_first_chat_only">Try this size works on the first chat model.</string>
 
     <!-- Buttons of the confirming sheet and the explain cards -->
     <string name="cancel">Cancel</string>

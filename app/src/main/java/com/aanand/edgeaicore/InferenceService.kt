@@ -69,7 +69,6 @@ class InferenceService : Service() {
             chatSource = { host.primaryChat() ?: idleChat },
             router = ModelRouter.of(host),
             modelsSource = host::readyModels,
-            readyModels = { registry.snapshot().filter { it.state == EntryState.READY }.map { it.id } },
             isValidToken = tokenManager::isValidToken
         )
         createNotificationChannel()
@@ -252,8 +251,8 @@ class InferenceService : Service() {
             val others = registry.snapshot().filter { it.kind == EntryKind.CHAT && it.id != entry.id }
             // The new model replaces them only when it would fit once they are gone; a refusal unloads nothing, so the load
             // below is refused by the same rule and what runs keeps running.
-            val freed = others.filter { it.state == EntryState.READY }.sumOf(MemoryPolicy::neededBytes)
-            if (existing?.state == EntryState.READY || !MemoryPolicy.isShort(memory.availableBytes() + freed, listOf(entry))) {
+            val loadedKept = registry.snapshot().filter { it.state == EntryState.READY && it.kind == EntryKind.EMBEDDING }
+            if (existing?.state == EntryState.READY || !MemoryPolicy.cannotFit(memory.totalBytes(), loadedKept, listOf(entry))) {
                 for (other in others) {
                     host.unload(other.id)
                     registry.setKeepLoaded(other.id, false)

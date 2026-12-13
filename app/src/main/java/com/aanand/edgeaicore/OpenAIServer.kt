@@ -49,8 +49,8 @@ class OpenAIServer(
      * is the one-model API: the service gives the first ready chat model, and a manager with nothing loaded when there is none.
      */
     private val chatSource: () -> AiEngineManager,
-    /** Chooses the model of a chat request from its `model` field. */
-    private val router: ModelRouter,
+    /** Chooses the model of a chat or embeddings request from its `model` field. By default the one chat model [chatSource] gives. */
+    private val router: ModelRouter = ModelRouter.single(chatSource),
     /** Calls the callback when the call's client goes away; null = not watched. A seam so tests can simulate a disconnect. */
     private val onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = NettyDisconnect::watch,
     /**
@@ -62,10 +62,10 @@ class OpenAIServer(
         listOfNotNull(manager.loadedModel?.let { ModelInfo.from(it, manager.activeBackend) })
     },
     /**
-     * The ids of the models that are ready (chat and embedding), in registry order: what `/health` and `/v1/load` describe.
-     * Without it, the one model [chatSource] gives, when it is loaded.
+     * The ids of the models that are ready (chat and embedding): what `/health` and `/v1/load` describe. By default the ids of
+     * [modelsSource], the same list `GET /v1/models` shows.
      */
-    private val readyModels: () -> List<String> = { listOfNotNull(chatSource().loadedModel?.id) },
+    private val readyModels: () -> List<String> = { modelsSource().map { it.id } },
     private val isValidToken: (String?) -> Boolean
 ) {
     /** A server over one fixed chat model. */
@@ -83,8 +83,11 @@ class OpenAIServer(
     private var server: NettyApplicationEngine? = null
     private val activeRequests = AtomicInteger(0)
 
-    /** The chat requests held for each model (by the id of the model that serves them), beside the total in [activeRequests]. */
+    /** The requests held for each model, chat and embeddings (by the id of the model that serves them); the totals are [activeRequests] (chat) and [activeEmbeddings]. */
     private val heldByModel = ConcurrentHashMap<String, AtomicInteger>()
+
+    /** The embeddings requests held now, across models (they are counted for their model in [heldByModel] too, and not toward the chat cap). */
+    private val activeEmbeddings = AtomicInteger(0)
 
     /**
      * Starts the listener: on 127.0.0.1 unless [allowNetwork] is set, then on every interface. A caller that forgets the
@@ -96,7 +99,10 @@ class OpenAIServer(
         val host = hostFor(allowNetwork)
         Log.i(TAG, "Starting OpenAI Server on $host:$port (${if (allowNetwork) "network allowed" else "loopback only"})")
 
-        val engine = embeddedServer(Netty, port = port, host = host) {
+        // Netty closes a response that has written nothing for 10 s by default; a stream whose first token comes after a long prefill (an
+        // audio or image prompt on a CPU) is not idle, so the bound is raised above the 10 minute generation limit. A client that leaves is
+        // noticed through its closed connection; one that stays and stops reading is cut after this bound.
+        val engine = embeddedServer(Netty, port = port, host = host, configure = { responseWriteTimeoutSeconds = RESPONSE_WRITE_TIMEOUT_SECONDS }) {
             module()
         }
         try {
@@ -144,8 +150,8 @@ class OpenAIServer(
                     }
 
                     val held = activeRequests.incrementAndGet()
-                    val servedModelId = aiEngineManager.loadedModel?.id
-                    servedModelId?.let { heldByModel.getOrPut(it) { AtomicInteger(0) }.incrementAndGet() }
+                    // The model that serves the request is known once the route resolves it; it is then counted for that model too.
+                    var servedModelId: String? = null
                     try {
                         if (held > maxActiveRequests) {
                             Log.w(TAG, "Refusing a chat request: $held requests held")
@@ -164,6 +170,8 @@ class OpenAIServer(
                         val chat = route as ModelRouter.Route.Chat
                         val aiEngineManager = chat.manager
                         val modelId = chat.entry.id
+                        servedModelId = modelId
+                        heldByModel.getOrPut(modelId) { AtomicInteger(0) }.incrementAndGet()
                         // Media input needs an encoder; a model without one gets a fixed 400 instead of a native failure
                         val encoders = aiEngineManager.activeEncoders
                         val unsupportedInput = when {
@@ -412,13 +420,15 @@ class OpenAIServer(
                     }
                 }
 
-                // Embeddings: the model's own lock and held-request cap (EmbeddingModelManager) apply, not the chat counter
+                // Embeddings: the model's own lock and held-request cap (EmbeddingModelManager) apply, not the chat cap; /v1/load counts them
                 post("/embeddings") {
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
                         call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
                         return@post
                     }
+                    // The model that serves the request is counted for it from the route until the reply is sent or the client leaves.
+                    var countedModelId: String? = null
                     try {
                         val request = receiveEmbeddingRequest(call)
                         val route = router.resolveEmbedding(request.modelId)
@@ -428,6 +438,9 @@ class OpenAIServer(
                             return@post
                         }
                         val embedding = route as ModelRouter.Route.Embedding
+                        countedModelId = embedding.entry.id
+                        activeEmbeddings.incrementAndGet()
+                        heldByModel.getOrPut(embedding.entry.id) { AtomicInteger(0) }.incrementAndGet()
                         val fullDimension = embedding.manager.dimension ?: embedding.entry.dimension
                         val outcome = EmbeddingRequestValidator.validate(request, fullDimension, embedding.entry.inputs)
                         val job = outcome.job
@@ -508,6 +521,11 @@ class OpenAIServer(
                         // Anything unforeseen outside the engine call: the fixed message, the class in the log
                         Log.e(TAG, "Embeddings request failed: ${e.javaClass.simpleName}")
                         call.respond(HttpStatusCode.InternalServerError, ErrorResponse(ErrorDetail.INFERENCE_FAILED))
+                    } finally {
+                        countedModelId?.let {
+                            activeEmbeddings.decrementAndGet()
+                            heldByModel[it]?.decrementAndGet()
+                        }
                     }
                 }
 
@@ -558,7 +576,7 @@ class OpenAIServer(
                         return@get
                     }
 
-                    call.respond(LoadResponse(activeRequests.get(), ready.associateWith { heldByModel[it]?.get() ?: 0 }))
+                    call.respond(LoadResponse(activeRequests.get() + activeEmbeddings.get(), ready.associateWith { heldByModel[it]?.get() ?: 0 }))
                 }
             }
 
@@ -674,6 +692,9 @@ class OpenAIServer(
 
     companion object {
         private const val TAG = "OpenAIServer"
+
+        /** Netty's response write timeout (10 s by default), raised past the generation limit: a stream whose first token follows a long prefill is not idle. */
+        internal const val RESPONSE_WRITE_TIMEOUT_SECONDS = 660
 
         /** The first path segment of the API routes. */
         private const val V1 = "v1"
