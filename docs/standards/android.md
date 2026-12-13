@@ -12,7 +12,7 @@
 
 ## Lifecycle
 
-- The service must survive sticky restarts: anything needed to resume goes in `inference_service_prefs` before the work starts. A sticky restart with no saved model has nothing to resume: it publishes Off (no model) and stops.
+- The service must survive sticky restarts: anything needed to resume goes in `inference_service_prefs` before the work starts. A sticky restart with no model kept loaded has nothing to resume: it publishes Off (no model) and stops.
 - Keep the crash-loop guard: set `crashed_during_init` before loading a native model, clear it after success or a handled failure.
 - Release native resources (`AiEngineManager.close`, `ConversationManager.shutdown`, `OpenAIServer.stop`) in `onDestroy`.
 - Start the service with `startForegroundService` on API 26+ and call `startForeground` promptly in `onStartCommand`.

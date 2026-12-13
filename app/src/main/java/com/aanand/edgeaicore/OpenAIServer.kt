@@ -38,11 +38,22 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class OpenAIServer(
-    private val aiEngineManager: AiEngineManager,
+    /**
+     * The chat model a request is served by, read once at the start of each request. Until requests choose their model, this
+     * is the one-model API: the service gives the first ready chat model, and a manager with nothing loaded when there is none.
+     */
+    private val chatSource: () -> AiEngineManager,
     /** Calls the callback when the call's client goes away; null = not watched. A seam so tests can simulate a disconnect. */
     private val onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = NettyDisconnect::watch,
     private val isValidToken: (String?) -> Boolean
 ) {
+    /** A server over one fixed chat model. */
+    constructor(
+        aiEngineManager: AiEngineManager,
+        onClientGone: (ApplicationCall, () -> Unit) -> DisposableHandle? = NettyDisconnect::watch,
+        isValidToken: (String?) -> Boolean
+    ) : this({ aiEngineManager }, onClientGone, isValidToken)
+
     /** Chat requests held at once (one running, the rest waiting); more are refused at once. Tests shorten these. */
     @Volatile internal var maxActiveRequests: Int = MAX_ACTIVE_CHAT_REQUESTS
     @Volatile internal var queueWaitMs: Long = QUEUE_WAIT_MS
@@ -102,6 +113,7 @@ class OpenAIServer(
             route("/v1") {
                 // Chat Completions
                 post("/chat/completions") {
+                    val aiEngineManager = chatSource()
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
                         call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
@@ -357,6 +369,7 @@ class OpenAIServer(
 
                 // List Models
                 get("/models") {
+                    val aiEngineManager = chatSource()
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
                         call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
@@ -372,6 +385,7 @@ class OpenAIServer(
 
                 // Health Check
                 get("/health") {
+                    val aiEngineManager = chatSource()
                      val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
                         call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
@@ -387,6 +401,7 @@ class OpenAIServer(
 
                 // Get Load
                 get("/load") {
+                    val aiEngineManager = chatSource()
                     val token = extractToken(call.request.header("Authorization"))
                     if (!isValidToken(token)) {
                         call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))
@@ -404,6 +419,7 @@ class OpenAIServer(
 
             // Health check at root
              get("/health") {
+                    val aiEngineManager = chatSource()
                  val token = extractToken(call.request.header("Authorization"))
                  if (!isValidToken(token)) {
                      call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ErrorDetail.INVALID_API_KEY))

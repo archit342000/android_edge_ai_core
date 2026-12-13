@@ -26,7 +26,12 @@ import kotlin.coroutines.EmptyCoroutineContext
 
 class InferenceService : Service() {
 
-    private val aiEngineManager = AiEngineManager()
+    private lateinit var registry: ModelRegistry
+    private lateinit var host: ModelHost
+    private lateinit var memory: MemoryReader
+
+    /** Serves "Model not loaded" while no chat model is ready; never loaded itself. */
+    private val idleChat = AiEngineManager()
     private lateinit var tokenManager: TokenManager
     private lateinit var conversationManager: ConversationManager
     private lateinit var openAIServer: OpenAIServer
@@ -50,7 +55,13 @@ class InferenceService : Service() {
         conversationManager = ConversationManager(
             context = this,
         )
-        openAIServer = OpenAIServer(aiEngineManager, isValidToken = tokenManager::isValidToken)
+        registry = ModelRegistry.getInstance(this)
+        memory = MemoryReader.of(this)
+        host = ModelHost(registry, memory)
+        // A new instance holds no engine: states a former instance left behind are not loaded models.
+        registry.resetStates()
+        // Until a request chooses its model, the one-model API is served by the first ready chat model.
+        openAIServer = OpenAIServer(chatSource = { host.primaryChat() ?: idleChat }, isValidToken = tokenManager::isValidToken)
         createNotificationChannel()
     }
 
@@ -63,8 +74,10 @@ class InferenceService : Service() {
             // The listener stops on its own queue, after any bind queued before it; the main thread does not wait.
             LISTENER.dispatch(EmptyCoroutineContext, Runnable { stopServer() })
             ServerStatusStore.stop()
+            // Off until the person runs the server again: a start with no model extras does not bring the kept models back.
+            getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE).edit().clear().putBoolean(KEY_STOPPED, true).apply()
+            registry.resetStates()
             broadcastStatus()
-            getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE).edit().clear().apply()
             conversationManager.deleteAllConversations()
             leaveForeground()
             stopSelf()
@@ -74,56 +87,48 @@ class InferenceService : Service() {
 
         if (action == ACTION_PROBE_CONTEXT) return handleProbe(intent, startId)
 
+        if (action == ACTION_UNLOAD_MODEL) return handleModelCommand(intent, startId)
+
+        if (action == ACTION_DEBUG_EMBED) return handleDebugEmbed(intent, startId)
+
         val prefs = getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE)
-        var modelPath = intent?.getStringExtra(EXTRA_MODEL_PATH)
-        var backend = intent?.getStringExtra(EXTRA_BACKEND)
-        // 0 or absent means the model's default context size
-        var speculativeValue = intent?.getStringExtra(EXTRA_SPECULATIVE_DECODING)
-        var visionValue = intent?.getStringExtra(EXTRA_VISION_BACKEND)
-        var audioValue = intent?.getStringExtra(EXTRA_AUDIO_BACKEND)
-        var maxNumTokens = intent?.getIntExtra(EXTRA_MAX_NUM_TOKENS, 0)?.takeIf { it > 0 }
+        // 3.0.0 kept one saved model in these prefs; it becomes one registry entry, once.
+        registry.migrateLegacy(savedModel(prefs)) { legacyEntry(it) }
+        clearLegacyKeys(prefs)
+        val modelPath = intent?.getStringExtra(EXTRA_MODEL_PATH)
+        val keepOthers = intent?.getBooleanExtra(EXTRA_KEEP_OTHER_MODELS, false) == true
+        // The explicit start of the kept models (the Run server switch) and a start with a model both end the stopped state.
+        if (modelPath != null || action == ACTION_START_SERVER) prefs.edit().remove(KEY_STOPPED).apply()
+        val stopped = prefs.getBoolean(KEY_STOPPED, false)
 
         // The same plan whatever started the service: the app's switch, a sticky restart (null intent), another app.
         // A process killed during a probe is not a crash loop of the model.
         val killedProbe = prefs.getInt(KEY_PROBE_PENDING_TOKENS, 0)
+        val crashFlag = prefs.getBoolean(KEY_CRASHED_DURING_INIT, false)
+        val kept = registry.keepLoaded()
+        // The model whose load the process died in is put aside; the others still load.
+        val crashedId = prefs.getString(KEY_CRASHED_MODEL_ID, null) ?: if (crashFlag) kept.singleOrNull()?.id else null
+        val loadable = if (stopped) emptyList() else kept.filter { it.id != crashedId }
         val plan = ServiceStatePolicy.start(
             intentModel = modelPath != null,
             probeKilled = killedProbe > 0,
-            crashLoop = prefs.getBoolean(KEY_CRASHED_DURING_INIT, false),
-            savedModel = prefs.getString(KEY_SAVED_MODEL_PATH, null) != null,
+            crashLoop = crashFlag && loadable.isEmpty(),
+            keepLoaded = loadable.size,
         )
         ServerStatusStore.begin(this)
         if (plan.stops) return stopBeforeListening(plan, prefs, killedProbe)
 
-        // A rejected new file keeps the running model, so remember what was stored for it before it is overwritten.
-        // A probe empties the engine for its whole length and puts the model back, so it counts as loaded.
-        val previous = if (modelPath != null && (aiEngineManager.isModelLoaded || aiEngineManager.probeInProgress)) savedModel(prefs) else null
-
         if (modelPath != null) {
-            // Save to prefs for sticky restarts
-            prefs.edit()
-                .putString(KEY_SAVED_MODEL_PATH, modelPath)
-                .putString(KEY_SAVED_BACKEND, backend ?: "GPU")
-                .putInt(KEY_SAVED_MAX_NUM_TOKENS, maxNumTokens ?: 0)
-                .putString(KEY_SAVED_SPECULATIVE, speculativeValue)
-                .putString(KEY_SAVED_VISION_BACKEND, visionValue)
-                .putString(KEY_SAVED_AUDIO_BACKEND, audioValue)
-                .putBoolean(KEY_CRASHED_DURING_INIT, false) // Reset on new manual start
-                .remove(KEY_PROBE_PENDING_TOKENS)
-                .apply()
-        } else {
-            // A sticky restart (or a start with no extras): the saved model loads again.
-            modelPath = prefs.getString(KEY_SAVED_MODEL_PATH, null)
-            backend = prefs.getString(KEY_SAVED_BACKEND, "GPU")
-            maxNumTokens = prefs.getInt(KEY_SAVED_MAX_NUM_TOKENS, 0).takeIf { it > 0 }
-            speculativeValue = prefs.getString(KEY_SAVED_SPECULATIVE, null)
-            visionValue = prefs.getString(KEY_SAVED_VISION_BACKEND, null)
-            audioValue = prefs.getString(KEY_SAVED_AUDIO_BACKEND, null)
-            Log.i(TAG, "Restored model path from prefs: $modelPath")
+            // A manual start resets the crash guard.
+            prefs.edit().putBoolean(KEY_CRASHED_DURING_INIT, false).remove(KEY_CRASHED_MODEL_ID).remove(KEY_PROBE_PENDING_TOKENS).apply()
+        } else if (crashFlag && crashedId != null) {
+            Log.e(TAG, "The last start died while loading a model; it is put aside and the others load")
+            prefs.edit().putBoolean(KEY_CRASHED_DURING_INIT, false).remove(KEY_CRASHED_MODEL_ID).apply()
+            registry.setKeepLoaded(crashedId, false)
+            registry.setState(crashedId, EntryState.FAILED, getString(R.string.model_reason_crashed))
         }
-        // LOAD has the intent's path and RESTORE the saved one, so a path is always there.
-        val path = checkNotNull(modelPath)
-        sendStatusBroadcast(StatusReason.LOADING_MODEL, getString(R.string.status_loading_model, LoadedModel.idFromPath(path)))
+        val loadingId = if (modelPath != null) LoadedModel.idFromPath(modelPath) else loadable.first().id
+        sendStatusBroadcast(StatusReason.LOADING_MODEL, getString(R.string.status_loading_model, loadingId))
 
         enterForeground()
 
@@ -131,16 +136,24 @@ class InferenceService : Service() {
         // the commands arrive, so a network toggle sent after this start runs after this bind.
         val bound = serviceScope.async(LISTENER) { bindServer() }
 
-        val finalBackend = backend ?: "GPU"
-        if (SpeculativeDecodingOption.isUnknown(speculativeValue)) {
-            Log.w(TAG, "Unknown speculative decoding setting, using ${SpeculativeDecodingOption.DEFAULT}")
+        val request = if (modelPath != null) IntentModel(
+            path = modelPath,
+            backend = intent?.getStringExtra(EXTRA_BACKEND) ?: ModelEntry.DEFAULT_BACKEND,
+            maxNumTokens = intent?.getIntExtra(EXTRA_MAX_NUM_TOKENS, 0)?.takeIf { it > 0 },
+            speculative = intent?.getStringExtra(EXTRA_SPECULATIVE_DECODING),
+            vision = intent?.getStringExtra(EXTRA_VISION_BACKEND),
+            audio = intent?.getStringExtra(EXTRA_AUDIO_BACKEND),
+            keepOthers = keepOthers
+        ) else null
+        if (request != null) {
+            if (SpeculativeDecodingOption.isUnknown(request.speculative)) {
+                Log.w(TAG, "Unknown speculative decoding setting, using ${SpeculativeDecodingOption.DEFAULT}")
+            }
+            if (EncoderBackendOption.isUnknown(request.vision) || EncoderBackendOption.isUnknown(request.audio)) {
+                Log.w(TAG, "Unknown encoder backend setting, using ${EncoderBackendOption.AUTO}")
+            }
         }
-        val speculativeOption = SpeculativeDecodingOption.fromStored(speculativeValue)
-        if (EncoderBackendOption.isUnknown(visionValue) || EncoderBackendOption.isUnknown(audioValue)) {
-            Log.w(TAG, "Unknown encoder backend setting, using ${EncoderBackendOption.AUTO}")
-        }
-        val visionOption = EncoderBackendOption.fromStored(visionValue)
-        val audioOption = EncoderBackendOption.fromStored(audioValue)
+        val restoreIds = loadable.map { it.id }
 
         serviceScope.launch {
             // Decided before the load's try, so this start's own load never counts: a loaded or loading model is never
@@ -151,114 +164,43 @@ class InferenceService : Service() {
             }
             var failure: StatusReason? = null
             try {
-                val file = java.io.File(path)
-                if (!file.exists()) {
-                    Log.e(TAG, "Model file not found at: $path")
+                if (request != null && !java.io.File(request.path).exists()) {
+                    Log.e(TAG, "Model file not found at: ${request.path}")
                     sendStatusBroadcast(StatusReason.MODEL_MISSING, getString(R.string.status_model_missing))
                     stopAfterFailure(StatusReason.MODEL_MISSING)
                     return@launch
                 }
 
-                // Claim the load and mark the potentially crashing region as one step: a probe's disarm clears the flag
-                // only while no start is loading (see handleProbe).
-                val claimed = synchronized(LOAD_LOCK) {
-                    if (startLoading) false else { startLoading = true; markInitStarted(prefs); true }
-                }
+                // Claim the load: a probe's disarm clears the crash flag only while no start is loading (see handleProbe).
+                val claimed = synchronized(LOAD_LOCK) { if (startLoading) false else { startLoading = true; true } }
                 if (!claimed) {
                     Log.i(TAG, "Model load already in progress, skipping duplicate request")
                     return@launch
                 }
 
-                Log.d(TAG, "Attempting to load model with backend: $finalBackend")
-                sendStatusBroadcast(StatusReason.INITIALIZING, getString(R.string.status_initializing))
-
-                withTimeout(AiEngineManager.LOAD_TIMEOUT_MS) {
-                    aiEngineManager.loadModel(path, finalBackend, cacheDir.absolutePath, maxNumTokens, speculativeOption, visionOption, audioOption)
-                }
-
-                // The crash flag stays set through the readiness check: a GPU engine can load and still abort natively
-                // on its first request, and a sticky restart must not retry it. It is cleared after the final check.
-                Log.d(TAG, "loadModel returned. Starting readiness verification...")
-                sendStatusBroadcast(StatusReason.VERIFYING, getString(R.string.status_verifying))
-
-                // A GPU engine can load and still fail its first request (no OpenCL): give it fewer attempts,
-                // then fall back to CPU instead of waiting out the full retry budget.
-                var readinessError = verifyEngineReady()
-                val fallbackBackend = if (readinessError != null) BackendFallbackPolicy.next(aiEngineManager.activeBackend ?: "") else null
-                if (readinessError != null && fallbackBackend != null) {
-                    Log.w(TAG, "GPU readiness failed, falling back to CPU: ${readinessError.message}")
-                    sendStatusBroadcast(StatusReason.GPU_FALLBACK, getString(R.string.status_gpu_fallback))
-                    markInitStarted(prefs)
-                    withTimeout(AiEngineManager.LOAD_TIMEOUT_MS) { aiEngineManager.fallBackToCpu(path, cacheDir.absolutePath, maxNumTokens, speculativeOption, visionOption, audioOption) }
-                    readinessError = verifyEngineReady()
-                }
-                // Whatever the check found, the process survived the load and the first requests.
-                prefs.edit().putBoolean(KEY_CRASHED_DURING_INIT, false).apply()
-
-                if (readinessError == null) {
-                    val backendInUse = aiEngineManager.activeBackend ?: finalBackend
-                    val mtp = aiEngineManager.activeSpeculativeMode?.let { getString(R.string.status_loaded_mtp_part, it.name.lowercase()) } ?: ""
-                    val effective = aiEngineManager.effectiveMaxNumTokens
-                    val ctx = if (effective != null && effective != maxNumTokens) getString(R.string.status_loaded_context_part, effective) else ""
-                    val gpuNote = if (aiEngineManager.fellBackFromGpu) getString(R.string.status_loaded_gpu_unavailable_part) else ""
-                    val encoders = aiEngineManager.activeEncoders.describe()
-                    val status = getString(R.string.status_loaded, "$backendInUse$gpuNote$mtp$ctx; $encoders")
-                    val encodersInUse = aiEngineManager.activeEncoders
-                    val runs = RunsWith(
-                        backendInUse, aiEngineManager.activeSpeculativeMode?.name?.lowercase(),
-                        encodersInUse.vision?.name, encodersInUse.audio?.name,
-                    )
-                    val reading = ContextReading.from(aiEngineManager.loadedModel, maxNumTokens, runs)
-                    // What a rebind comes back to, also when the listener is down now.
-                    lastRunning = ServerStatusSnapshot(StatusReason.RUNNING, status, reading)
-                    // A rebind that failed while the model was loading must not be overwritten by READY: no listener is up.
-                    if (bindErrorPublished) {
-                        sendStatusBroadcast(StatusReason.PORT_IN_USE, getString(R.string.status_bind_failed), reading)
-                    } else if (sendStatusBroadcast(StatusReason.RUNNING, status, reading)) {
-                        // A bind that failed between the check and the publish must still show its error.
-                        if (bindErrorPublished) sendStatusBroadcast(StatusReason.PORT_IN_USE, getString(R.string.status_bind_failed), reading)
-                        // A fixed English line, whatever the UI says: scripts/device.sh waits for it.
-                        val mtpLog = aiEngineManager.activeSpeculativeMode?.let { LOG_MTP_PART.format(it.name.lowercase()) } ?: ""
-                        val ctxLog = if (ctx.isEmpty()) "" else LOG_CONTEXT_PART.format(effective)
-                        val gpuLog = if (aiEngineManager.fellBackFromGpu) LOG_GPU_UNAVAILABLE_PART else ""
-                        Log.i(TAG, LOG_MODEL_LOADED.format("$backendInUse$gpuLog$mtpLog$ctxLog; $encoders"))
-                    }
-                } else {
-                    Log.e(TAG, "Model verification failed", readinessError)
-                    sendStatusBroadcast(StatusReason.VERIFICATION_FAILED, getString(R.string.status_verification_failed))
-                }
-
+                // A rejected new file keeps what runs: its entry is made only after the file passed inspection.
+                // A start with a model loads it first, then the other kept-loaded models that are not loaded yet.
+                val intentId = request?.let { prepareIntentEntry(it) }
+                val ids = if (intentId != null) {
+                    listOf(intentId) + registry.keepLoaded().map { it.id }.filter { it != intentId && it != crashedId }
+                } else restoreIds
+                failure = loadEntries(ids, prefs, reloadId = intentId)
             } catch (e: UnsupportedModelException) {
                 Log.e(TAG, "Unsupported model file", e)
-                // A sticky restart must not retry a file known to be unusable: with a running model its settings come
-                // back, otherwise the path is dropped.
-                if (previous != null) {
-                    // The previous model is still loaded, so its figures stay on the Server tab.
-                    val keptReading = ContextReading.from(aiEngineManager.loadedModel, previous.maxNumTokens.takeIf { it > 0 }, lastRunning?.context?.runs)
+                if (host.anyReady() || primaryProbeInProgress()) {
+                    // The running model is still loaded, so its figures stay on the Server tab.
+                    val keptReading = readingOfPrimary(lastRunning?.context?.runs)
                     if (bindErrorPublished) sendStatusBroadcast(StatusReason.PORT_IN_USE, getString(R.string.status_bind_failed), keptReading)
                     else sendStatusBroadcast(StatusReason.UNSUPPORTED_MODEL_KEPT, getString(R.string.status_unsupported_model_kept), keptReading)
-                    prefs.edit {
-                        putBoolean(KEY_CRASHED_DURING_INIT, false)
-                        putString(KEY_SAVED_MODEL_PATH, previous.path)
-                        putString(KEY_SAVED_BACKEND, previous.backend)
-                        putInt(KEY_SAVED_MAX_NUM_TOKENS, previous.maxNumTokens)
-                        putString(KEY_SAVED_SPECULATIVE, previous.speculative)
-                        putString(KEY_SAVED_VISION_BACKEND, previous.vision)
-                        putString(KEY_SAVED_AUDIO_BACKEND, previous.audio)
-                    }
                 } else {
                     sendStatusBroadcast(StatusReason.UNSUPPORTED_MODEL, getString(R.string.status_unsupported_model))
-                    prefs.edit {
-                        putBoolean(KEY_CRASHED_DURING_INIT, false)
-                        remove(KEY_SAVED_MODEL_PATH)
-                    }
                     failure = StatusReason.UNSUPPORTED_MODEL
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to initialize in service", e)
                 sendStatusBroadcast(StatusReason.LOAD_FAILED, getString(R.string.status_load_failed))
                 // A caught exception is not a native crash, so the crash-loop flag is cleared.
-                prefs.edit().putBoolean(KEY_CRASHED_DURING_INIT, false).apply()
+                prefs.edit().putBoolean(KEY_CRASHED_DURING_INIT, false).remove(KEY_CRASHED_MODEL_ID).apply()
                 failure = StatusReason.LOAD_FAILED
             } finally {
                 synchronized(LOAD_LOCK) { startLoading = false }
@@ -267,6 +209,229 @@ class InferenceService : Service() {
             failure?.let { stopAfterFailure(it) }
         }
 
+        return START_STICKY
+    }
+
+    /** What a start's extras say about the model to load. */
+    private class IntentModel(
+        val path: String, val backend: String, val maxNumTokens: Int?, val speculative: String?, val vision: String?, val audio: String?,
+        val keepOthers: Boolean
+    )
+
+    /**
+     * Inspects the file of a start with a model and makes its entry: a new file is added, a file already added (same id) keeps
+     * its entry with the new settings. Without [IntentModel.keepOthers] the Server tab's one-model list holds: any other chat
+     * model is unloaded first (as loading a new model replaced the old one before), embedding models are left alone.
+     *
+     * @return the entry's id
+     * @throws UnsupportedModelException when the file is not a model the app can serve
+     */
+    private suspend fun prepareIntentEntry(request: IntentModel): String {
+        val capabilities = ModelInspector().inspect(request.path)
+        ModelInspector.validate(capabilities)
+        val size = java.io.File(request.path).length()
+        val made = checkNotNull(ModelRegistry.entryFor(request.path, size, capabilities, request.backend))
+        val entry = made.copy(
+            keepLoaded = true, maxNumTokens = request.maxNumTokens, speculative = request.speculative,
+            visionBackend = request.vision, audioBackend = request.audio
+        )
+        val existing = registry.get(entry.id)
+        // Another file with the same id is never a silent overwrite.
+        if (existing != null && existing.path != entry.path) throw DuplicateModelException(entry.id)
+        registry.upsert(entry.copy(state = existing?.state ?: EntryState.UNLOADED, failureReason = null))
+        if (!request.keepOthers && entry.kind == EntryKind.CHAT) {
+            val others = registry.snapshot().filter { it.kind == EntryKind.CHAT && it.id != entry.id }
+            // The new model replaces them only when it would fit once they are gone; a refusal unloads nothing, so the load
+            // below is refused by the same rule and what runs keeps running.
+            val freed = others.filter { it.state == EntryState.READY }.sumOf(MemoryPolicy::neededBytes)
+            if (existing?.state == EntryState.READY || !MemoryPolicy.isShort(memory.availableBytes() + freed, listOf(entry))) {
+                for (other in others) {
+                    host.unload(other.id)
+                    registry.setKeepLoaded(other.id, false)
+                }
+            }
+        }
+        return entry.id
+    }
+
+    /**
+     * Loads [ids] one after the other; each failure is that model's alone ([EntryState.FAILED]) and the rest still load.
+     * Publishes the server status at the end: Running while at least one model is READY, otherwise the last failure.
+     * Returns the failure that should stop the service, or null.
+     */
+    private suspend fun loadEntries(ids: List<String>, prefs: SharedPreferences, reloadId: String?): StatusReason? {
+        var lastFailure: Exception? = null
+        for (id in ids) {
+            val entry = registry.get(id) ?: continue
+            sendStatusBroadcast(StatusReason.LOADING_MODEL, getString(R.string.status_loading_model, entry.id))
+            val hooks = LoadHooks(
+                onStep = { step ->
+                    when (step) {
+                        LoadStep.INITIALIZING -> sendStatusBroadcast(StatusReason.INITIALIZING, getString(R.string.status_initializing))
+                        LoadStep.VERIFYING -> sendStatusBroadcast(StatusReason.VERIFYING, getString(R.string.status_verifying))
+                        LoadStep.GPU_FALLBACK -> sendStatusBroadcast(StatusReason.GPU_FALLBACK, getString(R.string.status_gpu_fallback))
+                    }
+                },
+                // The crash flag stays set through the readiness check: a GPU engine can load and still abort natively
+                // on its first request, and a sticky restart must not retry it. It names the model, so the others still load.
+                armGuard = { markInitStarted(prefs, it) },
+                disarmGuard = { prefs.edit().putBoolean(KEY_CRASHED_DURING_INIT, false).remove(KEY_CRASHED_MODEL_ID).apply() }
+            )
+            try {
+                host.load(id, cacheDir.absolutePath, hooks, reload = id == reloadId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastFailure = e
+                // A file the app cannot run is not tried again on the next start.
+                if (e is UnsupportedModelException) registry.setKeepLoaded(id, false)
+            }
+        }
+        return publishAfterLoad(lastFailure)
+    }
+
+    private fun publishAfterLoad(lastFailure: Exception?): StatusReason? {
+        if (!host.anyReady()) {
+            val (reason, detail) = when (lastFailure) {
+                is UnsupportedModelException -> StatusReason.UNSUPPORTED_MODEL to getString(R.string.status_unsupported_model)
+                is java.io.FileNotFoundException -> StatusReason.MODEL_MISSING to getString(R.string.status_model_missing)
+                is ReadinessFailedException -> StatusReason.VERIFICATION_FAILED to getString(R.string.status_verification_failed)
+                is MemoryShortException -> StatusReason.LOAD_FAILED to getString(R.string.status_memory_short)
+                else -> StatusReason.LOAD_FAILED to getString(R.string.status_load_failed)
+            }
+            Log.e(TAG, "No model is ready: ${reason.name}")
+            sendStatusBroadcast(reason, detail)
+            // A model that loaded but did not answer leaves the server up, as before; any other failure stops an idle service.
+            return reason.takeIf { it != StatusReason.VERIFICATION_FAILED }
+        }
+        val primary = host.primaryChat()
+        val ready = registry.snapshot().first { it.state == EntryState.READY }
+        val backendInUse = primary?.activeBackend ?: host.embeddingManager(ready.id)?.activeBackend ?: ready.backend
+        val encoders = primary?.activeEncoders ?: EncoderSummary()
+        val mtpMode = primary?.activeSpeculativeMode
+        val mtp = mtpMode?.let { getString(R.string.status_loaded_mtp_part, it.name.lowercase()) } ?: ""
+        val requestedTokens = host.primaryChatEntry()?.maxNumTokens
+        val effective = primary?.effectiveMaxNumTokens
+        val ctx = if (effective != null && effective != requestedTokens) getString(R.string.status_loaded_context_part, effective) else ""
+        val fell = (primary?.fellBackFromGpu ?: host.embeddingManager(ready.id)?.fellBackFromGpu) == true
+        val gpuNote = if (fell) getString(R.string.status_loaded_gpu_unavailable_part) else ""
+        val encodersText = encoders.describe()
+        val status = getString(R.string.status_loaded, "$backendInUse$gpuNote$mtp$ctx; $encodersText")
+        val reading = primary?.let { ContextReading.from(it.loadedModel, requestedTokens, RunsWith(backendInUse, mtpMode?.name?.lowercase(), encoders.vision?.name, encoders.audio?.name)) }
+        // What a rebind comes back to, also when the listener is down now.
+        lastRunning = ServerStatusSnapshot(StatusReason.RUNNING, status, reading, currentModelLines())
+        // A rebind that failed while the model was loading must not be overwritten by READY: no listener is up.
+        if (bindErrorPublished) {
+            sendStatusBroadcast(StatusReason.PORT_IN_USE, getString(R.string.status_bind_failed), reading)
+        } else if (sendStatusBroadcast(StatusReason.RUNNING, status, reading)) {
+            // A bind that failed between the check and the publish must still show its error.
+            if (bindErrorPublished) sendStatusBroadcast(StatusReason.PORT_IN_USE, getString(R.string.status_bind_failed), reading)
+            // A fixed English line, whatever the UI says: scripts/device.sh waits for it.
+            val mtpLog = mtpMode?.let { LOG_MTP_PART.format(it.name.lowercase()) } ?: ""
+            val ctxLog = if (ctx.isEmpty()) "" else LOG_CONTEXT_PART.format(effective)
+            val gpuLog = if (fell) LOG_GPU_UNAVAILABLE_PART else ""
+            Log.i(TAG, LOG_MODEL_LOADED.format("$backendInUse$gpuLog$mtpLog$ctxLog; $encodersText"))
+        }
+        return null
+    }
+
+    /** The reading of the model the one-model API serves, or null when no chat model is ready. */
+    private fun readingOfPrimary(runs: RunsWith?): ContextReading? {
+        val primary = host.primaryChat() ?: return null
+        return ContextReading.from(primary.loadedModel, host.primaryChatEntry()?.maxNumTokens, runs)
+    }
+
+    private fun primaryProbeInProgress() = host.chatManagers().any { it.probeInProgress }
+
+    private fun currentModelLines(): List<ModelLine> = registry.snapshot().map(ModelLine::of)
+
+    /** 3.0.0's saved model as a chat entry: its facts (inputs) are refreshed from the file when it loads. */
+    private fun legacyEntry(legacy: LegacySavedModel): ModelEntry {
+        val file = java.io.File(legacy.path)
+        return ModelEntry(
+            id = LoadedModel.idFromPath(legacy.path), kind = EntryKind.CHAT, path = legacy.path, sizeBytes = file.length(),
+            backend = legacy.backend ?: ModelEntry.DEFAULT_BACKEND, keepLoaded = true,
+            maxNumTokens = legacy.maxNumTokens.takeIf { it > 0 }, speculative = legacy.speculative,
+            visionBackend = legacy.vision, audioBackend = legacy.audio
+        )
+    }
+
+    /** The 3.0.0 saved-model keys are gone once the registry holds the model. */
+    private fun clearLegacyKeys(prefs: SharedPreferences) {
+        if (!prefs.contains(KEY_SAVED_MODEL_PATH) && !prefs.contains(KEY_SAVED_BACKEND)) return
+        prefs.edit {
+            remove(KEY_SAVED_MODEL_PATH); remove(KEY_SAVED_BACKEND); remove(KEY_SAVED_MAX_NUM_TOKENS)
+            remove(KEY_SAVED_SPECULATIVE); remove(KEY_SAVED_VISION_BACKEND); remove(KEY_SAVED_AUDIO_BACKEND)
+        }
+    }
+
+    /**
+     * Unloads one model by id (the model pages ask for it): only that model's engine closes, once its requests finish; the
+     * entry stays. Removing is not an intent (this service is exported): the app removes an unloaded entry itself
+     * ([ModelRegistry.remove], then [ModelEntry.deleteOwnCopy]). When nothing is left in use afterwards the server stops with
+     * "No model yet"; otherwise its status is read again.
+     */
+    private fun handleModelCommand(intent: Intent?, startId: Int): Int {
+        satisfyForegroundStart()
+        val id = intent?.getStringExtra(EXTRA_MODEL_ID)
+        val wasRunning = ServerStatusStore.current.kind != ServerStatus.OFF
+        serviceScope.launch {
+            try {
+                if (id != null && registry.get(id) != null) {
+                    host.unload(id)
+                    if (wasRunning) {
+                        if (!host.anyInUse() && !startLoading) {
+                            sendStatusBroadcast(StatusReason.NO_MODEL, getString(R.string.status_no_model))
+                            leaveForeground()
+                            stopSelfResult(startId)
+                        } else {
+                            if (host.anyReady()) publishAfterLoad(null) else broadcastStatus()
+                        }
+                    }
+                } else {
+                    Log.w(TAG, "Ignoring a model command without a known model")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "A model command failed", e)
+            } finally {
+                // A service this command created, with nothing running, ends again with its notification.
+                if (!wasRunning) {
+                    leaveForeground()
+                    stopSelfResult(startId)
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    /**
+     * Debug builds only: embeds a fixed short text on one embedding model and logs how many values came back and how long it
+     * took, so a device check can prove an embedding call completes while a chat generation runs before the embeddings route
+     * exists. A release build ignores it. The text and the vector are never logged.
+     */
+    private fun handleDebugEmbed(intent: Intent?, startId: Int): Int {
+        satisfyForegroundStart()
+        val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val id = intent?.getStringExtra(EXTRA_MODEL_ID)
+        val manager = id?.let { host.embeddingManager(it) }
+        if (!debuggable || manager == null || !host.anyReady()) {
+            Log.w(TAG, "Ignoring a debug embedding call")
+            if (!host.anyInUse()) stopSelfResult(startId)
+            return START_STICKY
+        }
+        serviceScope.launch {
+            val startedAt = System.nanoTime()
+            try {
+                val vector = manager.embed(listOf(DEBUG_EMBED_TEXT)).single()
+                Log.i(TAG, "Debug embed: ${vector.size} values in ${(System.nanoTime() - startedAt) / 1_000_000} ms")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Debug embed failed: ${e.javaClass.simpleName}")
+            }
+        }
         return START_STICKY
     }
 
@@ -289,6 +454,9 @@ class InferenceService : Service() {
             }
             StartPlan.CRASH_LOOP -> {
                 Log.e(TAG, "Detected crash loop during previous initialization. Aborting service start.")
+                // Which model it was is shown beside it; the guard stays set, as before, until a manual start.
+                (prefs.getString(KEY_CRASHED_MODEL_ID, null) ?: registry.keepLoaded().singleOrNull()?.id)
+                    ?.takeIf { registry.get(it) != null }?.let { registry.setState(it, EntryState.FAILED, getString(R.string.model_reason_crashed)) }
                 getString(R.string.status_crash_loop)
             }
             StartPlan.NO_MODEL -> {
@@ -327,7 +495,9 @@ class InferenceService : Service() {
         val prefs = getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE)
         val runner = ContextProbeRunner(
             probe = { size ->
-                aiEngineManager.probeContext(size,
+                val primary = host.primaryChat()
+                if (primary == null) ContextProbeResult.refused(size, ProbeOutcome.REFUSED_NO_MODEL)
+                else primary.probeContext(size,
                     armGuard = { armProbeGuard(prefs, it) },
                     disarmGuard = { disarmProbeGuard(prefs) })
             },
@@ -345,13 +515,14 @@ class InferenceService : Service() {
                 if (result != null && result.outcome != ProbeOutcome.REFUSED_BUSY && result.outcome != ProbeOutcome.REFUSED_NO_MODEL &&
                     !result.restored && ServerStatusStore.current.kind == ServerStatus.READY
                 ) {
+                    host.primaryChatEntry()?.let { registry.setState(it.id, EntryState.FAILED, getString(R.string.model_reason_probe_not_restored)) }
                     sendStatusBroadcast(StatusReason.LOAD_FAILED, getString(R.string.status_load_failed))
                 }
             } finally {
                 broadcastProbe()
                 val kind = ServerStatusStore.current.kind
                 // A model the probe put back (or a load in progress) is never closed for a bind error shown meanwhile.
-                val keep = kind == ServerStatus.STARTING || kind == ServerStatus.READY || aiEngineManager.isModelLoaded || startLoading
+                val keep = kind == ServerStatus.STARTING || kind == ServerStatus.READY || host.anyReady() || startLoading
                 if (!keep) {
                     leaveForeground()
                     stopSelfResult(startId)
@@ -461,7 +632,7 @@ class InferenceService : Service() {
             boundAllowNetwork = null
             bindErrorPublished = true
             Log.e(TAG, "Could not bind the server (network allowed: $wanted)", e)
-            val modelKept = aiEngineManager.isModelLoaded || aiEngineManager.probeInProgress
+            val modelKept = host.anyInUse()
             val failure = ServiceStatePolicy.bindFailure(modelKept, lastRunning?.context, getString(R.string.status_bind_failed))
             sendStatusBroadcast(failure.reason, failure.detail, failure.context)
             return false
@@ -469,7 +640,7 @@ class InferenceService : Service() {
     }
 
     /** True while a model is loaded, loading or being probed: a bind failure must not close it. */
-    private fun modelInUse() = aiEngineManager.isModelLoaded || startLoading || aiEngineManager.probeInProgress
+    private fun modelInUse() = host.anyInUse() || startLoading
 
     /**
      * After a start's failure ([failure] was just published) the service stops unless the status has moved on from [failure]
@@ -482,7 +653,7 @@ class InferenceService : Service() {
     }
 
     /** A model is loaded and nothing is loading or probing it: a rebind may show the restart over it. */
-    private fun modelSettled() = aiEngineManager.isModelLoaded && !startLoading && !aiEngineManager.probeInProgress
+    private fun modelSettled() = host.anyReady() && !startLoading && !primaryProbeInProgress()
 
     /** Runs on [LISTENER] only: `OpenAIServer.stop()` waits up to 3 s for the listener to stop. */
     private fun stopServer() {
@@ -515,28 +686,17 @@ class InferenceService : Service() {
      * Sets the crash-loop guard before a native model load. `commit()` is deliberate: the flag must be on disk before
      * the native code can abort the process, which `apply()` (asynchronous) would not guarantee.
      */
-    private fun markInitStarted(prefs: SharedPreferences) {
-        prefs.edit(commit = true) { putBoolean(KEY_CRASHED_DURING_INIT, true) }
-    }
-
-    /** Runs the readiness ping on the loaded engine; fewer attempts on GPU, which may fall back to CPU. */
-    private suspend fun verifyEngineReady(): Throwable? {
-        val attempts = if (aiEngineManager.activeBackend == BackendFallbackPolicy.GPU) GPU_PING_ATTEMPTS else PING_ATTEMPTS
-        return aiEngineManager.verifyReady(attempts) { attempt, error ->
-            // Each attempt goes to logcat only; the status stays "Checking that the model answers…" through the attempts.
-            if (error == null) Log.d(TAG, "Ping response (attempt $attempt): Success")
-            else Log.d(TAG, "Ping failed (attempt $attempt): ${error.message}")
+    private fun markInitStarted(prefs: SharedPreferences, modelId: String) {
+        prefs.edit(commit = true) {
+            putBoolean(KEY_CRASHED_DURING_INIT, true)
+            putString(KEY_CRASHED_MODEL_ID, modelId)
         }
     }
 
-    /** The model settings stored for sticky restarts. */
-    private class SavedModel(
-        val path: String, val backend: String?, val maxNumTokens: Int, val speculative: String?, val vision: String?, val audio: String?
-    )
-
-    private fun savedModel(prefs: SharedPreferences): SavedModel? {
+    /** 3.0.0's single saved model, if its keys are still there (read once, for the migration into the registry). */
+    private fun savedModel(prefs: SharedPreferences): LegacySavedModel? {
         val path = prefs.getString(KEY_SAVED_MODEL_PATH, null) ?: return null
-        return SavedModel(
+        return LegacySavedModel(
             path, prefs.getString(KEY_SAVED_BACKEND, null), prefs.getInt(KEY_SAVED_MAX_NUM_TOKENS, 0),
             prefs.getString(KEY_SAVED_SPECULATIVE, null), prefs.getString(KEY_SAVED_VISION_BACKEND, null),
             prefs.getString(KEY_SAVED_AUDIO_BACKEND, null)
@@ -548,7 +708,7 @@ class InferenceService : Service() {
      * Returns whether it was stored; a report from a stopped or replaced instance is dropped.
      */
     private fun sendStatusBroadcast(reason: StatusReason, status: String, context: ContextReading? = null): Boolean {
-        if (!ServerStatusStore.publish(this, reason, status, context)) return false
+        if (!ServerStatusStore.publish(this, reason, status, context, currentModelLines())) return false
         if (!ServiceStatePolicy.keepsRunning(reason)) lastRunning = null
         broadcastStatus()
         return true
@@ -578,9 +738,10 @@ class InferenceService : Service() {
         // comes after this stop: first the server (no new requests, and running calls are cancelled, which stops native
         // decoding), then the engine once nothing is generating (bounded wait; the process is ending anyway).
         val serverMade = ::openAIServer.isInitialized
+        val hostMade = ::host.isInitialized
         LISTENER.dispatch(EmptyCoroutineContext, Runnable {
             if (serverMade) stopServer()
-            runBlocking { aiEngineManager.closeWhenIdle(ENGINE_CLOSE_WAIT_MS) }
+            if (hostMade) runBlocking { host.closeAll(ENGINE_CLOSE_WAIT_MS) }
         })
         super.onDestroy()
     }
@@ -649,6 +810,21 @@ class InferenceService : Service() {
         /** Guards [startLoading] and the crash flag together; static because a stop and an immediate start use two service instances. */
         private val LOAD_LOCK = Any()
         @Volatile private var startLoading = false
+        /** Runs the server with the models that are kept loaded (the Run server switch); carries no model. */
+        const val ACTION_START_SERVER = "com.aanand.edgeaicore.START_SERVER"
+
+        /** Unloads one model by [EXTRA_MODEL_ID]: its engine closes once its requests finish; the others keep serving. */
+        const val ACTION_UNLOAD_MODEL = "com.aanand.edgeaicore.UNLOAD_MODEL"
+
+        const val EXTRA_MODEL_ID = "MODEL_ID"
+
+        /** Debug builds only: one embedding call on the model [EXTRA_MODEL_ID], logged as "Debug embed: n values in t ms". */
+        const val ACTION_DEBUG_EMBED = "com.aanand.edgeaicore.DEBUG_EMBED"
+        private const val DEBUG_EMBED_TEXT = "Edge AI Core embedding check"
+
+        /** On a start with [EXTRA_MODEL_PATH]: add the model beside the loaded ones instead of replacing the chat model. */
+        const val EXTRA_KEEP_OTHER_MODELS = "KEEP_OTHER_MODELS"
+
         /** Asks the service to rebind its listener to the stored [NetworkSetting]; carries no extras. */
         const val ACTION_SET_NETWORK = "SET_NETWORK"
         const val EXTRA_MODEL_PATH = "MODEL_PATH"
@@ -665,9 +841,13 @@ class InferenceService : Service() {
         const val EXTRA_STATUS = "STATUS"
         const val ACTION_TOKEN_REQUEST = "com.aanand.edgeaicore.TOKEN_REQUEST"
         const val EXTRA_PACKAGE_NAME = "PACKAGE_NAME"
-        private const val PING_ATTEMPTS = 10
-        private const val GPU_PING_ATTEMPTS = 2
         private const val KEY_CRASHED_DURING_INIT = "crashed_during_init"
+
+        /** The model a crashed load was loading, so the other models still load on the next start. */
+        private const val KEY_CRASHED_MODEL_ID = "crashed_model_id"
+
+        /** Set by a stop: a start with no model extras does not load the kept models until the server is run again. */
+        private const val KEY_STOPPED = "stopped_by_user"
         private const val KEY_SAVED_MODEL_PATH = "saved_model_path"
         private const val ENGINE_CLOSE_WAIT_MS = 1000L
         private const val PREFS_NAME_SERVICE = "inference_service_prefs"

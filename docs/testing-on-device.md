@@ -130,6 +130,18 @@ The integrated build (emulator `claude_edgeaicore_api34`, CPU, 2026-12-12, debug
 | Tests and logs open (night and day) | the page is a reading screen on the reading panel, the sphere behind glass; the context size box and the log box are opaque: no dot-coloured pixel inside either (measured on screenshots, 0 of 45,000 and 0 of 590,000 pixels); the open Server hero, the light and its label included, is centred |
 | Install over `develop`'s debug build (`4cd2155`) with a token, the model, context size 8192, CPU, speculative decoding On, vision CPU and Allow other devices on | the token, backend and network preference files are byte-identical after the install, and the tabs show every choice |
 
+Several models at once (emulator `claude_edgeaicore_api34`, 8 GB, CPU, 2026-12-12, debug build; there is no model screen yet, so models are added with the service's intents):
+
+| Check | Result |
+|-------|--------|
+| Qwen3-0.6B (chat) started as before, then EmbeddingGemma 2 740M added with `--ez KEEP_OTHER_MODELS true` and `MODEL_PATH` | both load (`Embedding model loaded`); `/v1/models` and chat still serve Qwen; `edge_ai_core_models` holds both as kept loaded, the embedding entry with dimension 768 |
+| Debug build only: `am start-foreground-service -a com.aanand.edgeaicore.DEBUG_EMBED --es MODEL_ID <id>` while a 600-token chat stream runs | three embedding calls answered in 375 to 445 ms (`Debug embed: 768 values`) while the stream was generating; the stream then finished with `[DONE]` |
+| More chat models added until memory is short (3.8 GB free, about 1.67 GB expected) | `Refusing to load a model: <free> bytes free, about <needed> needed`; the loaded models stayed loaded and `/v1/health` stayed ok |
+| A start with a different chat file and no `KEEP_OTHER_MODELS` (the Server tab's one-model list) | the first chat model is unloaded and no longer kept loaded, the new one loads, the embedding model stays loaded and still answers |
+| `-a com.aanand.edgeaicore.UNLOAD_MODEL --es MODEL_ID <id>` | that engine closes, the others serve; a debug embed on it is ignored |
+| `inference_service_prefs` with 3.0.0's `saved_model_path` keys, no registry, start with no extras | one `keepLoaded` chat entry with the saved backend, context size and speculative setting; the keys are removed; the model loads |
+| `-a STOP`, then a start with no extras; then `-a com.aanand.edgeaicore.START_SERVER` | "Started with no model to load" after the stop; START_SERVER loads the kept models; the Server tab reads Ready |
+
 ## Using a phone
 
 Connect over USB, or pair with `adb pair` for wireless debugging, find the serial with `adb devices`, then run the same commands with `SERIAL=<serial>`

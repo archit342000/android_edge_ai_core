@@ -16,9 +16,46 @@ class ModelInspectorTest {
         ModelInspector.validate(capabilities())
     }
 
+    // 4.0.0 break: the app serves embedding models too, so validate accepts them (a chat engine still refuses them: validateChat).
     @Test
-    fun nonLlmAndNoTextModelsAreRejected() {
+    fun anEmbeddingModelWithTextInputIsAccepted() {
+        ModelInspector.validate(capabilities(kind = ModelKind.EMBEDDING))
+    }
+
+    @Test
+    fun aChatEngineStillRefusesAnEmbeddingModel() {
+        ModelInspector.validateChat(capabilities())
         for (bad in listOf(capabilities(kind = ModelKind.EMBEDDING), capabilities(kind = ModelKind.UNKNOWN), capabilities(text = false))) {
+            try {
+                ModelInspector.validateChat(bad)
+                fail("expected UnsupportedModelException for $bad")
+            } catch (e: UnsupportedModelException) {
+                // expected
+            }
+        }
+    }
+
+    @Test
+    fun anEmbeddingModelWithoutTextInputIsRejected() {
+        try {
+            ModelInspector.validate(capabilities(kind = ModelKind.EMBEDDING, text = false))
+            fail("expected UnsupportedModelException")
+        } catch (e: UnsupportedModelException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun inspectCopiesTheEmbeddingDimensionOfAnEmbeddingModelOnly() {
+        val embedding = ModelInspector { RawModelInfo(ModelKind.EMBEDDING, true, false, false, embeddingDimension = 768) }.inspect("/p")
+        assertEquals(768, embedding.embeddingDimension)
+        val chat = ModelInspector { RawModelInfo(ModelKind.LLM, true, false, false, embeddingDimension = 768) }.inspect("/p")
+        assertEquals(null, chat.embeddingDimension)
+    }
+
+    @Test
+    fun unknownAndNoTextModelsAreRejected() {
+        for (bad in listOf(capabilities(kind = ModelKind.UNKNOWN), capabilities(text = false))) {
             try {
                 ModelInspector.validate(bad)
                 fail("expected UnsupportedModelException for $bad")
