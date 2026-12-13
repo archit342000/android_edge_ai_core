@@ -7,6 +7,7 @@ Every difference from OpenAI, the breaking changes of 4.0.0 and what each client
 ## Server
 
 - Ktor with Netty on port `8080`, no TLS. JSON through Gson (`ContentNegotiation`, pretty printing).
+- The Courier link (opt-in) reaches the same three routes on loopback (`POST /v1/chat/completions`, `POST /v1/embeddings`, `GET /v1/models`) with the current token; nothing in this contract changes.
 - Bind address: `127.0.0.1`, or all interfaces (`0.0.0.0`) when "Allow other devices" is on (default off). Port 8080.
 
 ## Authentication

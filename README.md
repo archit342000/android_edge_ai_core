@@ -55,6 +55,9 @@ The service requires an API token for all requests.
 - **Back up tokens** / **Restore tokens**: export your token to a JSON file. The file holds the token as plain text; keep it secret. Back up needs a token first. If a backup or a restore fails, a notice at the top of the tab says so and offers to try again (**Back up again**, **Pick another file**) until it works.
 - The app also keeps an automatic backup of the token inside its private storage, encrypted with an Android Keystore key. It is used only to recover the token if the app's settings are lost, and it cannot be read on another phone.
 
+### 4. Courier (optional, off by default)
+Courier lets your own apps reach this phone's models through your own gateway. It is a single sealed outbound connection that the app opens only while Courier is on; it is switched on in the app, never by another app. While it is on, the service passes the three routes (`POST /v1/chat/completions`, `POST /v1/embeddings`, `GET /v1/models`) to its own server on `127.0.0.1:8080` with the current token, and the REST contract does not change. The keys are sealed under the Android Keystore and kept out of backups. The notification gains a short line ("Courier is connected."). The Courier screens arrive with AEAC-72; until then a debug build can import a pairing bundle with `docs/testing-on-device.md`, "The Courier link".
+
 ---
 
 ## 🛠️ Developer Integration Guide

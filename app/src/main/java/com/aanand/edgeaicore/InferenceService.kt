@@ -36,6 +36,9 @@ class InferenceService : Service() {
     private lateinit var conversationManager: ConversationManager
     private lateinit var openAIServer: OpenAIServer
 
+    /** The opt-in sealed link to the owner's gateway ([CourierLink]); started and stopped only on [LISTENER]. */
+    private lateinit var courier: CourierLink
+
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     /** The network mode of the running listener, or null when this instance has none. Written only on [LISTENER] (`bindServer`, `stopServer`); read elsewhere for decisions. */
     @Volatile private var boundAllowNetwork: Boolean? = null
@@ -50,7 +53,11 @@ class InferenceService : Service() {
     @Volatile private var inForeground = false
 
     /** A model's state changed: the status carries the new lines, so the Server tab's rows and the notification follow at once. */
-    private val modelListener: (List<ModelEntry>) -> Unit = { refreshModelLines() }
+    private val modelListener: (List<ModelEntry>) -> Unit = {
+        refreshModelLines()
+        // A model became ready or went: the Courier link starts, stops or waits (CourierPolicy).
+        evaluateCourier()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -71,6 +78,17 @@ class InferenceService : Service() {
             modelsSource = host::readyModels,
             isValidToken = tokenManager::isValidToken
         )
+        // The token is read from TokenManager at every request and never copied; the models are the ones ready now.
+        courier = CourierLink(
+            setting = { CourierSetting.get(this) },
+            factory = AndroidCourierSourceFactory(
+                context = this,
+                token = { tokenManager.getAllTokens().firstOrNull() },
+                models = { CourierModels.heartbeatModels(host.readyModels()) },
+            ),
+            network = ConnectivityNetworkWatcher(this),
+            onStatus = ::onCourierStatus,
+        )
         createNotificationChannel()
     }
 
@@ -81,7 +99,10 @@ class InferenceService : Service() {
             // Another app may send this with startForegroundService; Android then needs startForeground before the stop.
             satisfyForegroundStart()
             // The listener stops on its own queue, after any bind queued before it; the main thread does not wait.
-            LISTENER.dispatch(EmptyCoroutineContext, Runnable { stopServer() })
+            LISTENER.dispatch(EmptyCoroutineContext, Runnable {
+                stopServer()
+                courier.shutdown()
+            })
             ServerStatusStore.stop()
             // Off until the person runs the server again: a start with no model extras does not bring the kept models back.
             getSharedPreferences(PREFS_NAME_SERVICE, Context.MODE_PRIVATE).edit().clear().putBoolean(KEY_STOPPED, true).apply()
@@ -93,6 +114,8 @@ class InferenceService : Service() {
             return START_NOT_STICKY
         }
         if (action == ACTION_SET_NETWORK) return onSetNetwork(startId)
+
+        if (action == ACTION_APPLY_COURIER) return onApplyCourier(startId)
 
         if (action == ACTION_PROBE_CONTEXT) return handleProbe(intent, startId)
 
@@ -332,6 +355,7 @@ class InferenceService : Service() {
         val reading = primary?.let { ContextReading.from(it.loadedModel, requestedTokens, RunsWith(backendInUse, mtpMode?.name?.lowercase(), encoders.vision?.name, encoders.audio?.name)) }
         // What a rebind comes back to, also when the listener is down now.
         lastRunning = ServerStatusSnapshot(StatusReason.RUNNING, status, reading, currentModelLines())
+        evaluateCourier()
         // A rebind that failed while the model was loading must not be overwritten by READY: no listener is up.
         if (bindErrorPublished) {
             sendStatusBroadcast(StatusReason.PORT_IN_USE, getString(R.string.status_bind_failed), reading)
@@ -562,6 +586,36 @@ class InferenceService : Service() {
     }
 
     /**
+     * The app's own screen changed the Courier setting, paired again or asked to try now. The value is read from
+     * [CourierSetting], never from the intent, so an outside app sending this action can only re-apply the person's own
+     * setting (the service is exported in debug builds). Runs on [LISTENER], after any bind queued before it. A service
+     * this command created with nothing to serve ends again.
+     */
+    private fun onApplyCourier(startId: Int): Int {
+        satisfyForegroundStart()
+        serviceScope.launch(LISTENER) {
+            courier.apply(listenerUp = boundAllowNetwork != null, modelReady = host.anyReady(), fromPerson = true)
+            if (boundAllowNetwork == null && !modelInUse()) stopSelfResult(startId)
+        }
+        return START_STICKY
+    }
+
+    /** Re-checks whether the Courier link should run, on [LISTENER] (after the bind, never on the main thread). */
+    private fun evaluateCourier() {
+        if (!::courier.isInitialized) return
+        serviceScope.launch(LISTENER) {
+            courier.apply(listenerUp = boundAllowNetwork != null, modelReady = host.anyReady())
+        }
+    }
+
+    /** The link's state changed (called from the library's thread, so it only posts): the UI reads [CourierStatusStore]. */
+    private fun onCourierStatus(before: CourierReason, now: CourierStatusSnapshot) {
+        sendBroadcast(Intent(ACTION_COURIER_UPDATE).setPackage(packageName))
+        // The notification's line follows the reason, not the counters.
+        if (before != now.reason && inForeground && ServerStatusStore.current.kind != ServerStatus.OFF) updateNotificationLine()
+    }
+
+    /**
      * Runs on [LISTENER]. Over a running model it shows Starting ("Restarting to apply the network setting…") with the
      * model's context, listens again and comes back to the running status; during a load or a probe it rebinds silently.
      * A start that publishes meanwhile is never overwritten ([ServerStatusStore.publishIfStill]).
@@ -716,8 +770,10 @@ class InferenceService : Service() {
         // decoding), then the engine once nothing is generating (bounded wait; the process is ending anyway).
         val serverMade = ::openAIServer.isInitialized
         val hostMade = ::host.isInitialized
+        val courierMade = ::courier.isInitialized
         LISTENER.dispatch(EmptyCoroutineContext, Runnable {
             if (serverMade) stopServer()
+            if (courierMade) courier.shutdown()
             if (hostMade) runBlocking { host.closeAll(ENGINE_CLOSE_WAIT_MS) }
         })
         super.onDestroy()
@@ -746,7 +802,7 @@ class InferenceService : Service() {
         val status = ServerStatusStore.current
         val models = status.models.filter { it.keepLoaded }
         val counted = if (status.kind == ServerStatus.READY) models.count { it.state == EntryState.READY } else models.size
-        val look = ServingNotification.look(status.reason, NetworkSetting.get(this), counted)
+        val look = ServingNotification.look(status.reason, NetworkSetting.get(this), counted, CourierStatusStore.current.reason)
         val channelId = getString(R.string.notification_channel_id)
         val open = Intent(this, MainActivity::class.java)
             .setAction(MainActivity.ACTION_SHOW_SERVER)
@@ -754,11 +810,17 @@ class InferenceService : Service() {
         val press = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle(getString(look.title))
-            .setContentText(look.quantity?.let { resources.getQuantityString(look.line, it, it) } ?: getString(look.line))
+            .setContentText(notificationText(look))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(press)
             .setOngoing(true)
             .build()
+    }
+
+    /** The line, with Courier's short addition after it while the link is on ([ServingNotification.Look.courier]). */
+    private fun notificationText(look: ServingNotification.Look): String {
+        val line = look.quantity?.let { resources.getQuantityString(look.line, it, it) } ?: getString(look.line)
+        return look.courier?.let { "$line ${getString(it)}" } ?: line
     }
 
     /** Re-posts the notification with the words for the status now stored and the network setting, only while it is showing. */
@@ -832,6 +894,15 @@ class InferenceService : Service() {
 
         /** On a start with [EXTRA_MODEL_PATH]: add the model beside the loaded ones instead of replacing the chat model. */
         const val EXTRA_KEEP_OTHER_MODELS = "KEEP_OTHER_MODELS"
+
+        /**
+         * Asks the service to apply the stored [CourierSetting] and the keys: switch the link on or off, or restart it after a
+         * pairing or Try now. Carries no extras: the setting is read from the app's own prefs, never from the intent.
+         */
+        const val ACTION_APPLY_COURIER = "com.aanand.edgeaicore.APPLY_COURIER"
+
+        /** Tells the activity the Courier link's state changed; it reads [CourierStatusStore]. */
+        const val ACTION_COURIER_UPDATE = "com.aanand.edgeaicore.COURIER_UPDATE"
 
         /** Asks the service to rebind its listener to the stored [NetworkSetting]; carries no extras. */
         const val ACTION_SET_NETWORK = "SET_NETWORK"
