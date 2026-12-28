@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "4.1.0",
+      "changes": [
+        "New: Courier lets your own apps use this phone's models from anywhere, through your own gateway, with everything sealed. It is off until you pair the phone and switch it on, on the Courier page under the Server tab",
+        "If there is no access token when you pair or switch Courier on, the app makes one",
+        "Other apps can no longer start, stop or control the server: only this app can"
+      ]
+    },
+    {
       "version": "4.0.0",
       "changes": [
         "Several models at once: chat and embedding models are added on the Models tab, each with its own settings, and kept loaded together within the phone's memory",
