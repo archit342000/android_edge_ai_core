@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer: the Courier setting is in neither the cloud backup nor a device transfer (AEAC-71). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="edge_ai_core_courier.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="edge_ai_core_courier.xml" />
+    </device-transfer>
+</data-extraction-rules>

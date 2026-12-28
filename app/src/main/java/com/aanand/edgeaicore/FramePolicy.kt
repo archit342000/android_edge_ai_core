@@ -1,8 +1,11 @@
 package com.aanand.edgeaicore
 
 /** The three tabs, as the frame sees them (a model's page is the Models tab's). */
-/** [SERVER_READING] is the Server tab with Tests and logs open: a reading screen like the other two. */
-enum class Page { SERVER, SERVER_READING, MODELS, TOKENS }
+/**
+ * [SERVER_READING] is the Server tab with Tests and logs open: a reading screen like the other two. [COURIER] is Courier's page
+ * under the Server tab: a reading screen too.
+ */
+enum class Page { SERVER, SERVER_READING, COURIER, MODELS, TOKENS }
 
 /**
  * What changes with the tab on the rail and navigation-panel frames (600 dp and wider), decided in one place and applied by
@@ -36,4 +39,11 @@ object FramePolicy {
      */
     fun headerShowsStatus(computerFrame: Boolean, page: Page): Boolean =
         computerFrame && (page == Page.MODELS || page == Page.TOKENS)
+
+    /**
+     * Whether the tick rule shows under the header at 1024 dp and wider: on every reading page. Courier's page has the rule but not the
+     * server's light and word (the page has its own state line, so a second word would say two states at once).
+     */
+    fun headerShowsTickRule(computerFrame: Boolean, page: Page): Boolean =
+        computerFrame && (headerShowsStatus(computerFrame, page) || page == Page.COURIER)
 }

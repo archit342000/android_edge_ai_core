@@ -126,6 +126,8 @@
             <include layout="@layout/page_model" />
 
             <include layout="@layout/page_tokens" />
+
+            <include layout="@layout/page_courier" />
             </FrameLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>
     </LinearLayout>

@@ -46,4 +46,10 @@ class PieceKindsTest {
     companion object {
         private val RES_DIR = File("src/main/res")
     }
+
+    @Test
+    fun anInfoNoticeIsThePlainNoticeWithTheLightsOwnColour() {
+        assertEquals(ConsoleR.color.console_led, NoticeKind.INFO.light)
+        assertEquals(R.drawable.notice_background, NoticeKind.INFO.background)
+    }
 }

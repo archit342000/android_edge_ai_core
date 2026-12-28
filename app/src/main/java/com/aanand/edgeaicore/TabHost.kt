@@ -32,6 +32,9 @@ interface TabHost {
     /** Shows the Models tab. */
     fun openModels()
 
+    /** Shows Courier's page under the Server tab, with Back to Server. */
+    fun openCourier()
+
     /** A model was added to the list (the Server tab's failure may be fixed by it). */
     fun modelAdded()
 

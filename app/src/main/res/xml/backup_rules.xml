@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: the Courier setting is not backed up. A restore must not bring back "on" on another phone (AEAC-71). -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="edge_ai_core_courier.xml" />
+</full-backup-content>

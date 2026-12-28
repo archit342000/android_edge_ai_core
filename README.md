@@ -6,7 +6,7 @@
 
 ## 📥 Download
 
-> **[Download Latest APK (v4.0.0)](app/release/app-release.apk)**
+> **[Download Latest APK (v4.1.0)](app/release/app-release.apk)**
 
 ## 🔨 Building from source
 The app's look comes from the [Console at Rest](https://github.com/archit342000/console-at-rest) design libraries, built from a checkout of that repository next to this one (`../console-at-rest`, at or after the commit named by `consoleAtRest.commit` in `gradle.properties`). Clone both side by side, then run `./gradlew assembleDebug` with JDK 21 and the Android SDK. Elsewhere, pass `-PconsoleAtRest.dir=<absolute path>`; see `docs/standards/dependencies.md`, "The design checkout".
@@ -54,6 +54,9 @@ The service requires an API token for all requests.
 - **Delete token** also asks for confirmation, because it cannot be undone.
 - **Back up tokens** / **Restore tokens**: export your token to a JSON file. The file holds the token as plain text; keep it secret. Back up needs a token first. If a backup or a restore fails, a notice at the top of the tab says so and offers to try again (**Back up again**, **Pick another file**) until it works.
 - The app also keeps an automatic backup of the token inside its private storage, encrypted with an Android Keystore key. It is used only to recover the token if the app's settings are lost, and it cannot be read on another phone.
+
+### 4. Courier (optional, off by default)
+Courier lets your own apps reach this phone's models through your own gateway. It is a single sealed outbound connection that the app opens only while Courier is on; it is switched on in the app, never by another app. While it is on, the service passes the three routes (`POST /v1/chat/completions`, `POST /v1/embeddings`, `GET /v1/models`) to its own server on `127.0.0.1:8080` with the current token, and the REST contract does not change. If there is no token when you pair or switch Courier on, the app makes one (a token you already have is left as it is). If you delete the token while Courier is on, the Courier page says requests are refused until you make one in the **Tokens** tab. The keys are sealed under the Android Keystore and kept out of backups. The notification gains a short line ("Courier is connected."). Courier has its own page, opened from the Courier row in the Server tab's box: pair the phone by scanning the QR code that `courier-admin source pair-phone` shows (Google's code scanner: no camera permission, but it needs Google Play services), compare the fingerprint with the laptop's, then switch Courier on. The page shows the link's state, asks before it replaces or forgets the keys, and Forget keys deletes them and turns Courier off (run `courier-admin source remove` on the laptop too).
 
 ---
 

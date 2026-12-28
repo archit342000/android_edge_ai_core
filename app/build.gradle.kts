@@ -25,8 +25,8 @@ android {
         applicationId = "com.aanand.edgeaicore"
         minSdk = 26
         targetSdk = 34
-        versionCode = 43
-        versionName = "4.0.0"
+        versionCode = 44
+        versionName = "4.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -52,8 +52,11 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             manifestPlaceholders["appLabel"] = "Edge AI Core (debug)"
+            // Only a debug build lets the adb shell start the service (scripts/device.sh); docs/pitfalls.md item 10.
+            manifestPlaceholders["inferenceServiceExported"] = "true"
         }
         release {
+            manifestPlaceholders["inferenceServiceExported"] = "false"
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
@@ -108,6 +111,15 @@ tasks.withType<Test>().configureEach {
     inputs.dir(consoleComposeSrc).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("consoleViewsRes", consoleViewsRes.path)
     systemProperty("consoleComposeSrc", consoleComposeSrc.path)
+    // ServiceExportTest reads both merged manifests, so they are built first and are inputs of this task: a changed
+    // manifest re-runs the test instead of leaving it up to date.
+    val mergedDebug = layout.buildDirectory.file("intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml")
+    val mergedRelease = layout.buildDirectory.file("intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml")
+    dependsOn("processDebugMainManifest", "processReleaseMainManifest")
+    inputs.file(mergedDebug).withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(mergedRelease).withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("mergedManifestDebug", mergedDebug.get().asFile.path)
+    systemProperty("mergedManifestRelease", mergedRelease.get().asFile.path)
 }
 
 configurations.all {
@@ -125,6 +137,15 @@ dependencies {
     implementation("dev.architanand.console:views:1.7.3")
     implementation("dev.architanand.console:sphere:1.7.3")
     implementation("dev.architanand.console:tokens:1.7.3")
+
+    // Courier's Kotlin libraries, built from the Courier checkout (settings.gradle.kts, docs/standards/dependencies.md).
+    // courier-android declares tink-android 1.24.0 and the core declares OkHttp 5.4.0 as api, so both arrive transitively.
+    implementation("dev.architanand.courier:courier:0.1.0")
+    implementation("dev.architanand.courier:courier-android:0.1.0")
+
+    // The QR scanner of the Courier pairing screen: Google's code scanner, a system screen (no camera permission). It needs Google Play
+    // services on the phone (docs/standards/dependencies.md).
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")

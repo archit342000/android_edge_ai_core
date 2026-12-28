@@ -125,4 +125,21 @@ class ServingNotificationTest {
         /** Read from disk, relative to the module directory Gradle runs unit tests in. */
         private const val STRINGS_FILE = "src/main/res/values/strings_service.xml"
     }
+
+    @Test
+    fun courierAddsOneShortLineOnlyWhileTheServerIsReadyAndCourierIsOn() {
+        val off = ServingNotification.look(StatusReason.RUNNING, false, 2, CourierReason.OFF)
+        assertEquals(null, off.courier)
+        assertEquals(R.string.notification_courier_connected, ServingNotification.look(StatusReason.RUNNING, false, 2, CourierReason.CONNECTED).courier)
+        assertEquals(R.string.notification_courier_connecting, ServingNotification.look(StatusReason.RUNNING, true, 1, CourierReason.CONNECTING).courier)
+        assertEquals(R.string.notification_courier_waiting_retry, ServingNotification.courierLine(CourierReason.WAITING_TO_RETRY))
+        assertEquals(R.string.notification_courier_waiting_server, ServingNotification.courierLine(CourierReason.WAITING_FOR_SERVER))
+        for (final in listOf(CourierReason.REMOVED, CourierReason.REFUSED)) {
+            assertEquals(R.string.notification_courier_needs_you, ServingNotification.courierLine(final))
+        }
+        // the title and the line under it do not change, and a server that is not ready says nothing of Courier
+        assertEquals(off.copy(courier = R.string.notification_courier_connected), ServingNotification.look(StatusReason.RUNNING, false, 2, CourierReason.CONNECTED))
+        assertEquals(null, ServingNotification.look(StatusReason.LOADING_MODEL, false, 1, CourierReason.CONNECTED).courier)
+        assertEquals(null, ServingNotification.look(StatusReason.PORT_IN_USE, false, 1, CourierReason.CONNECTED).courier)
+    }
 }
