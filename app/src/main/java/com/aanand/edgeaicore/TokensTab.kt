@@ -108,7 +108,10 @@ class TokensTab(
     }
 
     /** Takes up a token made outside this tab (Courier makes one when there is none). Does not redraw: [TabHost.render] calls it. */
-    fun sync() = keep(tokenManager.getAllTokens().firstOrNull())
+    fun sync() {
+        val token = tokenManager.getAllTokens().firstOrNull()
+        if (token != currentToken) keep(token)
+    }
 
     /** The backup file the person chose. */
     fun onBackupUri(uri: Uri) = performBackup(uri)
