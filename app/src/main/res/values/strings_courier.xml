@@ -52,6 +52,7 @@
     <string name="courier_line_keys_unreadable">Keys can’t be opened.</string>
 
     <!-- Notices -->
+    <string name="courier_notice_no_token">Requests are refused because there is no access token. Make one on the Tokens tab.</string>
     <string name="courier_notice_no_network">No network. Courier connects again as soon as there is one.</string>
     <string name="courier_notice_unreachable">Couldn’t reach your gateway. Courier will keep trying.</string>
     <string name="courier_notice_removed">This phone was removed on the laptop, so Courier is off. To use it again, run courier-admin source pair-phone and scan the new code.</string>

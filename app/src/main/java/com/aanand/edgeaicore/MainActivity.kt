@@ -314,6 +314,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val status = ServerStatusStore.current
         val probing = if (ContextProbeStore.running != null) setOf(BusyTask.PROBE_CONTEXT) else emptySet()
         val models = serverTab.models(status)
+        tokensTab.sync()
         val c = ControlsPolicy.compute(
             ControlsState(
                 status, serverTab.pendingAction, serverTab.hasModel, tokensTab.hasToken, busy + probing,

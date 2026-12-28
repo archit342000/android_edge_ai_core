@@ -44,7 +44,8 @@ class CourierKeeperTest {
     private var serviceReachable = true
     private var held: CourierStatusSnapshot? = null
     private val keeper = CourierKeeper(
-        store, { setting = it; events += "setting=$it" }, { held = null; events += "clearHold" }, { events += "resetStatus" }, { events += "apply"; serviceReachable }, nowMs = { 1_000L },
+        store, { setting = it; events += "setting=$it" }, { held = null; events += "clearHold" }, { events += "resetStatus" },
+        { events += "ensureToken" }, { events += "apply"; serviceReachable }, nowMs = { 1_000L },
     )
 
     private fun bundle(text: String = CourierTestBundles.text()) = SourceBundle.parse(text)
@@ -56,7 +57,7 @@ class CourierKeeperTest {
         assertEquals("phone", saved.sourceId)
         assertEquals(bundle().fingerprint, saved.fingerprint)
         assertFalse(setting)
-        assertEquals(listOf("setting=false", "clearHold", "resetStatus", "apply"), events)
+        assertEquals(listOf("ensureToken", "setting=false", "clearHold", "resetStatus", "apply"), events)
     }
 
     @Test
@@ -112,7 +113,7 @@ class CourierKeeperTest {
         val keys = (keeper.stored() as StoredKeys.Present).keys
         assertEquals(newer.fingerprint, keys.fingerprint)
         assertFalse(setting)
-        assertEquals(listOf("setting=false", "clearHold", "resetStatus", "apply"), events)
+        assertEquals(listOf("ensureToken", "setting=false", "clearHold", "resetStatus", "apply"), events)
     }
 
     @Test
@@ -138,7 +139,7 @@ class CourierKeeperTest {
         keeper.saveNew(bundle())
         events.clear()
         keeper.replace(bundle(CourierTestBundles.text(hpke = 23)))
-        assertEquals(listOf("setting=false", "clearHold", "resetStatus", "apply"), events)
+        assertEquals(listOf("ensureToken", "setting=false", "clearHold", "resetStatus", "apply"), events)
         events.clear()
         serviceReachable = false
         keeper.forget()

@@ -28,6 +28,8 @@ class CourierKeeper(
     private val clearHold: () -> Unit,
     /** The in-memory status goes back to Off with the hold, so the page does not read Removed or Refused until the service answers. */
     private val resetStatus: () -> Unit,
+    /** Makes an access token when there is none, so a request that arrives over the link can be answered (AEAC-74). */
+    private val ensureToken: () -> Unit,
     /** Asks the service to apply; false when it could not be reached. */
     private val applyLink: () -> Boolean,
     private val nowMs: () -> Long = System::currentTimeMillis,
@@ -58,6 +60,7 @@ class CourierKeeper(
     @Throws(IOException::class)
     fun saveNew(bundle: SourceBundle): Boolean {
         store.save(SourceKeys.from(bundle).encode(nowMs()))
+        ensureToken()
         setSetting(false)
         clearHold()
         resetStatus()
@@ -69,6 +72,7 @@ class CourierKeeper(
     fun replace(bundle: SourceBundle): Boolean {
         val current = (stored() as? StoredKeys.Present)?.keys ?: throw IOException("no keys to replace")
         store.save(current.rotatedTo(bundle, nowMs()).encode(nowMs()))
+        ensureToken()
         setSetting(false)
         clearHold()
         resetStatus()
