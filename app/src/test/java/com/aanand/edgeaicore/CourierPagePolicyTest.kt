@@ -28,10 +28,11 @@ class CourierPagePolicyTest {
         batteryAnswered: Boolean = false,
         batteryAwaiting: Boolean = false,
         lastConnectedMs: Long? = null,
+        hasToken: Boolean = true,
     ) = CourierPageState(
         paired = true, setting = setting, status = status, server = server, modelAdded = modelAdded, hasNetwork = hasNetwork,
         batteryMissing = batteryMissing, batteryAnswered = batteryAnswered, batteryAwaiting = batteryAwaiting,
-        refusal = refusal, comparing = comparing, nowMs = 100_000, lastConnectedMs = lastConnectedMs,
+        refusal = refusal, comparing = comparing, nowMs = 100_000, lastConnectedMs = lastConnectedMs, hasToken = hasToken,
     )
 
     private fun look(s: CourierPageState) = CourierPagePolicy.look(s)
@@ -182,6 +183,42 @@ class CourierPagePolicyTest {
         val l = look(paired(snap(SourceState.Connected(5)), setting = false))
         assertEquals(CourierState.OFF, l.state)
         assertFalse(l.switchChecked)
+    }
+
+    // ---- no access token (AEAC-74)
+
+    private val noToken = CourierNotice(CourierNoticeText.NO_TOKEN, CourierNoticeKind.BAD, action = null)
+
+    @Test
+    fun connectedWithNoTokenSaysRequestsAreRefusedAndIsNotGreen() {
+        val l = look(paired(snap(SourceState.Connected(1)), setting = true, hasToken = false))
+        assertEquals(noToken, l.stateNotice)
+        assertEquals(CourierLight.BAD, l.light)
+        assertTrue(l.switchChecked)
+        assertTrue(l.switchEnabled)
+    }
+
+    @Test
+    fun theOtherOnStatesWithNoNoticeOfTheirOwnSayItToo() {
+        for (status in listOf(snap(SourceState.Connecting), CourierStatusSnapshot.WAITING_FOR_SERVER)) {
+            assertEquals(noToken, look(paired(status, setting = true, hasToken = false)).stateNotice)
+        }
+    }
+
+    @Test
+    fun aTokenThatExistsAgainBringsBackThePlainConnected() {
+        val l = look(paired(snap(SourceState.Connected(1)), setting = true, hasToken = true))
+        assertNull(l.stateNotice)
+        assertEquals(CourierLight.OK, l.light)
+    }
+
+    @Test
+    fun withCourierOffOrHeldOrUnreachableTheMissingTokenIsNotSaid() {
+        // switching on makes a token, so Off needs no words; a final or waiting state keeps its own notice and action
+        assertNull(look(paired(setting = false, hasToken = false)).stateNotice)
+        assertEquals(CourierNoticeText.REMOVED, look(paired(snap(SourceState.Removed), hasToken = false)).stateNotice?.text)
+        val waiting = look(paired(snap(SourceState.Waiting(retryAt = 124_000, reason = "socket_failed")), setting = true, hasToken = false))
+        assertEquals(CourierNoticeText.UNREACHABLE, waiting.stateNotice?.text)
     }
 
     // ---- final states

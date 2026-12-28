@@ -51,6 +51,11 @@ class CourierWordsTest {
     }
 
     @Test
+    fun theMissingTokenNoticePointsToTheTokensTab() {
+        assertEquals("Requests are refused because there is no access token. Make one on the Tokens tab.", s("courier_notice_no_token"))
+    }
+
+    @Test
     fun theNotPairedPage() {
         assertEquals(
             "Courier lets your own apps reach this phone’s models from anywhere, through your gateway. Everything is sealed, and the phone connects only while Courier is on.",

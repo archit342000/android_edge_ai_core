@@ -125,8 +125,13 @@ class TokenManager private constructor(private val context: Context) {
         tokenMap[packageName] = token
         validTokens.add(token)
         persistTokens()
-        Log.i(TAG, "Manually generated token: ${token.take(8)}...")
+        Log.i(TAG, "Generated a token")
         return token
+    }
+
+    /** Makes a token when there is none; one that exists is never replaced. Returns nothing: no caller needs to see it. */
+    fun ensureToken(): Unit = synchronized(dataLock) {
+        if (tokenMap.isEmpty()) generateToken()
     }
     
     fun isValidToken(token: String?): Boolean = synchronized(dataLock) {
@@ -134,7 +139,7 @@ class TokenManager private constructor(private val context: Context) {
         val sanitized = token.trim()
         val valid = validTokens.contains(sanitized)
         if (!valid) {
-            Log.w(TAG, "Token validation failed for: ${sanitized.take(8)}...")
+            Log.w(TAG, "Token validation failed")
         }
         return valid
     }

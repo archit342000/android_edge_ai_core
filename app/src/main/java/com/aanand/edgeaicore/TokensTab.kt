@@ -102,7 +102,13 @@ class TokensTab(
     }
 
     /** The token the diagnostics tests send, generating one when none exists. */
-    fun getOrGenerateToken(): String = currentToken ?: tokenManager.generateToken().also { setToken(it) }
+    fun getOrGenerateToken(): String {
+        tokenManager.ensureToken()
+        return tokenManager.getAllTokens().first().also { setToken(it) }
+    }
+
+    /** Takes up a token made outside this tab (Courier makes one when there is none). Does not redraw: [TabHost.render] calls it. */
+    fun sync() = keep(tokenManager.getAllTokens().firstOrNull())
 
     /** The backup file the person chose. */
     fun onBackupUri(uri: Uri) = performBackup(uri)
@@ -246,11 +252,15 @@ class TokensTab(
      * notice goes, since Back up is off until there is a token again.
      */
     private fun setToken(token: String?) {
+        keep(token)
+        host.render()
+    }
+
+    private fun keep(token: String?) {
         if (token != currentToken) shown = false
         currentToken = token
         if (token == null && failure == TokenFileFailure.BACKUP) failure = null
         showSecret()
-        host.render()
     }
 
     /** The secret box: the token hidden but its last four, or whole and smaller while the eye is pressed; the eye's state spoken. */

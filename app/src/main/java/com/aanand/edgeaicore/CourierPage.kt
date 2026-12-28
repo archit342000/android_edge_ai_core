@@ -179,6 +179,7 @@ class CourierPage(
             status = status,
             server = server,
             modelAdded = models.isNotEmpty(),
+            hasToken = TokenManager.getInstance(activity).getAllTokens().isNotEmpty(),
             hasNetwork = hasNetwork(),
             batteryMissing = !(activity.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(activity.packageName),
             batteryAnswered = prefs.getBoolean(KEY_ANSWERED_BATTERY, false),
@@ -380,6 +381,8 @@ class CourierPage(
     // ---------------------------------------------------------------- the switch, Try now and the service
 
     private fun setCourier(on: Boolean) {
+        // Only the person's own switch-on makes one: a token deleted while Courier is on stays deleted, and the page says so.
+        if (on) TokenManager.getInstance(activity).ensureToken()
         CourierSetting.set(activity, on)
         applyService()
         host.render()
@@ -474,6 +477,7 @@ class CourierPage(
     }
 
     private fun noticeRes(text: CourierNoticeText) = when (text) {
+        CourierNoticeText.NO_TOKEN -> R.string.courier_notice_no_token
         CourierNoticeText.NO_NETWORK -> R.string.courier_notice_no_network
         CourierNoticeText.UNREACHABLE -> R.string.courier_notice_unreachable
         CourierNoticeText.REMOVED -> R.string.courier_notice_removed

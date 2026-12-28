@@ -87,6 +87,7 @@ class CourierPairer private constructor(context: Context) {
         setSetting = { CourierSetting.set(app, it) },
         clearHold = { CourierSetting.clearHold(app) },
         resetStatus = { CourierStatusStore.publish(CourierStatusSnapshot.OFF) },
+        ensureToken = { TokenManager.getInstance(app).ensureToken() },
         applyLink = { applyCourierService(app) },
     )
 

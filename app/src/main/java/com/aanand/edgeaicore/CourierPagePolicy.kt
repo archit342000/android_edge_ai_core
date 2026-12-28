@@ -35,7 +35,7 @@ enum class CourierLine {
 
 /** What each notice says. */
 enum class CourierNoticeText {
-    NO_NETWORK, UNREACHABLE, REMOVED, REFUSED, KEYS_UNREADABLE,
+    NO_TOKEN, NO_NETWORK, UNREACHABLE, REMOVED, REFUSED, KEYS_UNREADABLE,
     NOT_A_COURIER_CODE, SCANNER_UNAVAILABLE, OTHER_SETUP, COMPARE,
 }
 
@@ -64,6 +64,8 @@ data class CourierPageState(
     val server: ServerStatus,
     /** Any model is added on the Models tab. */
     val modelAdded: Boolean,
+    /** An access token exists; without one the server refuses every request that arrives over the link. */
+    val hasToken: Boolean = true,
     /** The device has a network to connect over (told apart only to word the Waiting notice). */
     val hasNetwork: Boolean = true,
     val batteryMissing: Boolean = false,
@@ -161,13 +163,14 @@ object CourierPagePolicy {
             CourierState.REFUSED -> CourierLine.SWITCH_REFUSED
             CourierState.KEYS_UNREADABLE -> CourierLine.SWITCH_KEYS_UNREADABLE
         }
+        val noToken = state in ON_STATES && !s.hasToken
         val notice = when (state) {
             CourierState.WAITING_TO_RETRY ->
                 CourierNotice(if (s.hasNetwork) CourierNoticeText.UNREACHABLE else CourierNoticeText.NO_NETWORK, CourierNoticeKind.WARN, CourierAction.TRY_NOW)
             CourierState.REMOVED -> CourierNotice(CourierNoticeText.REMOVED, CourierNoticeKind.BAD, CourierAction.PAIR_AGAIN)
             CourierState.REFUSED -> CourierNotice(CourierNoticeText.REFUSED, CourierNoticeKind.BAD, CourierAction.PAIR_AGAIN)
             CourierState.KEYS_UNREADABLE -> CourierNotice(CourierNoticeText.KEYS_UNREADABLE, CourierNoticeKind.BAD, CourierAction.PAIR_AGAIN)
-            else -> null
+            else -> if (noToken) CourierNotice(CourierNoticeText.NO_TOKEN, CourierNoticeKind.BAD, action = null) else null
         }
         val scanNotice = when {
             s.refusal != null -> refusalNotice(s.refusal)
@@ -181,7 +184,8 @@ object CourierPagePolicy {
             light = when (state) {
                 CourierState.OFF -> CourierLight.OFF
                 CourierState.CONNECTING -> CourierLight.WORKING
-                CourierState.CONNECTED -> CourierLight.OK
+                // connected, yet every request fails: not the green light
+                CourierState.CONNECTED -> if (noToken) CourierLight.BAD else CourierLight.OK
                 CourierState.WAITING_TO_RETRY, CourierState.WAITING_FOR_SERVER -> CourierLight.WARN
                 CourierState.REMOVED, CourierState.REFUSED, CourierState.KEYS_UNREADABLE -> CourierLight.BAD
             },
