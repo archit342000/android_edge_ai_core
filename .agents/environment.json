@@ -1,0 +1,3 @@
+{
+  "install": "if [ -n \"${ANDROID_HOME:-}\" ] || [ -d \"$HOME/android-sdk\" ]; then ./gradlew --no-daemon help; fi"
+}
